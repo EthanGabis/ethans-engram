@@ -432,19 +432,39 @@ const traces = new THREE.Points(pgeo, pmat);
 // never inherits the brain's rotation — it stays put relative to the screen.
 scene.add(traces);
 
-// CUSTOM CANVAS ASCII renderer (replaces AsciiEffect — the DOM-table version
-// rebuilt ~120k <span>s/frame and was the lag). We render the scene to a SMALL
-// offscreen WebGL buffer, read its pixels once, then fillText only the LIT cells
-// onto a single 2D canvas. No DOM thrash, full colour, skips the black void.
+// ASCII renderer, all on the GPU. Pass 1 draws the scene into a small corner of the canvas, one pixel
+// per character cell. That corner is copied to a texture. Pass 2 covers the canvas: every pixel finds
+// its cell, turns the cell's brightness into a character, and samples that character from a glyph atlas.
 const RAMP = ' .,:;irs23xftCL5SGAEXPhHM#9&@';
 const CHARW = 4, CHARH = 6;                   // finer ASCII grid (higher resolution)
-const renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias:false, alpha:true, powerPreference:'high-performance' });
 renderer.setPixelRatio(1);
-const glCanvas = renderer.domElement;          // offscreen — never added to DOM
-const ascii = document.createElement('canvas');
-const ax = ascii.getContext('2d', { alpha:false });
+renderer.autoClear = false;                    // alpha: the copy between the passes needs an RGBA canvas; pass 2 writes it opaque
+const ascii = renderer.domElement;
 ascii.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
 mount.appendChild(ascii);
+let cells = new THREE.FramebufferTexture(1, 1);
+const glyphs = new THREE.RawShaderMaterial({
+  glslVersion: THREE.GLSL3, depthTest:false, depthWrite:false,
+  uniforms: { uCells:{value:cells}, uAtlas:{value:new THREE.Texture()}, uGrid:{value:new THREE.Vector2()}, uCell:{value:new THREE.Vector2()},
+    uTile:{value:new THREE.Vector2()}, uHeight:{value:1}, uAlpha:{value:1} },
+  vertexShader: `in vec3 position; void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `precision highp float;
+    uniform sampler2D uCells, uAtlas; uniform vec2 uGrid, uCell, uTile; uniform float uHeight, uAlpha; out vec4 o;
+    void main(){
+      vec2 px = vec2(gl_FragCoord.x, uHeight - gl_FragCoord.y), cell = floor(px / uCell);   // cells count from the top left
+      o = vec4(0.0, 0.0, 0.0, 1.0);
+      if(cell.x >= uGrid.x || cell.y >= uGrid.y) return;
+      vec3 c = texelFetch(uCells, ivec2(cell.x, uGrid.y - 1.0 - cell.y), 0).rgb;
+      float lum = dot(c, vec3(0.299, 0.587, 0.114));
+      if(lum < 0.045) return;                                       // the dark void stays black
+      vec2 at = min(floor(px - cell*uCell), uTile - 1.0);
+      float ink = texelFetch(uAtlas, ivec2(floor(lum * ${(RAMP.length-1).toFixed(1)})*uTile.x + at.x, at.y), 0).a;
+      o.rgb = min(floor(c*255.0/64.0), 3.0)/3.0 * ink * uAlpha;     // two bits per colour channel: the terminal look
+    }` });
+const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1,-1,0, 3,-1,0, -1,3,0]), 3)), glyphs);
+quad.frustumCulled = false;
+const quadScene = new THREE.Scene().add(quad), quadCam = new THREE.Camera(), ORIGIN = new THREE.Vector2();
 let GW=0, GH=0, CW=CHARW, CH=CHARH;             // grid dims + EFFECTIVE cell size (grows when zoomed)
 let DPR = 1, gridScale = 1;
 function buildGrid(){
@@ -452,8 +472,11 @@ function buildGrid(){
   CW = CHARW * gridScale; CH = CHARH * gridScale;   // bigger cells when zoomed → fewer of them
   GW = Math.max(2, Math.floor(W / CW));
   GH = Math.max(2, Math.floor(H / CH));
-  renderer.setSize(GW, GH, false);              // offscreen render at grid resolution
-  atlas.length = 0;                             // cell size changed → rebuild glyph tiles
+  buildAtlas();                                 // cell size changed → redraw the glyphs
+  cells.dispose(); cells = new THREE.FramebufferTexture(GW, GH);
+  cells.minFilter = cells.magFilter = THREE.NearestFilter;
+  glyphs.uniforms.uCells.value = cells; glyphs.uniforms.uGrid.value.set(GW, GH);
+  glyphs.uniforms.uCell.value.set(CW*DPR, CH*DPR);
 }
 function onResize(){
   const W = innerWidth, H = innerHeight;
@@ -462,8 +485,8 @@ function onResize(){
   // narrow screens: widen the view so the whole brain fits
   camera.fov = THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(Math.PI/8)*Math.max(1, 0.95/camera.aspect)));
   camera.updateProjectionMatrix();
-  ascii.width = W*DPR; ascii.height = H*DPR;
-  ax.imageSmoothingEnabled = false;
+  renderer.setSize(W*DPR, H*DPR, false);
+  glyphs.uniforms.uHeight.value = ascii.height;
   buildGrid();
   buildTitleCells();
 }
@@ -475,29 +498,18 @@ function updateGridForZoom(){
   const want = 1 + Math.round(close*2) * 0.25;   // gentler: 1, 1.25, 1.5 → stays high-res when zoomed
   if(want !== gridScale){ gridScale = want; buildGrid(); }
 }
-const _px = { buf:null };                       // reused pixel buffer
-// PERF: per-cell fillText (rasterising a glyph ~100k×/frame when zoomed) is the wall.
-// Replace it with a GLYPH ATLAS: pre-render every (char × colour-bucket) tile ONCE,
-// then per cell just drawImage the cached tile — a fast bitmap blit, no glyph raster,
-// no string alloc. Colours quantized to 2 bits/channel → 64 buckets × RAMP chars.
-const CB = 4;                                    // colour buckets per channel (2-bit)
-const atlas = [];                                // [bucketIdx][charIdx] → canvas tile
-function tileFor(bucket, ci){
-  let row = atlas[bucket]; if(!row){ row = atlas[bucket] = []; }
-  let tile = row[ci];
-  if(!tile){
-    const r = ((bucket>>4)&3)*85, g=((bucket>>2)&3)*85, b=(bucket&3)*85;
-    tile = document.createElement('canvas');
-    tile.width = Math.ceil(CW*DPR); tile.height = Math.ceil(CH*DPR);
-    const tc = tile.getContext('2d');
-    tc.scale(DPR,DPR);
-    tc.font = `${CH}px ui-monospace, "SF Mono", Menlo, monospace`;
-    tc.textBaseline = 'top';
-    tc.fillStyle = 'rgb('+r+','+g+','+b+')';
-    tc.fillText(RAMP[ci], 0, 0);
-    row[ci] = tile;
-  }
-  return tile;
+// Glyph atlas: the RAMP characters in one row, white on clear. Drawn again when the cell size changes.
+const atlasCv = document.createElement('canvas');
+function buildAtlas(){
+  const w = Math.ceil(CW*DPR), h = Math.ceil(CH*DPR), c = atlasCv.getContext('2d');
+  atlasCv.width = w*RAMP.length; atlasCv.height = h;
+  c.font = `${CH*DPR}px ui-monospace, "SF Mono", Menlo, monospace`;
+  c.textBaseline = 'top'; c.fillStyle = '#fff';
+  for(let i=0;i<RAMP.length;i++){ c.save(); c.beginPath(); c.rect(i*w,0,w,h); c.clip(); c.fillText(RAMP[i], i*w, 0); c.restore(); }
+  const u = glyphs.uniforms; u.uAtlas.value.dispose();
+  const tex = u.uAtlas.value = new THREE.CanvasTexture(atlasCv);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.flipY = false;
+  u.uTile.value.set(w, h);
 }
 let textReveal = 0, _prevReveal = 0, _burst = false;   // _burst: crazy engram fired this entry (armed again on surface)
 
@@ -519,31 +531,13 @@ ascii.addEventListener('pointermove', function(ev){
 });
 ascii.addEventListener('pointerleave', ()=>{ _hovOn=false; });
 function renderAscii(){
-  renderer.render(scene, camera);
-  const gl = renderer.getContext();
-  const n = GW*GH*4;
-  if(!_px.buf || _px.buf.length!==n) _px.buf = new Uint8Array(n);
-  gl.readPixels(0,0,GW,GH,gl.RGBA,gl.UNSIGNED_BYTE,_px.buf);   // one GPU→CPU read
-  const p = _px.buf, RL = RAMP.length-1;
-  ax.setTransform(1,0,0,1,0,0);
-  ax.fillStyle = '#000'; ax.fillRect(0,0,ascii.width,ascii.height);
-  const cw = CW*DPR, chh = CH*DPR;
-  const brainA = 1 - 0.55*textReveal;            // brain stays clearly visible behind the UI
-  ax.globalAlpha = brainA;
-  for(let y=0;y<GH;y++){
-    const sy = (GH-1-y)*GW*4;
-    const cy = y*chh;
-    for(let x=0;x<GW;x++){
-      const i = sy + x*4;
-      const r=p[i], g=p[i+1], b=p[i+2];
-      const lum = (r*0.299 + g*0.587 + b*0.114)/255;
-      if(lum < 0.045) continue;
-      const bucket = ((r>>6)<<4) | ((g>>6)<<2) | (b>>6);
-      ax.drawImage(tileFor(bucket, (lum*RL)|0), x*cw, cy);
-    }
-  }
-  ax.globalAlpha = 1;
-  // (the surfaced interface is now the fractal-UI iframe, not the old drawTree)
+  renderer.setViewport(0, 0, GW, GH); renderer.setScissor(0, 0, GW, GH); renderer.setScissorTest(true);
+  renderer.clear(); renderer.render(scene, camera);
+  renderer.state.activeTexture(renderer.getContext().TEXTURE0);   // three.js r160 copies into the active unit, and pass 2 left the atlas's active
+  renderer.copyFramebufferToTexture(ORIGIN, cells);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, ascii.width, ascii.height);
+  glyphs.uniforms.uAlpha.value = 1 - 0.55*textReveal;   // the brain stays visible behind the memory tree
+  renderer.render(quadScene, quadCam);
 }
 
 // ---- "ENGRAM MONITOR" title: crisp letters that fly past you as you dive in ----
@@ -756,16 +750,20 @@ function flow(dt){
   pgeo.attributes.color.needsUpdate = true;
 }
 
-// Full-rate now — the canvas renderer is cheap (one small WebGL pass + one
-// pixel read + fillText on the lit cells only). dt-based so motion is fps-stable.
+// dt-based, so the motion does not depend on the frame rate.
 let lastFrame = 0;
 let _bf=0, _wasInside=false;
+let _paused = false, _warm = 0;
+// A page that embeds the monitor calls this to stop the drawing while something covers the monitor.
+window.__pause = p => { if(p === _paused) return; const stopped = _paused && _warm > 2; _paused = p; if(stopped){ lastFrame = 0; requestAnimationFrame(animate); } };
 function animate(ts){
+  if(_paused && _warm > 2) return;                    // the first frames always run: they compile the shaders and upload the brain
   requestAnimationFrame(animate);
   let dt = lastFrame ? (ts - lastFrame)/1000 : 0.016;
   if(dt > 0.05) dt = 0.05;                            // clamp after tab-away
   lastFrame = ts;
   t += dt;
+  if(brainReady) _warm++;
   mind.rotation.set(ROT_X, ROT_Y, 0);
   flow(dt);
   updateHover();                                      // re-pin the local hover ripple under the cursor against the brain's spin
@@ -773,8 +771,7 @@ function animate(ts){
   camera.position.z += (zTarget - camera.position.z) * (1 - Math.pow(0.91, dt/0.016));   // faster zoom-in (UI zoom stays locked — it's coupled to camera position, not time)
   window.__az = UIZ_LO / camera.position.z;   // brain's APPARENT scale (perspective ∝ 1/z), =1 at the deepest → the UI sets V.z = fzTarget·__az to be the SAME zoom as the brain, frame-for-frame
   updateGridForZoom();                                // coarsen grid when zoomed → fewer cells
-  // DIM the brain as we zoom in (z 320 = full, z 120 = close → ~0.35×). Dimmer
-  // brain ⇒ more cells fall under the dark-cull ⇒ far fewer fillText calls ⇒ smooth.
+  // Dim the brain as the camera goes in, so the memory tree in front stays easy to read.
   const dim = Math.max(0.3, Math.min(1, (camera.position.z - 90) / 230));
   for(const [L,base] of _lights) L.intensity = base * dim;
   // UI SURFACE: box appears exactly when the camera crosses INTO the brain
@@ -794,7 +791,7 @@ function animate(ts){
   if(inside && !_wasInside) uiEl.contentWindow.focus();     // arrow keys go to the tree
   _wasInside = inside;
   scrimEl.style.opacity = textReveal * 0.28;       // lighter veil — keep the brain showing through
-  // throttle the (expensive: render + readPixels) brain to ~20fps once deep in the UI — it's dimmed
+  // throttle the brain drawing to ~20fps once deep in the UI — it's dimmed
   // behind anyway — so the GPU is free for smooth UI scroll. Full rate during the dive itself.
   _bf++; if(textReveal<=0.97 || _bf%3===0) renderAscii();   // full-rate through the whole dive; only throttle once fully settled inside
   renderTitle(ts);                                   // ENGRAM MONITOR headline (fades out as you dive in)

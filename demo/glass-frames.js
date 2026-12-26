@@ -1429,8 +1429,9 @@ export function startGlassFrames(fixedCanvas, getSources) {
 
   let lastLoopT = 0;
   let lastTexT = 0;
+  let paused = false;
   function loop(now) {
-    if (stopped) return;
+    if (stopped || paused) return;
     raf = requestAnimationFrame(loop);
     frame++;
     const dt = Math.min(0.05, ((now || 0) - lastLoopT) / 1000) || 0.016;
@@ -1542,6 +1543,11 @@ export function startGlassFrames(fixedCanvas, getSources) {
   };
 
   return {
+    pause(on) {
+      if (on === paused) return;
+      paused = on;
+      if (!on) raf = requestAnimationFrame(loop);
+    },
     stop() {
       stopped = true;
       cancelAnimationFrame(raf);

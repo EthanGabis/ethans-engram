@@ -136,7 +136,7 @@ function fluidLayers() {
     opacity: parseFloat(getComputedStyle(L).opacity) || 0,
   })).filter((x) => x.canvas);
 }
-startGlassFrames($('#glass-layer'), fluidLayers);
+const glass = startGlassFrames($('#glass-layer'), fluidLayers);
 // ── Smooth scroll ───────────────────────────────────────────────────────────
 // Raw trackpad flings scroll fast enough to smear the glass. Wheel input is
 // intercepted and replayed as an exponential glide: slower (INPUT_SCALE), speed-capped,
@@ -1140,3 +1140,24 @@ async function ask(recording) {
   }
 }
 
+// ── Embedding ───────────────────────────────────────────────────────────────
+// ethangabis.com shows this demo behind the glass of a painted computer. It starts with
+// ?bare=1 (only the fluid) and calls reveal() when the visitor goes through the glass.
+window.__demo = {
+  reveal() {
+    const app = $('#app');
+    app.style.opacity = '0';
+    document.documentElement.classList.remove('bare');
+    void app.offsetWidth;               // commit opacity 0 first; a hidden tab never fires rAF
+    app.style.transition = 'opacity 400ms ease';
+    app.style.opacity = '1';
+    toGallery();
+  },
+  unreveal() {
+    const app = $('#app');
+    app.style.transition = ''; app.style.opacity = '';
+    document.documentElement.classList.add('bare');
+    toGallery();
+  },
+  pause(on) { fluid?.pause(on); glass?.pause(on); },
+};

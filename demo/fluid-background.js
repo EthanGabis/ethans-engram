@@ -74,7 +74,7 @@ export function startFluidBackground(root) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const config = { ...FLUID_CONFIG };
 
-  let destroyed = false;
+  let destroyed = false, paused = false;
   let FluidClass = null;
   const layers = [];
   let refreshInterval = null;
@@ -127,6 +127,7 @@ export function startFluidBackground(root) {
       const origUpdate = sim.update.bind(sim);
       let lastRun = 0;
       sim.update = (t = performance.now()) => {
+        if (paused) return;                     // pause(false) starts the loop again
         if (t - lastRun < 14) {
           sim.animationFrameID = requestAnimationFrame(sim.update);
           return;
@@ -240,7 +241,7 @@ export function startFluidBackground(root) {
     // but every splat's dye POURS in over AMBIENT_RAMP_MS behind its instantly-injected
     // currents, so the whole spill blooms as one flowing event.
     refreshInterval = setInterval(() => {
-      if (destroyed || document.hidden) return;
+      if (destroyed || paused || document.hidden) return;
       const pal = config.colorPalette;
       for (let i = 0; i < AMBIENT_SPLATS; i++) {
         const c = splatColor(pal[Math.floor(Math.random() * pal.length)], config.brightness);
@@ -272,6 +273,13 @@ export function startFluidBackground(root) {
           dy = (Math.random() - 0.5) * 600) {
       if (destroyed || reduced || document.hidden) return;
       bloomSplat(fx, fy, splatColor(hex || '#7B61FF', config.brightness), dx, dy, SPLAT_RAMP_MS);
+    },
+
+    // Stop the simulation while something covers the page that embeds the demo.
+    pause(on) {
+      if (on === paused) return;
+      paused = on;
+      if (!on) for (const l of layers) requestAnimationFrame(l.fluid.simulation.update);
     },
 
     // Recolour future splats. Existing dye keeps its colour and dissipates over the next

@@ -8,6 +8,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23B8A9FF'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
+<!-- ?bare=1: a page that embeds the demo starts it with the background only, then calls window.__demo.reveal(). -->
+<script>if (new URLSearchParams(location.search).has('bare')) document.documentElement.classList.add('bare');</script>
+<style>.bare #app { display: none; }</style>
 </head>
 <body>
 
