@@ -292,6 +292,16 @@ export function renderSubtree(db: Database, dateCoord: string): string[] {
  *  count, and status should ship from under this line. */
 export const RECORD_HEADER = `▣ ON THE RECORD — verbatim from the source. Quotes, counts, and statuses ship from HERE:`;
 
+/** The agent notes attached to a node, as output lines; empty when there are none. */
+function notesHere(db: Database, coord: string): string[] {
+  const notes = notesAt(db, coord);
+  if (notes.length === 0) return [];
+  return ["", `📝 notes here:`, ...notes.map((n) => {
+    const conn = n.edges.length > 1 ? `  (connects ${n.edges.length})` : "";
+    return `   • ${n.text.replace(/\s+/g, " ").trim()}${conn}`;
+  })];
+}
+
 /** Render the unified view at a date-coord. Returns plain text (agent reads it).
  *  `budget` (≈ token budget for the expanded subtree) shapes how deep/wide the
  *  frontier grows; optional so existing 2-arg callers keep working. */
@@ -307,7 +317,7 @@ export function renderTreeView(db: Database, coord: string, budget: number = 250
   // reader: summaries above navigate; THIS testifies. Detectors below and the fallback
   // wrapper key on RECORD_HEADER — keep them in sync.
   if (r.children.length === 0) {
-    out.push(RECORD_HEADER, r.node.content || r.node.summary || "(empty)");
+    out.push(RECORD_HEADER, r.node.content || r.node.summary || "(empty)", ...notesHere(db, r.node.coord));
     return redact(out.join("\n"));
   }
 
@@ -320,14 +330,7 @@ export function renderTreeView(db: Database, coord: string, budget: number = 250
   // the bottom footer already covers details/counts.
   out.push(`(a summary can smooth an arc — completions, deliveries, and statuses ship from the ▣ records below, never from this paragraph)`);
 
-  const myNotes = notesAt(db, r.node.coord);
-  if (myNotes.length) {
-    out.push("", `📝 notes here:`);
-    for (const n of myNotes) {
-      const conn = n.edges.length > 1 ? `  (connects ${n.edges.length})` : "";
-      out.push(`   • ${n.text.replace(/\s+/g, " ").trim()}${conn}`);
-    }
-  }
+  out.push(...notesHere(db, r.node.coord));
 
   // The tree below the focus: a budget-driven frontier expansion of its subtree.
   out.push("", `the tree  (▸ cluster · = atom · headline per node):`);

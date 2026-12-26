@@ -198,6 +198,31 @@ export function handleFind(db: Database, args: FindArgs): FindResult {
 
 const DEFAULT_FIND_LIMIT = 12;
 
+/** One note hit: the dates it links to, then its text. The caller runs redact(). */
+function noteLine(db: Database, h: NoteSearchHit): string {
+  const dates = h.edges
+    .map((c) => legoToDateCoord(db, c) ?? legoCoordToDate(c))
+    .filter((d): d is string => !!d);
+  const linked = dates.length ? ` · linked to ${dates.join(", ")}` : "";
+  const snip = h.text.replace(/\s+/g, " ").trim();
+  return `📝 note${linked}\n    "${snip.length > 130 ? snip.slice(0, 130) + "…" : snip}"`;
+}
+
+const HEAT_NOTE_LIMIT = 5;
+
+/** Notes that match by word, to print after the heatmap: notes have no vectors. */
+function matchingNotes(db: Database, query: string): string {
+  const cut = asofCutoff();
+  let hits: NoteSearchHit[] = [];
+  try {
+    hits = searchNotes(db, sanitizeFtsQuery(liberalizeQuery(query)), HEAT_NOTE_LIMIT).filter((h) => cut == null || h.ts < cut);
+  } catch {
+    // a notes error must not discard the heatmap
+  }
+  if (hits.length === 0) return "";
+  return "\n\n" + redact(["notes that match:", ...hits.map((h) => noteLine(db, h))].join("\n"));
+}
+
 /** Unified agent-facing text search across legos + raw events. */
 export function renderFind(db: Database, query: string, limit?: number, window?: { start: number; end: number; label?: string }, filter?: FindFilter): string {
   const effectiveLimit = limit ?? DEFAULT_FIND_LIMIT;
@@ -283,22 +308,7 @@ export function renderFind(db: Database, query: string, limit?: number, window?:
     });
   }
 
-  for (const h of noteHits) {
-    // Resolve each edge coord to its human date-coord (e.g. 8.6.2026). The
-    // final redact() pass turns any names baked into the note text into display
-    // names; the dates here are the note's link targets.
-    const dates = h.edges
-      .map((c) => legoToDateCoord(db, c) ?? legoCoordToDate(c))
-      .filter((d): d is string => !!d);
-    const linked = dates.length ? ` · linked to ${dates.join(", ")}` : "";
-    const snip = h.text.replace(/\s+/g, " ").trim();
-    const snippetLine = snip.length > 130 ? snip.slice(0, 130) + "…" : snip;
-    unified.push({
-      kind: "note",
-      ts: h.ts,
-      line: `📝 note${linked}\n    "${snippetLine}"`,
-    });
-  }
+  for (const h of noteHits) unified.push({ kind: "note", ts: h.ts, line: noteLine(db, h) });
 
   // Sort recency-first
   unified.sort((a, b) => b.ts - a.ts);
@@ -357,7 +367,10 @@ export async function renderFindOrHeat(
   // lego_vectors (which the old keyword find never touched) must not crash find: any
   // failure here degrades to the keyword floor, preserving "find can never be worse".
   try {
-    if (indexed(db) && (await reachable())) return await heat(db, query, { window, grain: filter?.grain, source: filter?.source });
+    if (indexed(db) && (await reachable())) {
+      const map = await heat(db, query, { window, grain: filter?.grain, source: filter?.source });
+      return window || filter?.grain || filter?.source ? map : map + matchingNotes(db, query);
+    }
   } catch {
     // index-probe / embed / render error — degrade to the keyword floor
   }

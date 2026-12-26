@@ -23,7 +23,8 @@ import type { Database } from "bun:sqlite";
 import { openDb, insertEvent } from "../../src/db/index";
 import { insertNote, searchNotes, notesAt, lcaOf } from "../../src/db/notes";
 import { getLastReadContext } from "../../src/cli/workspace-derivers";
-import { renderFind } from "../../src/cli/commands/find";
+import { renderFind, renderFindOrHeat } from "../../src/cli/commands/find";
+import { renderTreeView } from "../../src/render/tree-view";
 import { setSimulatedTime, nowSeconds } from "../../src/clock";
 
 const CLI = join(import.meta.dir, "..", "..", "src", "cli", "index.ts");
@@ -299,5 +300,37 @@ describe("notesAt — a connecting note surfaces at EVERY linked node", () => {
   it("still matches a note homed at the coord (lca_coord) without duplication", () => {
     insertNote(db, { ts: 1_780_000_400, note_type: "note", text: "homed and edged at the same day", lca_coord: "D-2026-06-08", edges: ["D-2026-06-08"], author: "agent" });
     expect(notesAt(db, "D-2026-06-08").length).toBe(1);
+  });
+});
+
+describe("engram note — a note is visible again", () => {
+  let scratch: string;
+  let db: Database;
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), "engram-note-visible-"));
+    db = openDb(join(scratch, "t.db"));
+    const T = Date.UTC(2026, 5, 8, 9) / 1000;
+    setSimulatedTime(T + 86400);
+    seedLego(db, "D-2026-06-08", "day", T, T + 3600, null, "day summary", "");
+    seedLego(db, "A-2026-06-08T09:00:00", "atom", T, T + 60, "D-2026-06-08", "a commit", "commit text");
+    insertNote(db, { ts: T, text: "retry webhooks three times", lca_coord: "A-2026-06-08T09:00:00", edges: ["A-2026-06-08T09:00:00"] });
+  });
+  afterEach(() => {
+    db.close();
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it("on a read of the single moment that it links to", () => {
+    const out = renderTreeView(db, "8.6.2026.1");
+    expect(out).toContain("commit text");
+    expect(out).toContain("retry webhooks three times");
+  });
+
+  it("in the results of the heatmap search, but not in a filtered search", async () => {
+    const deps = { indexed: () => true, reachable: async () => true, heat: async () => "HEATMAP" };
+    const out = await renderFindOrHeat(db, "webhooks", undefined, deps);
+    expect(out).toStartWith("HEATMAP");
+    expect(out).toContain("retry webhooks three times");
+    expect(await renderFindOrHeat(db, "webhooks", undefined, deps, undefined, { grain: "day" })).toBe("HEATMAP");
   });
 });
