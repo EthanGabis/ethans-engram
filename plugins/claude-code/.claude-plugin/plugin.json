@@ -1,0 +1,10 @@
+{
+  "name": "engram",
+  "version": "0.1.0",
+  "description": "Persistent memory for AI agents: injects an engram briefing at session start and after compaction.",
+  "author": {
+    "name": "Ethan Gabis"
+  },
+  "homepage": "https://github.com/EthanGabis/ethans-engram",
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

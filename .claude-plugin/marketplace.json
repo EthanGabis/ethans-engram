@@ -1,0 +1,21 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "engram",
+  "description": "Persistent memory of user activity for AI agents.",
+  "owner": {
+    "name": "Ethan Gabis"
+  },
+  "plugins": [
+    {
+      "name": "engram",
+      "description": "Inject the engram briefing at session start and after compaction.",
+      "version": "0.1.0",
+      "source": "./plugins/claude-code",
+      "author": {
+        "name": "Ethan Gabis"
+      },
+      "homepage": "https://github.com/EthanGabis/ethans-engram",
+      "license": "PolyForm-Noncommercial-1.0.0"
+    }
+  ]
+}

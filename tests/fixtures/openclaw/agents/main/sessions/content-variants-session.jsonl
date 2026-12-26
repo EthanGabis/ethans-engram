@@ -1,0 +1,11 @@
+{"type":"session","version":3,"id":"content-variants-session","timestamp":"2026-04-01T11:00:00.000Z"}
+{"type":"message","id":"v1","timestamp":"2026-04-01T11:00:01.000Z","message":{"role":"user","content":"legacy string content"}}
+{"type":"message","id":"v2","timestamp":"2026-04-01T11:00:02.000Z","message":{"role":"assistant","provider":"openai","model":"gpt-5.4","content":[{"type":"thinking","thinking":"internal reasoning"},{"type":"text","text":"first block"},{"type":"toolCall","id":"tc1","name":"search","arguments":{}},{"type":"text","text":"second block"}]}}
+{"type":"message","id":"v3","timestamp":"2026-04-01T11:00:03.000Z","message":{"role":"compactionSummary","content":"this is a compaction summary, should be skipped"}}
+{"type":"compaction","id":"v4","timestamp":"2026-04-01T11:00:04.000Z"}
+{"type":"custom","customType":"model-snapshot","id":"v5","timestamp":"2026-04-01T11:00:05.000Z"}
+{"type":"branch_summary","id":"v6","timestamp":"2026-04-01T11:00:06.000Z"}
+{"type":"message","id":"v7","timestamp":"2026-04-01T11:00:07.000Z","message":{"role":"assistant","provider":"openai","model":"gpt-5.4","content":[{"type":"toolCall","id":"tc2","name":"search","arguments":{}}]}}
+{"type":"message","id":"v8","timestamp":"2026-04-01T11:00:08.000Z","message":{"role":"toolResult","toolCallId":"tc2","content":[{"type":"text","text":"tool output"}]}}
+this-line-is-malformed-json
+{"type":"message","id":"v9","timestamp":"2026-04-01T11:00:10.000Z","message":{"role":"user","content":"ok"}}

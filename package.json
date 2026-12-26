@@ -1,0 +1,33 @@
+{
+  "name": "engram",
+  "version": "0.1.0",
+  "description": "Local-first memory for AI agents: your digital life as days and weeks an agent can read.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": "Ethan Gabis",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "engram": "./src/cli/index.ts"
+  },
+  "scripts": {
+    "engram": "bun src/cli/index.ts",
+    "test": "bun test",
+    "typecheck": "bun x tsc --noEmit -p tsconfig.json",
+    "replay": "bun scripts/replay.ts",
+    "demo": "bun demo/serve.ts",
+    "benchmark:score": "bun benchmark/rhelm/score.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/mailparser": "^3.4.6"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "imapflow": "^2.15.2",
+    "mailparser": "^3.15.14",
+    "node-ical": "^0.28.0",
+    "zod": "^4.6.7"
+  }
+}

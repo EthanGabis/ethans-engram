@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engram memory tree</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%231efcff'/%3E%3C/svg%3E">
+<style>
+  :root{ --bg:#02060b; --ink:#eafff2; --dim:#6f9a8b; --cyan:#5fe0d0; --green:#7dffb0; --line:#143026; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:transparent;overflow:hidden}
+  body{font:15px "Inter","SF Pro Display",system-ui,sans-serif;color:var(--ink)}
+  #g{touch-action:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:1;cursor:grab}#g.drag{cursor:grabbing}
+  #crt{position:fixed;inset:0;z-index:5;pointer-events:none;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.07) 3px,rgba(0,0,0,0) 4px);
+    animation:flick 5s steps(40) infinite}
+  @keyframes flick{0%,100%{opacity:.5}43%{opacity:.62}71%{opacity:.46}}
+  #tip{position:fixed;z-index:8;pointer-events:none;display:none;max-width:320px;
+    background:rgba(6,10,18,.96);border:1px solid #1f4636;border-radius:5px;padding:6px 9px;font:11px ui-monospace,monospace}
+  #tip .c{color:#7fe9ff}#tip .m{color:#9fdcc4;margin-top:3px}
+  #nav{position:fixed;z-index:7;display:flex;gap:6px;top:14px}
+  #nav button,#out{font:600 15px/1 ui-monospace,Menlo,monospace;color:#d9fff0;background:rgba(8,16,24,.92);
+    border:1px solid #3d6a5c;border-radius:8px;min-width:40px;height:40px;padding:0 12px;cursor:pointer}
+  #nav button:hover,#out:hover{background:#16332b;color:#fff}
+  #nav button:disabled{opacity:.35;cursor:default}
+  button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  #out{position:fixed;z-index:7;left:14px;bottom:14px;font-size:13px}
+  #hint{position:fixed;z-index:6;left:0;right:0;bottom:24px;text-align:center;pointer-events:none;
+    font:13px/1.5 ui-monospace,Menlo,monospace;color:#c9e9dc;text-shadow:0 0 6px #02060b,0 0 12px #02060b}
+  #state{position:fixed;z-index:6;inset:0;display:grid;place-content:center;padding:24px;text-align:center;pointer-events:none;
+    font:15px/1.6 ui-monospace,Menlo,monospace;color:#eafff2;text-shadow:0 0 8px #02060b,0 0 16px #02060b}
+  #sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  [hidden]{display:none!important}
+  html.alone body{background:var(--bg)}
+  @media (max-width:699px){ #hint{bottom:66px;padding:0 20px} }
+  @media (prefers-reduced-motion:reduce){ #crt{animation:none} }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}, "integrity": {
+  "https://unpkg.com/three@0.160.0/build/three.module.js": "sha384-61S/Nu32S3E5+n+KpCOTb2eRYps6fVKm+9Gz1QBvSePFthb46f063Aa/qe/lykFZ",
+  "https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js": "sha384-oxY9vSeh7Mrt5WmhN8xfWoDRnmoW9krEiRBY7vJKaK90jMUidM0fhbUwcblpBgTu",
+  "https://unpkg.com/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-jHGXS4+FuVOBnZkNme2ury3Ccg5DWDLYK22xX/WGdZCZsjRM4J+3n6Qc4CXx1Hjf"
+}}
+</script>
+</head>
+<body>
+<canvas id="g" aria-label="Memory tree. Use the arrow keys to move between weeks, days, sessions and single records."></canvas>
+<div id="crt"></div>
+<div id="tip"><div class="c"></div><div class="m"></div></div>
+<div id="state" role="status">Growing the tree…</div>
+<p id="hint" hidden></p>
+<nav id="nav" aria-label="Memory" hidden><button id="navBack" aria-label="Back" title="Back">‹</button><button id="navUp" aria-label="Go to the parent" title="Up one level">↑</button><button id="navClose" aria-label="Close" title="Close (Esc)">✕</button></nav>
+<button id="out" hidden>‹ out of the brain</button>
+<div id="sr" aria-live="polite"></div>
+<script>
+"use strict";
+const cv=document.getElementById('g'), cx=cv.getContext('2d');
+const EMBEDDED = window.parent!==window; if(!EMBEDDED) document.documentElement.classList.add('alone');
+const NARROW = ()=>W<700;                                            // phone: the panel covers the map
+const panelW = ()=>NARROW()?W:Math.min(560,Math.max(400,Math.floor(W*0.40)));
+let ROOTS=[], ROOTS_COORDS=[];   // the FOREST: week-tree roots + their date-coords (oldest→newest, left→right)
+let activeWeekCoord=null;        // the week the daemon is in → fetched with all=1 (ghost atoms/clusters too)
+const FOREST_WEEKS=12;           // how many recent weeks to show side by side (API caps at 12; prod currently has 5 → shows all of them = the full 30-day rebuild span at once)
+const WK_SHRINK=0.62, WK_ANG=0.20, WK_OVERLAP=1.15, WK_DIM=0.78;   // newest biggest; each older × WK_SHRINK, cascading at WK_ANG rad (smaller = flatter/higher; 0 = horizontal). WK_OVERLAP = centre spacing ÷ tangent distance (>1 = a clear GAP, no overlap). WK_DIM = each farther week's halo+icon dimmed ×WK_DIM^i (atmospheric perspective, gated to the forest overview) → they recede "behind" without touching.
+let DPR=1,W=0,H=0,STARS=[],FR=0;
+function resize(){ DPR=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight;
+  cv.style.width=W+'px'; cv.style.height=H+'px'; cv.width=W*DPR; cv.height=H*DPR; cx.setTransform(DPR,0,0,DPR,0,0);
+  cx.imageSmoothingEnabled=false;   // crisp ascii sprites (no blurry upscmale)
+  genStars(); }
+function genStars(){ STARS=[]; const n=Math.round(W*H/8000); for(let i=0;i<n;i++) STARS.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.1+0.3,a:Math.random()*0.45+0.12,p:Math.random()*6.28}); }
+addEventListener('resize', resize);
+
+const GC={ week:'#ffce6a', day:'#8fdcff', session:'#5fe6b4', cluster:'#5fe6b4', atom:'#b6ff8f' };
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function hhmm(ts){ if(!ts)return''; const d=new Date(ts*1000); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+function dmy(ts){ if(!ts)return''; const d=new Date(ts*1000); return DOW[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1); }
+function tspan(n){ return (n.end_ts>n.ts) ? hhmm(n.ts)+'–'+hhmm(n.end_ts) : hhmm(n.ts); }   // time RANGE for spans; a single-event atom (end==start) collapses to one timestamp
+function idOf(n){ return (n.grain==='day'?dmy(n.ts):tspan(n))||n.coord; }
+function labelName(n){ return n.grain==='week'?(dmy(n.ts)+' – '+dmy(n.end_ts-1)):(n.grain==='day'?dmy(n.ts):tspan(n)); }
+// ---- spinning 3D ascii icons (baked by the module below into window.ICON[type]=[frames]) ----
+const ICOL={week:'#ffce6a',day:'#8fdcff',coding:'#b6ff8f',chat:'#5fe6b4',email:'#ff9a8f',notes:'#c9a3ff',calendar:'#ffd27f'};
+// ── GALAXY COLOUR: each day its own neon hue (recency sweeps the spectrum); grain = brightness tier;
+//    within-a-day = sparkle + brightness "highs". TWO meanings in colour: HUE=recency/day, LIGHTNESS=grain. ──
+const HUE_START=255, HUE_SPAN=540, DAY_JITTER=20;          // older→newer across HUE_SPAN° (>360 wraps = more variance); each day clearly different
+const SAT_BASE=95, HIGHS=16;                               // neon saturation; newer-within-a-day burns brighter (the "highs")
+const GRAIN_LIGHT={week:54, day:60, cluster:66, atom:72};  // grain "meaning": deep soft nebulae (week/day) → bright sharp star-points (atoms)
+function nodeSL(n){ const gl=GRAIN_LIGHT[n.grain]??62; return [SAT_BASE, Math.max(42,Math.min(88, gl+(n._wrec||0)*HIGHS))]; }   // [sat,light] for this node
+// ── HALO + SWIRL psychedelia: hue blooms across the aura + sweeps along the spiral arm + slowly drifts over time ──
+const HALO_ALPHA=2.0;        // halo brightness multiplier (>1 = more noticeable aura)
+const HALO_HUE_SHIFT=46;     // degrees the halo blooms core→edge (colour-bloom, not flat)
+const SWIRL_ALPHA=1.5;       // swirl dot brightness multiplier
+const SWIRL_HUE_SPREAD=120;  // degrees of hue swept ALONG the spiral arm → rainbow spiral
+const SWIRL_HUE_CYCLE=0.22;  // deg/frame the whole aura drifts through colour (slow psychedelic flow)
+const SWIRL_SPIN=0.007;      // swirl rotation speed (slower, more majestic)
+const SWIRL_ARMS=3;          // vortex spiral arms (riding on top of the halo)
+const SWIRL_WIND=2.0;        // turns each arm winds from rim → core (higher = tighter whirlpool)
+const SWIRL_FLOW=0.0016;     // inward-flow speed: dots spiral INTO the centre then respawn at the rim (slower)
+const SWIRL_THICK=2.0;       // arm band width in glyph-cells (perpendicular spread) → thicker arms
+const SWIRL_MIN_R=30;        // PERF: only nodes with on-screen radius > this draw the swirl (bounds the heavy fillText loop)
+const SWIRL_ARM_HUE=34;      // hue offset PER arm → a rainbow vortex (more psychedelic)
+const GHOST_SWIRL=0.55;      // not-yet-narrated nodes show their vortex too — now BEHIND the icon — at this strength
+const ICONK=0.45;    // icon size multiplier (tuning knob)
+const ICONHIDE=1.35;   // hide an icon once it exceeds this × the screen (you've zoomed inside it) → children take over
+const SRCMAP={claude:'coding',gmail:'email',agent:'notes',calendar:'calendar'};
+function iconType(n){ return n.grain==='week'?'week' : n.grain==='day'?'day' : (SRCMAP[n.src]||'coding'); }
+async function jget(p){ try{ const r=await fetch(p); return await r.json(); }catch(e){ return null; } }
+
+// ---------- radial fractal layout ----------
+// Each node is a fixed char-grid (cols×rows sized to its own text). Everything is in
+// WORLD units and the whole node SCALES AS ONE UNIT with zoom (frame + text together).
+// Every level is SHRINK× the previous (fractal). The layout is sized so sibling grids
+// never overlap; since they scale uniformly, they never overlap at any zoom.
+const TCOLS=30, CH0=13, CW0=13*0.6, SHRINK=0.6, GAP=42;   // CH0 = world row height
+let NODES=[], MAP={}, ROOTN=null, RMAX=0, RADIUS=[], MAXD=0;
+function gridOf(n){ const inner=Math.max(1, Math.min(16, Math.ceil((n.slen||8)/(TCOLS-3))));
+  n.cols=TCOLS; n.rows=inner+3; n.bw=n.cols*CW0*n.scale; n.bh=n.rows*CH0*n.scale; }
+// FOREST: lay N week-trees side by side. Each tree keeps its EXACT per-week layout
+// (layoutBalloon / placeAbs / sizeIcons — untouched); we only offset each root along X and
+// centre the whole forest on 0. NODES/MAP/LCMAP are the union across every tree.
+function buildForest(trees, initial){   // initial=true → every node in the skeleton is a finished steady star (boot); else preserve reveal state (rebuild)
+  NODES=[]; MAP={}; LCMAP={}; RMAX=0; ROOTS=[];
+  const ordered=trees.slice().reverse();               // newest → oldest = left → right
+  const metas=[];
+  for(const sk of ordered){
+    const tnodes=[], t0=sk.ts, span=Math.max(1,(sk.end_ts||sk.ts+1)-t0);
+    (function rec(n,p,depth){ n.parent=p; n.depth=depth; n.scale=Math.max(Math.pow(SHRINK,depth),0.28);
+      n._hue=240+Math.max(0,Math.min(1,((n.ts||t0)-t0)/span))*120;
+      n._fph=NODES.length; n._t=undefined; n._pend=false; gridOf(n);
+      tnodes.push(n); NODES.push(n); MAP[n.coord]=n; for(const k of (n.children||[])) rec(k,n,depth+1); })(sk,null,0);
+    layoutBalloon(sk); sk.x=0; sk.y=0; placeAbs(sk);    // per-tree bubble packing (UNCHANGED) at local origin
+    metas.push({sk, tnodes, R0:sk._R||120});
+  }
+  MAXD=NODES.length?Math.max(...NODES.map(n=>n.depth)):0;
+  sizeIcons(); for(const m of metas) m.sk._isz *= 8;   // each week = a sun (uniformly scaled with its tree below)
+  // SIZE BY POSITION: newest (left) biggest → each older × WK_SHRINK, cascading down-right. Each tree is
+  // uniformly scaled to its target radius — its internal layout (the part you like) is untouched.
+  const BASE=Math.max(...metas.map(m=>m.R0));
+  let px=0, py=0, prevR=0;
+  for(let i=0;i<metas.length;i++){ const m=metas[i], targetR=BASE*Math.pow(WK_SHRINK,i), f=targetR/(m.R0||1);
+    if(i>0){ const step=(prevR+targetR)*WK_OVERLAP; px+=step*Math.cos(WK_ANG); py+=step*Math.sin(WK_ANG); }   // <1 → the weeks overlap, each sitting partly behind the previous
+    const dd0=Math.pow(WK_DIM,i); for(const n of m.tnodes){ n.x=px+n.x*f; n.y=py+n.y*f; n._R=(n._R||0)*f; n._isz=(n._isz||0)*f; if(n._ring)n._ring*=f; n.scale=(n.scale||1)*f; n._ddim0=dd0; gridOf(n); }   // _ddim0 = this week's depth-dim base (farther = dimmer)
+    ROOTS.push(m.sk); prevR=targetR; }
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;            // centre the whole forest on the dive point
+  for(const n of NODES){ const r=n._R||0; if(n.x-r<minx)minx=n.x-r; if(n.x+r>maxx)maxx=n.x+r; if(n.y-r<miny)miny=n.y-r; if(n.y+r>maxy)maxy=n.y+r; }
+  const shx=(minx+maxx)/2, shy=(miny+maxy)/2; for(const n of NODES){ n.x-=shx; n.y-=shy; }
+  ROOTN = ROOTS[0] || null;                             // "current" = newest = the big left one
+  for(const n of NODES) RMAX=Math.max(RMAX, Math.hypot(n.x,n.y)+(n._R||0));
+  colorizeGalaxy();                                     // each day its own neon hue (galaxy) — needs the full forest
+  for(const n of NODES){ if(n.lc) LCMAP[n.lc]=n; }
+  for(const n of NODES){ const done = n.state==='done' || (n.lc&&REV_SEEN.has(n.lc));   // ONLY actually-narrated nodes are stars — a not-yet-narrated week is a ghost too
+    if(done){ n._st='steady'; n._rev=1; n._stP=1; if(n.lc) REV_SEEN.add(n.lc); }
+    else { n._st='ghost'; n._rev=GHOST; n._stP=1; }                                                       // not narrated yet → faint ghost (clearly "doesn't exist")
+    n._narrating=false; n._doneSig=false; }
+}
+// GALAXY COLOUR pass — run AFTER all nodes exist (needs the forest-wide time range). Each calendar
+// day gets its own neon hue (recency across the whole forest sweeps the spectrum, wrapping for variance);
+// atoms jitter around their day's hue and newer-in-the-day burn brighter → a shimmering coloured cluster.
+function colorizeGalaxy(){
+  if(!NODES.length) return;
+  let t0=Infinity,t1=-Infinity; for(const n of NODES){ const t=n.ts||0; if(t>0){ if(t<t0)t0=t; if(t>t1)t1=t; } }
+  if(!isFinite(t0)){ t0=0; t1=1; } const span=Math.max(86400,t1-t0);
+  for(const n of NODES){ const ts=n.ts||t0;
+    const d=new Date(ts*1000); d.setHours(0,0,0,0); const dayStart=d.getTime()/1000;   // LOCAL midnight → each calendar day = one hue
+    const dayRec=Math.max(0,Math.min(1,(dayStart-t0)/span));                            // this day's place across the whole forest → its place in the spectrum
+    const withinDay=Math.max(0,Math.min(1,(ts-dayStart)/86400));                        // time-of-day → sparkle jitter + brightness "highs"
+    const hue=HUE_START + dayRec*HUE_SPAN + (withinDay-0.5)*2*DAY_JITTER;               // each day a distinct neon hue; nodes shimmer around it
+    n._hue=((hue%360)+360)%360; n._wrec=withinDay; n._grec=dayRec; }
+}
+const PAD=3, SPREAD=1.44;   // SPREAD>1 = push siblings further apart
+const ICONR0=300, ICONRK=0.52;          // icon radius by depth: week big → atom small
+function iconR(n){ return Math.max(9, ICONR0*Math.pow(ICONRK, n.depth)); }
+// nested-bubble (balloon) packing: each node's children sit on a ring around it, sized so
+// their bounding circles never touch. clusters are LOCALLY tight (atoms hug their session)
+// and overlap is impossible at any depth — the whole tree stays compact instead of one
+// giant atom-ring. returns the node's full bounding radius (box + all descendants).
+function layoutBalloon(n){
+  const k=n.children||[];
+  if(!k.length){ n._R=iconR(n)+PAD; return n._R; }
+  const cR=k.map(layoutBalloon), maxc=Math.max(...cR);
+  let ring=Math.max(iconR(n)+maxc+PAD, cR.reduce((a,R)=>a+2*R,0)/(2*Math.PI));
+  for(let it=0; it<60; it++){ let need=0; for(const R of cR) need+=2*Math.asin(Math.min(1,R/ring)); if(need<=2*Math.PI-0.02) break; ring*=1.06; }
+  ring*=SPREAD;   // breathing room between siblings
+  const half=cR.map(R=>Math.asin(Math.min(1,R/ring)));
+  const gap=(2*Math.PI-half.reduce((a,h)=>a+2*h,0))/k.length;
+  let a=-Math.PI/2; for(let i=0;i<k.length;i++){ a+=half[i]; k[i]._ang=a; a+=half[i]+gap; }
+  n._ring=ring; n._R=ring+maxc+PAD; return n._R;
+}
+function placeAbs(n){ for(const c of (n.children||[])){ c.x=n.x+n._ring*Math.cos(c._ang); c.y=n.y+n._ring*Math.sin(c._ang); placeAbs(c); } }
+// After layout, grow each INTERNAL node's text box to fill the empty space at its centre
+// (inside the children ring). Big empty centre (week/day) → big read-from-afar box; tight
+// centre (deep) → stays small. Rings/positions are untouched, so nothing can overlap.
+const BOXFILL=0.85, BOXMAXSCALE=14;
+// size EVERY node's box to the local empty space it actually has — limited by its nearest
+// sibling, its parent's box, and (if internal) its own children-ring. sparse spots → big
+// read-from-afar boxes; crowded spots → small. parents are sized first so child clearances know them.
+// ICON SIZE = room among peers: half the distance to the nearest sibling (world units). A day
+// spread among days → big slot → big icon; packed atoms → small. Independent of the children-gap,
+// so a cluster whose children hug its centre still reads big.
+function sizeIcons(){
+  for(const n of NODES){
+    let slot=Infinity;
+    if(n.parent) for(const s of n.parent.children){ if(s!==n){ const d=Math.hypot(n.x-s.x,n.y-s.y)/2; if(d<slot) slot=d; } }
+    if(!isFinite(slot)){ let mc=0; for(const c of (n.children||[])) mc=Math.max(mc,c._R);
+      slot = (n.children&&n.children.length) ? Math.max(20,(n._ring-mc)*0.5) : (n._R||40); }
+    n._isz = Math.max(12, slot*1.8);   // icon diameter in world units
+  }
+}
+
+// ---------- view ----------
+const V={ cx:0, cy:0, z:0.3, tcx:0, tcy:0, tz:0.3 };
+const ZOOM_EASE_RATE=16;   // wheel/drag zoom+pan ease speed (per second). higher = snappier, lower = floatier. FRAME-RATE-INDEPENDENT (1-exp(-rate·dt) in loop) → same buttery feel at 60/120Hz + no stutter on dropped frames. was a fixed *0.16/frame (≈rate 10.5 @60Hz, but monitor-dependent).
+function sx(wx){ return (wx-V.cx)*V.z + W/2; }
+function sy(wy){ return (wy-V.cy)*V.z + H/2; }
+let anim=null, lastT=0, pendingFit=false, _wasVis=false, entering=false, fzStart=0, fzTarget=0, entCx=0, entCy=0, _diveLock=false, _diveGuardUntil=0;
+function fit(n){ const z=0.45*Math.min(W,H)/Math.max(n._R||1,1);
+  const PW=panelW();
+  const vcx=pinned && !NARROW() ? (PANEL_LEFT ? (W+PW)/2 : (W-PW)/2) : W/2;   // panel open (pinned, click-only) → centre on the VISIBLE strip (the side AWAY from the panel)
+  startAnim(n.x+(W/2-vcx)/z, n.y, z); }   // smooth fly to frame the node, offset so it lands in the middle of the free area (left of the side panel)
+// Frame the NEWEST week by its CONTENT (bbox of its days), NOT its bounding circle — the newest week is sparse
+// (only a few days so far) but the forest scales it up to BASE radius, so its circle is mostly empty; framing
+// the circle would give a too-wide view. Framing the days' extent lands us tight on the week (the dive target).
+function frameNewest(){
+  const n=ROOTN, fwide=Math.max(0.004,Math.min(1.2, Math.min(W,H)/(2*(RMAX||1))*0.62));
+  if(!n) return {cx:0,cy:0,z:fwide};
+  // Frame the newest WEEK as a whole — its full bounding circle (_R already encloses the week
+  // icon + its day-ring), centred on the week. NOT the bbox of its days: the *current* week
+  // usually has only today's single day, so a day-bbox frame collapses the dive onto that one
+  // day instead of landing on the week.
+  const ext=(n._R||1)+20;
+  return {cx:n.x, cy:n.y, z:Math.max(0.004,Math.min(1.2, 0.40*Math.min(W,H)/Math.max(ext,1)))};   // 0.40 → newest week fills the screen
+}
+// SMOOTH ZOOM/PAN (van Wijk & Nuij 2003): zoom + pan as ONE coupled motion — zooms out,
+// glides, zooms in along the optimal path — instead of pan-then-zoom. width = SU / z.
+const RHO=Math.SQRT2;
+function startAnim(tcx,tcy,tz){
+  const SU=Math.min(W,H), rho=RHO, rho2=rho*rho, rho4=rho2*rho2;
+  const ux0=V.cx, uy0=V.cy, w0=SU/V.z, ux1=tcx, uy1=tcy, w1=SU/tz;
+  const dx=ux1-ux0, dy=uy1-uy0, d2=dx*dx+dy*dy; let S, fn;
+  if(d2<1e-6){ S=Math.log(w1/w0)/rho;
+    fn=t=>[ux0+t*dx, uy0+t*dy, SU/(w0*Math.exp(rho*t*S))]; }
+  else { const d1=Math.sqrt(d2),
+      b0=(w1*w1-w0*w0+rho4*d2)/(2*w0*rho2*d1), b1=(w1*w1-w0*w0-rho4*d2)/(2*w1*rho2*d1),
+      r0=Math.log(Math.sqrt(b0*b0+1)-b0), r1=Math.log(Math.sqrt(b1*b1+1)-b1);
+    S=(r1-r0)/rho; const ch0=Math.cosh(r0);
+    fn=t=>{ const s=t*S, u=w0/(rho2*d1)*(ch0*Math.tanh(rho*s+r0)-Math.sinh(r0));
+      return [ux0+u*dx, uy0+u*dy, SU/(w0*ch0/Math.cosh(rho*s+r0))]; }; }
+  if(!isFinite(S)||Math.abs(S)<1e-6){ V.cx=V.tcx=tcx; V.cy=V.tcy=tcy; V.z=V.tz=tz; anim=null; return; }
+  anim={fn, e:0, dur:Math.min(1.3,0.45+0.16*Math.abs(S)), tcx,tcy,tz};   // duration scales mildly with path length
+}
+function cancelAnim(){ anim=null; entering=false; V.tcx=V.cx; V.tcy=V.cy; V.tz=V.z; }   // hand control back to wheel/drag at the current view
+addEventListener('message', e=>{ if(e.source===window.parent && (e.data==='engram-fit'||e.data==='engram-enter')){ pendingFit=true; _diveLock=true; _diveGuardUntil=performance.now()+1300; } });   // brain dive begins → coupled zoom-in + lock onto newest week + a guard window so the diving scroll's inertia can't cancel the landing
+addEventListener('resize', ()=>{ if(window.parent===window) return;   // embedded only
+  const vis = !window.frameElement || window.frameElement.offsetWidth>2;
+  if(vis && !_wasVis){ pendingFit=true; _diveLock=true; _diveGuardUntil=performance.now()+1300; }   // iframe JUST became visible (entering the brain) → set the zoom-in fit + guard window before its first visible frame
+  _wasVis = vis; });
+
+// ---------- lazy text ----------
+const Q=[]; let inflight=0;
+function need(n){ if(n._t!==undefined||n._pend) return; n._pend=true; Q.push(n); }
+function pump(){ while(inflight<5 && Q.length){ const n=Q.shift(); inflight++;
+  jget('/api/tree?coord='+encodeURIComponent(n.coord)+'&depth=0').then(j=>{
+    let t=(j&&j.tree)?(j.tree.summary||j.tree.content||''):''; n._t=t.replace(/#[A-Za-z0-9]+,?\s?/g,'').replace(/\s+/g,' ').trim();
+    if(j&&j.tree&&j.tree.events){ n._events=j.tree.events; n._eventsTrunc=!!j.tree.eventsTruncated; }   // atom raw data → rendered in the side panel only
+    if(j&&j.tree&&typeof j.tree.rawChars==='number') n._rawChars=j.tree.rawChars;                       // raw payload chars in the node's window → compression stat in the panel bar
+    if(n===pinned) announce(n); inflight--;
+  }).catch(()=>{ n._t=''; inflight--; }); } }
+
+// ---------- draw ----------
+function wrapLines(text,maxW,maxLines){ const raw=String(text).split(/\s+/),words=[];
+  for(const w of raw){ if(!w) continue; if(cx.measureText(w).width<=maxW){ words.push(w); continue; }   // HARD-BREAK long tokens (paths/URLs) so they wrap instead of overflowing
+    let s=w; while(s.length){ let cut=s.length; while(cut>1&&cx.measureText(s.slice(0,cut)).width>maxW) cut--; words.push(s.slice(0,cut)); s=s.slice(cut); } }
+  const out=[]; let line='';
+  for(const w of words){ const t=line?line+' '+w:w; if(cx.measureText(t).width>maxW&&line){ out.push(line); line=w; if(out.length>=maxLines){out[out.length-1]+='…';return out;} } else line=t; }
+  if(line&&out.length<maxLines)out.push(line); return out; }
+let HIT=[], hover=null, PANELHIT=[], PANELX=1e9, CRUMBHIT=[], panelScroll=0, panelMax=0, _panelKey=null, panelHoverNode=null, crumbHover=null;
+let panelNode=null, panelAnim=0, panelSwap=1, _panelSwapKey=null;   // panel enter/exit slide (panelAnim 0→1) + per-node-change content nudge (panelSwap 0→1)
+const PANEL_LEFT=true;   // which side the detail panel + breadcrumb live on (true=left, false=right). Mirrors panel geometry, slide direction, breadcrumb, hit-tests + click-to-center.
+const GG={ week:'#', day:'@', session:'*', cluster:'*', atom:'·' };   // grain → ASCII glyph
+function ancestors(n){ const s=new Set(); let c=n; while(c){ s.add(c); c=c.parent; } return s; }
+// smooth chronological arc through a cluster's children (start ● → arrow ➤), at a given centre+radius.
+// HOVER BLOOM: magnify the hovered node + its descendants (≤3 levels) about the cursor so they
+// open up readable, draw their chronological arcs, and pin the parent just outside. on hover only.
+function wrapText(text,x,y,maxW,lh,maxLines){ const raw=String(text).split(/\s+/), words=[];
+  for(const w of raw){ if(!w) continue; if(cx.measureText(w).width<=maxW){ words.push(w); continue; }   // HARD-BREAK a token wider than the column (paths, URLs, host:port) → wraps to a new line instead of sticking out
+    let s=w; while(s.length){ let cut=s.length; while(cut>1 && cx.measureText(s.slice(0,cut)).width>maxW) cut--; words.push(s.slice(0,cut)); s=s.slice(cut); } }
+  let line='',n=0;
+  for(const w of words){ const t=line?line+' '+w:w;
+    if(cx.measureText(t).width>maxW && line){ cx.fillText(line,x,y); y+=lh; if(++n>=maxLines) return y; line=w; } else line=t; }
+  if(line){ cx.fillText(line,x,y); y+=lh; } return y; }
+// height-only twin of wrapText (same hard-break logic) → lets us paint a card + backglow BEHIND the text
+function measureWrapH(text,maxW,lh){ const raw=String(text).split(/\s+/), words=[];
+  for(const w of raw){ if(!w) continue; if(cx.measureText(w).width<=maxW){ words.push(w); continue; }
+    let s=w; while(s.length){ let cut=s.length; while(cut>1 && cx.measureText(s.slice(0,cut)).width>maxW) cut--; words.push(s.slice(0,cut)); s=s.slice(cut); } }
+  let line='', lines=0;
+  for(const w of words){ const t=line?line+' '+w:w; if(cx.measureText(t).width>maxW && line){ lines++; line=w; } else line=t; }
+  if(line) lines++; return lines*lh; }
+// RIGHT PANEL: the hovered node's text + its children as a readable, chronological, clickable list.
+function drawChildPanel(HN){
+  const PW=panelW(), x0=PANEL_LEFT?0:(W-PW); PANELX=PANEL_LEFT?(x0+PW):x0;   // PANELX = the INNER edge (the edge facing the map)
+  const fs=14, lh=20, pad=22, col=GC[HN.grain]||'#5fe6b4', hx=x0+pad, tw=PW-pad-18;
+  if(_panelKey!==HN.coord){ _panelKey=HN.coord; panelScroll=0;                                 // new node shown → reset scroll…
+    if(HN._t===''){ HN._t=undefined; HN._pend=false; } }                      // …and if it was cached EMPTY (fetched while a ghost mid-rebuild), drop the stale cache so need() RE-fetches the now-narrated text from the server (source of truth)
+  // ── backdrop: phosphor glass, fading in from the left so the fractal still shows behind ──
+  const bg=cx.createLinearGradient(PANELX,0, PANEL_LEFT?x0:(x0+PW), 0);   // fade from the MAP edge (transparent) → the SCREEN edge (opaque)
+  bg.addColorStop(0,'rgba(5,9,15,0)'); bg.addColorStop(.05,'rgba(5,9,15,.62)'); bg.addColorStop(.14,'rgba(6,11,19,.96)'); bg.addColorStop(1,'rgba(6,11,19,.98)');
+  cx.fillStyle=bg; cx.fillRect(x0,0,PW,H);
+  // ── ARCADE / CRT chrome ── big grain-coloured header BLOOM (the tube glows in its galaxy hue)
+  const _flk=0.92+0.06*Math.sin(FR*0.4)+0.02*Math.sin(FR*1.3);   // CRT brightness flicker
+  const bloom=cx.createRadialGradient(x0+PW*0.5,-30,0, x0+PW*0.5,-30,Math.max(PW,H)*0.95);   // top-CENTRED + full-height → washes the whole panel, fades naturally (no corner blob, no hard cutoff)
+  bloom.addColorStop(0,col+'5c'); bloom.addColorStop(0.38,col+'1c'); bloom.addColorStop(1,col+'00');
+  cx.globalAlpha=_flk; cx.fillStyle=bloom; cx.fillRect(x0,0,PW,H); cx.globalAlpha=1;
+  // glowing accent SPINE — thicker + brighter (vertical gradient, inner edge facing the map)
+  const sp=cx.createLinearGradient(0,0,0,H); sp.addColorStop(0,col); sp.addColorStop(0.5,col+'cc'); sp.addColorStop(1,col+'55');
+  cx.globalAlpha=_flk; cx.fillStyle=sp; cx.shadowColor=col; cx.shadowBlur=28; cx.fillRect(PANEL_LEFT?(PANELX-5):PANELX,0,5,H); cx.shadowBlur=0; cx.globalAlpha=1;
+  // ── HEADER (fixed, doesn't scroll) ──
+  cx.textAlign='left'; cx.textBaseline='alphabetic';
+  const _ti=(GG[HN.grain]||'·')+'  '+HN.grain.toUpperCase();
+  cx.font='800 24px ui-monospace,Menlo,monospace';
+  cx.globalAlpha=.55; cx.fillStyle='#ff2f6e'; cx.fillText(_ti, hx-2, 40); cx.fillStyle='#27d6ff'; cx.fillText(_ti, hx+2, 40); cx.globalAlpha=1;   // CHROMATIC ABERRATION (RGB split) → arcade CRT
+  cx.fillStyle=col; cx.shadowColor=col; cx.shadowBlur=26*_flk; cx.fillText(_ti, hx, 40); cx.shadowBlur=0;   // neon main + heavy phosphor bloom (flickering)
+  cx.font='13px ui-monospace,Menlo,monospace'; cx.fillStyle='#9fdcc4'; cx.shadowColor=col; cx.shadowBlur=7; cx.fillText(labelName(HN), hx, 60); cx.shadowBlur=0;
+  const headerH=80;
+  const ul=cx.createLinearGradient(hx,0,x0+PW-14,0); ul.addColorStop(0,col); ul.addColorStop(0.7,col+'66'); ul.addColorStop(1,col+'00');   // glowing underline → fades out toward the edge
+  cx.strokeStyle=ul; cx.lineWidth=3; cx.shadowColor=col; cx.shadowBlur=20; cx.beginPath(); cx.moveTo(hx,headerH); cx.lineTo(x0+PW-14,headerH); cx.stroke(); cx.lineWidth=1; cx.shadowBlur=0;
+  // ── BODY (scroll-clipped) ──
+  const bodyTop=headerH+14, bodyH=H-bodyTop-10;
+  cx.save(); cx.beginPath(); cx.rect(x0,bodyTop,PW,bodyH); cx.clip();
+  cx.textBaseline='top'; let yy=bodyTop-panelScroll;
+  need(HN);
+  cx.font=fs+'px ui-monospace,Menlo,monospace';
+  let _body, _bodyDim=false;                                                                   // empty ≠ broken: say WHY (loading vs not-yet-narrated vs currently narrating)
+  if(HN._t) _body=HN._t;                                                                       // narrated text
+  else if(HN._t===undefined){ _body='…'; _bodyDim=true; }                                      // fetch not back yet
+  else { _bodyDim=true; _body = HN._narrating ? '⟳ narrating now — text appears when it finishes'
+        : (HN.state==='done' ? '(no narration for this item)'
+        : '○ not narrated yet — queued for the rebuild'); }                                    // wiped+pending during the --full rebuild
+  cx.fillStyle=_bodyDim?'#6f9a8b':'#eafff4';
+  yy=wrapText(_body, hx, yy, tw, lh, 9999)+14;                                                 // FULL summary (no line cap — scroll reveals it all)
+  // distilled stat: raw payload chars in this node's window → its narrated text ("1.4M → 789 chars (×1,784)")
+  const humC=v=>v>=1e6?((v/1e6<10?(v/1e6).toFixed(1):Math.round(v/1e6))+'M'):v>=1e3?((v/1e3<10?(v/1e3).toFixed(1):Math.round(v/1e3))+'K'):''+v;
+  const _cmp=(HN._rawChars>0&&HN._t&&HN._t.length)?('  ·  '+humC(HN._rawChars)+' raw → '+HN._t.length+' chars (×'+Math.max(1,Math.round(HN._rawChars/HN._t.length)).toLocaleString('en-US')+')'):'';
+  if(HN.grain==='atom'){   // ── ATOM → its RAW EVENTS (side-panel only; never tree nodes) ──
+    const evs=HN._events;
+    cx.font='700 13px ui-monospace,Menlo,monospace'; cx.fillStyle=col; cx.shadowColor=col; cx.shadowBlur=10;
+    const hdr=evs?((evs.length||'no')+' raw event'+(evs.length===1?'':'s')+(HN._eventsTrunc?' (first 200)':'')+_cmp):'loading raw data…';
+    cx.fillText(hdr, hx, yy); const hw=cx.measureText(hdr).width;
+    cx.strokeStyle=col; cx.globalAlpha=.55; cx.lineWidth=1.5; cx.beginPath(); cx.moveTo(hx+hw+12, yy+6); cx.lineTo(x0+PW-14, yy+6); cx.stroke(); cx.lineWidth=1; cx.shadowBlur=0; cx.globalAlpha=1; yy+=lh*1.4;
+    for(const ev of (evs||[])){ const ecol=ICOL[SRCMAP[ev.source]]||'#9fdcc4';
+      cx.font='700 12px ui-monospace,Menlo,monospace'; cx.fillStyle=ecol; cx.shadowColor=ecol; cx.shadowBlur=4; cx.fillText(hhmm(ev.ts)+'   '+ev.source, hx, yy); cx.shadowBlur=0; yy+=lh;
+      cx.font=fs+'px ui-monospace,Menlo,monospace'; cx.fillStyle='#cfeede';
+      yy=wrapText(ev.body||'…', hx+12, yy, tw-12, lh, 9999)+16; }
+  } else {
+  const k=HN.children||[];
+  cx.font='700 13px ui-monospace,Menlo,monospace'; cx.fillStyle=col; cx.shadowColor=col; cx.shadowBlur=10;
+  const sl=(k.length||'no')+' inside'+_cmp+(k.length&&!NARROW()?'  ·  earliest → latest':'');
+  cx.fillText(sl, hx, yy); const slw=cx.measureText(sl).width;
+  cx.strokeStyle=col; cx.globalAlpha=.55; cx.lineWidth=1.5; cx.beginPath(); cx.moveTo(hx+slw+12, yy+6); cx.lineTo(x0+PW-14, yy+6); cx.stroke(); cx.lineWidth=1; cx.shadowBlur=0; cx.globalAlpha=1; yy+=lh*1.4;
+  const railX=hx+6, kidX=hx+24; let railTop=0, railBot=0;                                       // tree rail → the children hang off the week
+  for(let i=0;i<k.length;i++){ const c=k[i]; need(c); const ccol=GC[c.grain]||'#5fe6b4', rowTop=yy-7, hovd=(panelHoverNode===c), hdrY=yy+6;
+    if(i===0) railTop=hdrY; railBot=hdrY;
+    cx.font=fs+'px ui-monospace,Menlo,monospace';                                                // measure summary height FIRST → paint the card + backglow BEHIND the text
+    const sumH=measureWrapH(c._t||'…', tw-24, lh), bx=kidX-6, by=rowTop, bw=(x0+PW-12)-bx, bh=lh+sumH+18;
+    rr(bx,by,bw,bh,9); cx.fillStyle=ccol; cx.globalAlpha=hovd?.20:.10; cx.shadowColor=ccol; cx.shadowBlur=hovd?26:14; cx.fill(); cx.shadowBlur=0; cx.globalAlpha=1;   // BACKGLOW — soft grain-hue fill + halo behind the card
+    cx.strokeStyle=col; cx.globalAlpha=.8; cx.lineWidth=2; cx.shadowColor=col; cx.shadowBlur=6; cx.beginPath(); cx.moveTo(railX, hdrY); cx.lineTo(bx, hdrY); cx.stroke(); cx.shadowBlur=0; cx.globalAlpha=1;   // branch tick → card
+    cx.font='700 13px ui-monospace,Menlo,monospace'; cx.fillStyle=ccol; cx.shadowColor=ccol; cx.shadowBlur=hovd?9:5;
+    cx.fillText((GG[c.grain]||'·')+'  '+idOf(c)+'    '+c.grain, kidX, yy); cx.shadowBlur=0; yy+=lh;
+    cx.font=fs+'px ui-monospace,Menlo,monospace'; cx.fillStyle=hovd?'#eafff4':'#cfe9da';
+    wrapText(c._t||'…', kidX, yy, tw-24, lh, 9999); yy=by+bh+18;                                  // summary drawn on top; advance past the card (+18 = breathing room between cards)
+    rr(bx,by,bw,bh,9); cx.strokeStyle=ccol; cx.lineWidth=hovd?3:2; cx.shadowColor=ccol; cx.shadowBlur=hovd?14:5; cx.globalAlpha=hovd?.95:.5; cx.stroke(); cx.shadowBlur=0; cx.lineWidth=1; cx.globalAlpha=1;   // card border
+    if(yy>bodyTop && rowTop<bodyTop+bodyH) PANELHIT.push({x:x0,y:by,w:PW,h:bh,node:c});
+  }
+  if(k.length){ cx.strokeStyle=col; cx.globalAlpha=.85; cx.lineWidth=3; cx.shadowColor=col; cx.shadowBlur=10; cx.beginPath(); cx.moveTo(railX, railTop); cx.lineTo(railX, railBot); cx.stroke(); cx.shadowBlur=0; cx.lineWidth=1; cx.globalAlpha=1; }   // vertical rail connecting all the children to the week (thicker + glowing)
+  }
+  const drawnBottom=yy;
+  cx.restore();
+  panelMax=Math.max(0, (drawnBottom+panelScroll-bodyTop)-bodyH);                               // total content beyond the body → scroll range
+  if(panelScroll>panelMax) panelScroll=panelMax; if(panelScroll<0) panelScroll=0;
+  if(panelMax>0){ const total=drawnBottom+panelScroll-bodyTop, th=Math.max(28, bodyH*bodyH/total), tt=bodyTop+(bodyH-th)*(panelScroll/panelMax);   // scrollbar
+    cx.fillStyle='rgba(255,255,255,.05)'; cx.fillRect((PANEL_LEFT?x0+3:x0+PW-6),bodyTop,3,bodyH);
+    cx.fillStyle=col; cx.globalAlpha=.5; cx.fillRect((PANEL_LEFT?x0+3:x0+PW-6),tt,3,th); cx.globalAlpha=1; }
+  // ── CRT GLASS OVERLAY (over the content) — scanlines + refresh sweep + tube vignette ──
+  cx.fillStyle='rgba(0,0,0,.20)'; for(let s=0;s<headerH;s+=3) cx.fillRect(x0,s,PW,1.3);                     // STRONG scanlines on the chrome (header) — full arcade
+  cx.fillStyle='rgba(0,0,0,.07)'; for(let s=headerH;s<H;s+=3) cx.fillRect(x0,s,PW,1);                       // SUBTLE scanlines over the readable summary body
+  const swY=((FR*2.2)%(H+160))-80, sw=cx.createLinearGradient(0,swY-70,0,swY+70);                          // refresh band drifting down the tube
+  sw.addColorStop(0,col+'00'); sw.addColorStop(0.5,col+'12'); sw.addColorStop(1,col+'00'); cx.fillStyle=sw; cx.fillRect(x0,swY-70,PW,140);
+  const vg=cx.createRadialGradient(x0+PW/2,H*0.42,Math.max(PW,H)*0.42, x0+PW/2,H*0.42,Math.max(PW,H)*0.95);  // gentle tube vignette (corners only → keeps the body text bright)
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.20)'); cx.fillStyle=vg; cx.fillRect(x0,0,PW,H);
+}
+function rr(x,y,w,h,r){ cx.beginPath(); if(cx.roundRect) cx.roundRect(x,y,w,h,r); else cx.rect(x,y,w,h); }   // rounded-rect path (chips)
+// ── ARCADE UI KIT ── the side-panel's look as reusable primitives. Compose any element from these so it
+//    gets the FULL treatment (backglow, glowing border, neon, bloom, scanlines) — no more half-baked ports.
+function neonText(str,x,y,color,blur){ cx.fillStyle=color; cx.shadowColor=color; cx.shadowBlur=blur==null?9:blur; cx.fillText(str,x,y); cx.shadowBlur=0; }
+function glassCard(x,y,w,h,color,hov){ const r=9;
+  rr(x,y,w,h,r); cx.fillStyle=color; cx.globalAlpha=hov?.20:.10; cx.shadowColor=color; cx.shadowBlur=hov?26:14; cx.fill(); cx.shadowBlur=0; cx.globalAlpha=1;          // grain-hue BACKGLOW (fill + halo)
+  rr(x,y,w,h,r); cx.strokeStyle=color; cx.lineWidth=hov?3:2; cx.shadowColor=color; cx.shadowBlur=hov?14:6; cx.globalAlpha=hov?.95:.55; cx.stroke(); cx.shadowBlur=0; cx.lineWidth=1; cx.globalAlpha=1; }   // glowing border
+function bloomWash(x,y,w,h,color){ const b=cx.createRadialGradient(x+w*0.5,y-30,0, x+w*0.5,y-30,Math.max(w,h)*0.95);
+  b.addColorStop(0,color+'5c'); b.addColorStop(0.38,color+'1c'); b.addColorStop(1,color+'00'); cx.fillStyle=b; cx.fillRect(x,y,w,h); }   // grain-hue radial wash
+function scanlines(x,y,w,h,alpha){ cx.fillStyle='rgba(0,0,0,'+(alpha==null?0.1:alpha)+')'; for(let s=0;s<h;s+=3) cx.fillRect(x,y+s,w,1); }   // CRT phosphor lines
+// glassPanel = the EXACT "loved popover" recipe in one call: opaque dark-glass base + grain bloom wash +
+//   CRT scanlines (all clipped to the rounded rect) + the glowing backglow/border. Caller draws text on top.
+function glassPanel(x,y,w,h,color,r){ r=(r==null)?11:r;
+  cx.save(); rr(x,y,w,h,r); cx.clip();
+    rr(x,y,w,h,r); cx.fillStyle='rgba(6,11,19,.97)'; cx.fill();
+    bloomWash(x,y,w,h,color); scanlines(x,y,w,h,.08);
+  cx.restore();
+  glassCard(x,y,w,h,color); }
+function drawHover(HN){
+  // highlight where the hovered node sits on the map
+  const hr=Math.max((HN._R||1)*V.z,6), hcx=sx(HN.x), hcy=sy(HN.y);
+  // ASCII orbit ring (not a smooth vector stroke): a dotted circle of glyphs with bright beads travelling around it
+  cx.textAlign='center'; cx.textBaseline='middle'; cx.font='12px ui-monospace,Menlo,monospace';
+  const RN=Math.max(28,Math.min(460,Math.round(hr*0.9)));
+  for(let i=0;i<RN;i++){ const t=i/RN, a=t*6.2832, gx=hcx+hr*Math.cos(a), gy=hcy+hr*Math.sin(a);
+    if(gx<-10||gx>W+10||gy<-10||gy>H+10) continue;
+    const pulse=0.5+0.5*Math.sin(t*18.85 - FR*0.08);                       // 3 bright beads orbiting the ring
+    cx.fillStyle='rgba(150,255,215,'+(0.3+0.55*pulse).toFixed(3)+')'; cx.fillText(pulse>0.82?'•':'·', gx, gy); }
+  // ── BREADCRUMB: only when PINNED (click) — hover just highlights, no chips. grain-coloured chips; hover a chip → summary popover. GRACEFUL COMPACTION when deep ──
+  if(pinned && !NARROW()){
+  const full=[]; for(let c=HN.parent;c;c=c.parent) full.unshift(c);   // ANCESTORS only — the current item is shown in the side-panel header, no need to repeat it
+  const chy=30, chh=28, gapSep=18, padX=12, avail=(PANEL_LEFT ? (W-PANELX) : PANELX) - 50;   // breadcrumb lives on the side AWAY from the panel
+  cx.font='700 14px ui-monospace,Menlo,monospace'; cx.textBaseline='middle'; cx.textAlign='left';
+  const gName=P=>(P.grain==='week'?'WEEK':P.grain.toUpperCase());
+  // when there's no room, DROP the glyph icon from every chip; if STILL tight, drop the grain word too — so ALL levels stay visible (no collapse)
+  const tiers=[ P=>(GG[P.grain]||'·')+'  '+gName(P)+'  '+labelName(P), P=>gName(P)+'  '+labelName(P), P=>labelName(P) ];
+  let fmt=tiers[0]; for(let t=0;t<tiers.length;t++){ fmt=tiers[t]; let w=0; for(const P of full) w+=cx.measureText(fmt(P)).width+padX*2+gapSep; if(w<=avail) break; }
+  let ax=PANEL_LEFT ? (W-22) : 22;   // LEFT panel → breadcrumb anchors top-RIGHT, flows LEFTWARD toward the panel (mirror of the right-panel layout)
+  for(let i=0;i<full.length;i++){ const P=full[i], ccol=GC[P.grain]||'#5fe6b4', text=fmt(P); const chw=cx.measureText(text).width+padX*2;
+    const lx=PANEL_LEFT ? (ax-chw) : ax;   // chip's left edge (place right-to-left when on the left)
+    glassPanel(lx, chy-chh/2, chw, chh, ccol, 9); cx.textAlign='left'; neonText(text, lx+padX, chy+1, ccol);   // KIT — the loved-popover recipe (dark glass + bloom + scanlines + glow) + neon
+    CRUMBHIT.push({x:lx,y:chy-chh/2,w:chw,h:chh,node:P}); ax=PANEL_LEFT ? (ax-chw) : (ax+chw);
+    if(i<full.length-1){ cx.fillStyle='rgba(159,244,255,.75)'; cx.shadowColor='#9ff4ff'; cx.shadowBlur=6; cx.textAlign='center'; cx.fillText(PANEL_LEFT?'‹':'›', PANEL_LEFT?(ax-gapSep/2):(ax+gapSep/2), chy+1); cx.shadowBlur=0; ax=PANEL_LEFT?(ax-gapSep):(ax+gapSep); }
+  }
+  if(full.length){ cx.fillStyle='rgba(159,244,255,.9)'; cx.shadowColor='#9ff4ff'; cx.shadowBlur=12; cx.textAlign='center'; cx.textBaseline='middle'; cx.font='700 16px ui-monospace,Menlo,monospace'; cx.fillText(PANEL_LEFT?'◂':'▸', PANEL_LEFT?(ax-gapSep):(ax+gapSep), chy+1); cx.shadowBlur=0; }   // glowing arrow → points at the current item (shown in the panel)
+  // hover a chip → expand a summary popover beneath it
+  if(crumbHover){ const hit=CRUMBHIT.find(c=>c.node===crumbHover);
+    if(hit){ need(crumbHover); const ccol=GC[crumbHover.grain]||'#5fe6b4';
+      const pw=Math.min(480,Math.max(320,Math.floor(W*0.30)));
+      cx.font='13px ui-monospace,Menlo,monospace'; cx.textAlign='left'; cx.textBaseline='top';
+      const lines=wrapLines(crumbHover._t||'…', pw-30, 16), hh=40+lines.length*18+14;
+      const px=Math.max(14, Math.min(hit.x, W-pw-14)), py=chy+chh/2+12;            // anchor UNDER the hovered chip, clamped on-screen
+      cx.save(); rr(px,py,pw,hh,11); cx.clip();
+        rr(px,py,pw,hh,11); cx.fillStyle='rgba(6,11,19,.97)'; cx.fill();           // opaque base so the map doesn't bleed through…
+        bloomWash(px,py,pw,hh,ccol); scanlines(px,py,pw,hh,.08);                   // …then the KIT treatment (grain wash + CRT lines)
+      cx.restore();
+      glassCard(px,py,pw,hh,ccol);                                                 // KIT: backglow + glowing border (same as the panel cards)
+      neonText((GG[crumbHover.grain]||'·')+'  '+crumbHover.grain.toUpperCase()+'  ·  '+labelName(crumbHover), px+16, py+14, ccol, 10);   // KIT: neon header
+      cx.fillStyle='#eafff4'; cx.font='13px ui-monospace,Menlo,monospace'; let ly=py+40; for(const L of lines){ cx.fillText(L, px+16, ly); ly+=18; }
+    }
+  }
+  }   // end if(pinned) — breadcrumb chips are click-only, not on hover
+}
+// RIGHT-PANEL animator — slides in on open, OUT on close (kept alive a few frames after HV
+// clears via the latched panelNode), and nudges its content in on every node change. Slide-only
+// (canvas globalAlpha isn't hierarchical + drawChildPanel resets it internally, so a fade would fight it).
+function drawSidePanel(want){
+  if(want) panelNode=want;                                                                      // latch the shown node so the exit slide still has something to draw
+  const target = want ? 1 : 0, key = panelNode && panelNode.coord;
+  if(key!==_panelSwapKey){ _panelSwapKey=key; panelSwap=0; }                                    // switched nodes → replay the content-in nudge
+  panelAnim += (target-panelAnim)*0.20;                                                          // ease openness (enter/exit)
+  panelSwap += (1-panelSwap)*0.24;                                                               // ease the per-change content nudge
+  if(target===0 && panelAnim<0.012){ panelAnim=0; panelNode=null; _panelSwapKey=null; return; } // fully closed → stop drawing + release the latch
+  if(!panelNode || panelAnim<=0.012) return;
+  const PW=panelW();
+  const mag=(1-panelAnim)*(PW+28) + (1-panelSwap)*32, slide=PANEL_LEFT?-mag:mag;                  // closed → fully off the panel's OWN edge (left or right); change → small slide-in nudge
+  cx.save(); cx.translate(slide,0); drawChildPanel(panelNode); cx.restore();
+}
+function draw(){
+  cx.clearRect(0,0,W,H); HIT=[]; FR++;   // transparent — the 3D ASCII brain renders behind (brain.html iframe)
+  const HV=hover||pinned; let anc=null; if(HV){ anc=ancestors(HV); for(const c of (HV.children||[])) anc.add(c); }
+  PANELHIT=[]; PANELX=1e9; CRUMBHIT=[];
+  // each cluster ("solar system") gets a faint translucent disc in its own colour — nested
+  // discs layer up so the groupings read at a glance. dims to background when something's hovered.
+  const breath=0.9+0.1*Math.sin(FR*0.02), HCYC=FR*SWIRL_HUE_CYCLE;   // HCYC = shared slow psychedelic colour drift across halos + swirls
+  // PERF: gather on-screen nodes, then draw halo/swirl/label only for the BIGGEST few (a day can hold thousands of atoms)
+  const vis=[]; for(const n of NODES){ const r=(n._R||1)*V.z; if(r<10) continue; const x=sx(n.x), y=sy(n.y);
+    if(x+r<0||x-r>W||y+r<0||y-r>H) continue; n._sr=r; n._sx=x; n._sy=y; vis.push(n); }
+  vis.sort((a,b)=>b._sr-a._sr);   // biggest on-screen first
+  const HALO_CAP=90, SWIRL_CAP=10, LABEL_CAP=26, vlim=Math.min(vis.length,HALO_CAP);   // PERF: hard caps, same whether moving or still → fast AND no detail popping
+  const _ff=Math.min(W,H)/(2*(RMAX||1)), ovf=Math.max(0,Math.min(1,(_ff*4-V.z)/(_ff*3)));   // DEPTH gate: 1 when the whole forest is in view → 0 once zoomed into a week (focused week stays full-bright)
+  for(let vi=0; vi<vlim; vi++){ const n=vis[vi], r=n._sr, x=n._sx, y=n._sy;
+    const rv=n._rev==null?1:n._rev, va=rv, pop=rv<1?(1+1.3*Math.sin(rv*Math.PI)):1;   // presence-gated: dormant nodes are invisible (birth condenses them in), then disc/ring fade up with the star
+    const f = anc ? (anc.has(n)?1:0.3) : 1, wk=n.grain==='week', h=(n._hue|0), sl=nodeSL(n);   // halo = this node's galaxy hue, BLOOMING through nearby hues (psychedelic, not flat)
+    const ia=Math.min(0.9,(wk?0.32:0.28)*f*Math.min(1,(wk?250:150)/r)*breath*va*pop*HALO_ALPHA*(1-(1-(n._ddim0||1))*ovf));   // soft radial halo; farther weeks fade (atmospheric depth, gated to overview)
+    const g=cx.createRadialGradient(x,y,r*0.04,x,y,r);
+    g.addColorStop(0,   'hsla('+(h+HCYC)+','+sl[0]+'%,'+Math.min(92,sl[1]+12)+'%,'+ia.toFixed(3)+')');
+    g.addColorStop(0.5, 'hsla('+(h+HCYC+HALO_HUE_SHIFT)+','+sl[0]+'%,'+sl[1]+'%,'+(ia*0.55).toFixed(3)+')');
+    g.addColorStop(1,   'hsla('+(h+HCYC+HALO_HUE_SHIFT*2)+','+sl[0]+'%,'+Math.max(0,sl[1]-6)+'%,0)');
+    cx.fillStyle=g; cx.beginPath(); cx.arc(x,y,r,0,7); cx.fill();
+    // VORTEX (drawn BEHIND the icon, on every node): character-gradient arms spiralling INWARD into the icon —
+    // faint dust at the rim → heavy glyphs as it's sucked in; each arm its own hue + slow drift = psychedelic.
+    const swStr=(n._st==='ghost')?GHOST_SWIRL:va;                                            // ghosts show their vortex too (now behind the icon), dimmer than done
+    const ra=Math.min(1,0.95*f*Math.min(1,240/r)*swStr*pop*breath*SWIRL_ALPHA);   // breath = gentle halo pulse
+    if(vi<SWIRL_CAP && r>SWIRL_MIN_R && ra>0.03){   // PERF: swirl only for the biggest few, only when still (SWIRL_CAP=0 while moving)
+      cx.textAlign='center'; cx.textBaseline='middle';
+      const fs=Math.max(6,Math.min(14,6+r/95)); cx.font=fs+'px ui-monospace,Menlo,monospace';   // ONE font per node (per-particle font = perf killer)
+      const iconR=Math.min(Math.min(W,H)*0.25, (n._isz||30)*V.z*ICONK*0.5);                  // the icon's on-screen footprint → carve a clean pocket so the vortex tucks BEHIND it
+      const N=Math.max(30,Math.min(260,Math.round(r*1.6))), spin=FR*SWIRL_SPIN, flow=FR*SWIRL_FLOW, VR=' ·˙∙:;+=*coxsXO#%@';   // vortex arms over the halo; richer + more VARIED character set
+      for(let i=0;i<N;i++){ const arm=i%SWIRL_ARMS, p=((i/N+flow)%1);                        // p = this dot's journey rim(0)→core(1) = continuous inflow
+        const rr=r*(1-p); const pk=Math.max(0,Math.min(1,(rr-iconR*0.95)/(iconR*0.7+1)));    // fade arms OUT at the icon edge → they pass BEHIND the icon, not over it
+        if(pk<=0) continue;                                                                  // dot is inside the icon footprint → hidden behind the icon (skip)
+        const a=arm/SWIRL_ARMS*6.2832 + p*SWIRL_WIND*6.2832 + spin;                          // winds tighter as it falls in + slow global spin
+        const wj=(((i*2654435761)>>>0)/4294967296-0.5)*SWIRL_THICK*fs;                       // fixed perpendicular offset per dot → fills a THICK band arm (deterministic, no Math.random)
+        const bx=x+rr*Math.cos(a)+wj*Math.cos(a+1.5708), by=y+rr*Math.sin(a)+wj*Math.sin(a+1.5708);
+        if(bx<-8||bx>W+8||by<-8||by>H+8) continue;
+        const jit=((i*13+(FR>>4))%5)-2, ch=VR[Math.max(0,Math.min(VR.length-1, Math.round(p*(VR.length-2))+1+jit))];   // dust→heavy by depth + per-dot/time jitter = MORE varied characters, gently shimmering
+        const hh=h+HCYC+p*SWIRL_HUE_SPREAD+arm*SWIRL_ARM_HUE;                                // each arm its own hue band = rainbow vortex
+        cx.fillStyle='hsla('+hh+','+sl[0]+'%,'+Math.min(96,sl[1]+24)+'%,'+(ra*Math.min(1,0.2+p*1.2)*pk).toFixed(3)+')'; cx.fillText(ch, bx, by); } }
+    // (labels are drawn in a SEPARATE top pass at the end of draw() so they sit IN FRONT of icons/swirl — always legible)
+  }
+  // parent→child links — only for the biggest visible nodes (PERF: bounded, drawn EVERY frame so no motion popping)
+  cx.textAlign='center'; cx.textBaseline='middle'; cx.font='11px ui-monospace,Menlo,monospace';
+  const LINK_CAP=Math.min(vis.length,70);
+  for(let li=0; li<LINK_CAP; li++){ const n=vis[li]; if(!n.parent) continue; const p=n.parent;
+    const ax=sx(p.x),ay=sy(p.y),bx=sx(n.x),by=sy(n.y);
+    if((ax<0&&bx<0)||(ax>W&&bx>W)||(ay<0&&by<0)||(ay>H&&by>H)) continue;
+    const L=Math.hypot(bx-ax,by-ay); if(L<10) continue;
+    const lit = anc && anc.has(n) && anc.has(p);
+    const lrv=Math.min(n._rev==null?1:n._rev, p._rev==null?1:p._rev), lf=0.15+0.85*lrv;   // link fades up with its endpoints' bloom
+    const base = (lit ? 0.95 : (anc ? 0.14 : 0.5))*lf, rgb = lit ? '150,255,215' : '95,215,175';
+    const steps=Math.min(30,Math.max(4,L/10|0));                                  // dense dots → reads as a continuous line
+    for(let i=1;i<steps;i++){ const t=i/steps, px=ax+(bx-ax)*t, py=ay+(by-ay)*t;
+      if(px<-8||px>W+8||py<-8||py>H+8) continue;                                  // skip off-screen dots of long edges crossing the viewport
+      const pulse=0.3+0.7*(0.5+0.5*Math.sin(t*12.566 - FR*0.09));                 // a bright bead travels parent→child = time firing outward
+      cx.fillStyle='rgba('+rgb+','+(base*pulse).toFixed(3)+')';
+      cx.fillText(pulse>0.8?'•':'·', px, py);
+    }
+  }
+  // nodes — full when idle; on hover the ancestor chain stays soft, everything else fades,
+  // and the hovered neighbourhood blooms big via drawHover().
+  const SCR=Math.min(W,H), ICAP=SCR*0.5, IQ=[];   // ICAP = max on-screen icon size; bigger nodes are clamped to it (shrink to a backdrop, never balloon/vanish)
+  for(const n of NODES){
+    const cxs=sx(n.x), cys=sy(n.y); let sz=n._isz*V.z*ICONK;   // icon = the glowing circle that encapsulates this grain
+    let dim=1; if(sz>ICAP){ dim=Math.max(0.4, 1-(sz-ICAP)/(SCR*1.4)); sz=ICAP; }   // past the cap: hold size + gently recede to a faint backdrop (capped mesh stays cheap to render)
+    const st=n._st; if(!st) continue;                                                 // dormant: icon not drawn yet (birth FX condenses it in)
+    let lscale=1, ldim=1, heat=0;                                                      // lifecycle → icon scale / brightness / whiten-to-hot
+    if(st==='ghost'){ lscale=0.7; ldim=0.30; heat=0; }                                // not-yet-narrated → faint icon at the centre of the inward vortex
+    else if(st==='birth'){ const p=n._stP||0; lscale=0.3+0.45*p; ldim=GHOST+(0.55-GHOST)*p; heat=0.15*p; }
+    else if(st==='ignite'){ const pul=0.5+0.5*Math.sin((n._stE||0)*14); lscale=0.78+0.18*pul; ldim=0.85+0.6*pul; heat=0.35+0.65*pul; }   // pulsing protostar (approved)
+    else if(st==='flash'){ const p=n._stP||0; lscale=p<0.35?(0.9+0.5*(p/0.35)):(1.1-0.1*((p-0.35)/0.65)); ldim=1.0+1.3*(1-p); heat=(1-p)*(1-p); }   // ignition pop → settle
+    sz*=lscale; dim*=ldim*(1-(1-(n._ddim0||1))*ovf);   // farther weeks dim in the overview (atmospheric depth); full bright once you dive in
+    if(sz<2 || cxs+sz<-40||cxs-sz>W+40||cys+sz<-40||cys-sz>H+40) continue;
+    HIT.push({x:cxs-sz/2, y:cys-sz/2, w:sz, h:sz, node:n});
+    const ihue = st==='ignite' ? 0.542 : st==='birth' ? 0.697 : ((n._hue||300)/360);   // steady/ghost icon = the node's galaxy hue (days+weeks too); ignite=cyan, birth=violet (live signals)
+    IQ.push({x:cxs, y:cys, sz, type:iconType(n), rot:FR*0.012 + n._fph*0.21, dim, heat, hue: ihue});   // recency colour; ignite=cyan, birth=cold blue, heat→white; days+week yellow
+  }
+  if(IQ.length>60){ IQ.sort((a,b)=>b.sz-a.sz); IQ.length=60; }                            // perf cap (biggest icons win)
+  try{
+    if(window.__iconsReady){ if(entering || !(FR&1)) window.renderIcons(IQ); cx.drawImage(window.IG,0,0,W,H);
+      for(const it of IQ){ if(window.__iconType&&window.__iconType[it.type]) continue;                 // model loaded → already drawn by renderIcons
+        cx.fillStyle=ICOL[it.type]||'#8fe6c8'; cx.globalAlpha=0.7*(it.dim==null?1:it.dim); cx.beginPath(); cx.arc(it.x,it.y,Math.max(2,it.sz/8),0,7); cx.fill(); cx.globalAlpha=1; } }   // model still loading → dot placeholder (no blank gap)
+    else for(const it of IQ){ cx.fillStyle=ICOL[it.type]||'#8fe6c8'; cx.beginPath(); cx.arc(it.x,it.y,Math.max(2,it.sz/8),0,7); cx.fill(); }
+  }catch(e){ window.__iErr=String((e&&e.message)||e); }
+  drawLifeFX();
+  // LABELS LAST → always IN FRONT of icons/swirl/links, never obscured; thick dark outline = readable over any glyph cloud
+  cx.textAlign='center'; cx.textBaseline='alphabetic';
+  const LLIM=Math.min(vis.length, LABEL_CAP), placedL=[];                          // placedL = already-drawn label boxes → nudge later labels DOWN to avoid overlap
+  for(let vi=0; vi<LLIM; vi++){ const n=vis[vi], r=n._sr; if(r<=20||!n._st) continue; const x=n._sx, y=n._sy;
+    const lf = anc ? (anc.has(n)?1:0.3) : 1;                                       // dim off-lineage labels only while hovering
+    const lbl=(n.grain==='week'?'WEEK':n.grain.toUpperCase())+'  '+labelName(n);
+    const fpx=Math.min(17,10+r/170); cx.font='700 '+fpx+'px ui-monospace,Menlo,monospace';
+    const lw=cx.measureText(lbl).width, lx=x-lw/2;
+    let ly=y-r+Math.min(18,8+r/60);
+    for(let g=0; g<10; g++){ let hit=false;                                        // bigger nodes draw first (vis is size-sorted) → WEEK stays put, DAY labels move down to clear
+      for(const p of placedL){ if(lx<p.x+p.w && lx+lw>p.x && Math.abs(ly-p.y)<fpx*1.05){ ly=p.y+fpx*1.15; hit=true; break; } }
+      if(!hit) break; }
+    placedL.push({x:lx, y:ly, w:lw});
+    cx.lineWidth=4; cx.lineJoin='round'; cx.miterLimit=2; cx.strokeStyle='rgba(2,6,10,.96)'; cx.strokeText(lbl,x,ly);    // thick dark outline → legible over anything; round joins so sharp letter corners don't SPIKE out
+    cx.fillStyle='hsla('+(n._hue|0)+',92%,88%,'+lf.toFixed(2)+')'; cx.fillText(lbl,x,ly); }
+  if(HV) drawHover(HV);
+  drawSidePanel(pinned);                                                                          // animated right panel — drawn every frame so it can slide OUT after HV clears
+}
+// ASCII star-forming FX, drawn over the icons: birth = a cold dust cloud spiralling inward;
+// ignite = a pulsing core with orbiting accretion beads + flares; flash = an ignition shockwave ring.
+function drawLifeFX(){
+  cx.textAlign='center'; cx.textBaseline='middle';
+  const ICAP=Math.min(W,H)*0.5;                                                           // SAME icon-size clamp draw() uses → FX scales with the VISIBLE (capped) icon, not the uncapped size
+  for(const n of NODES){ const st=n._st; if(!st||st==='steady'||st==='ghost') continue;   // ghost vortex now lives BEHIND the icon (the main swirl), not here in front
+    const x=sx(n.x), y=sy(n.y), R=Math.max(7, Math.min((n._isz||30)*V.z*ICONK, ICAP)*0.5), e=n._stE||0, ph=n._fph||0;
+    if(x+R*4<0||x-R*4>W||y+R*4<0||y-R*4>H) continue;
+    if(st==='birth'){ const p=n._stP||0, N=22; cx.font=Math.max(5,R*0.5)+'px ui-monospace,Menlo,monospace';
+      for(let i=0;i<N;i++){ const a=ph+i*(6.2832/N)+p*5, rr=R*(2.6*(1-p)+0.3), px=x+rr*Math.cos(a), py=y+rr*Math.sin(a);
+        cx.fillStyle='hsla('+(n._hue|0)+',95%,84%,'+(0.6*p*(1-0.55*p)).toFixed(3)+')'; cx.fillText(i&1?'·':'˙',px,py); } }   // birth bloom = node's OWN galaxy hue
+    else if(st==='ignite'){ const pul=0.5+0.5*Math.sin(e*14); cx.font=Math.max(5,R*0.6)+'px ui-monospace,Menlo,monospace';
+      for(let i=0;i<3;i++){ const a=e*5.4+i*2.094, rr=R*0.92;                                   // orbiting accretion beads + short trail
+        cx.fillStyle='hsla(195,100%,'+(68+22*pul).toFixed(0)+'%,0.9)'; cx.fillText('•',x+rr*Math.cos(a),y+rr*Math.sin(a));
+        const ta=a-0.55; cx.fillStyle='hsla(195,100%,76%,0.38)'; cx.fillText('·',x+rr*Math.cos(ta),y+rr*Math.sin(ta)); }
+      if(pul>0.8){ const fr=(e*2.2)%1; cx.font=Math.max(5,R*0.55)+'px ui-monospace,Menlo,monospace';   // flares on the heartbeat peaks
+        for(let i=0;i<2;i++){ const a=ph*1.7+i*3.1416+e, rr=R*(1.1+1.1*fr); cx.fillStyle='hsla(201,100%,92%,'+(0.55*(1-fr)).toFixed(3)+')'; cx.fillText('*',x+rr*Math.cos(a),y+rr*Math.sin(a)); } } }
+    else if(st==='flash'){ const p=n._stP||0, rr=R*(0.6+p*6), nb=Math.max(10,Math.min(64,Math.round(6.2832*rr/15))), aL=(1-p)*(1-p);   // expanding ignition shockwave
+      cx.font=Math.max(5,R*0.46)+'px ui-monospace,Menlo,monospace';
+      for(let i=0;i<nb;i++){ const a=i/nb*6.2832, px=x+rr*Math.cos(a), py=y+rr*Math.sin(a);
+        if(px<-8||px>W+8||py<-8||py>H+8) continue;
+        cx.fillStyle='hsla('+(188-38*p).toFixed(0)+',100%,'+(90-22*p).toFixed(0)+'%,'+(0.75*aL).toFixed(3)+')'; cx.fillText(p<0.5?'•':'·',px,py); } }
+  }
+}
+// ---------- input ----------
+let dragging=false,dl=null,moved=false,hist=[],curN=null,pinned=null,downPt=null;   // pinned = panel kept open after a click; downPt = press point for the click-vs-drag threshold
+function nodeAt(mx,my){ for(let i=HIT.length-1;i>=0;i--){ const h=HIT[i]; if(h.w){ if(mx>=h.x&&mx<=h.x+h.w&&my>=h.y&&my<=h.y+h.h) return h.node; } }
+  let b=null,bd=1e9; for(const h of HIT){ if(h.w) continue; const d=Math.hypot(mx-h.x,my-h.y); if(d<Math.max(h.r,8)&&d<bd){bd=d;b=h.node;} } return b; }
+// the innermost (smallest) cluster/leaf circle containing the point — "click a circle, dive in".
+function circleAt(mx,my){ let best=null,bestR=Infinity; for(const n of NODES){ const r=(n._R||1)*V.z; const d=Math.hypot(mx-sx(n.x),my-sy(n.y)); if(d<=r&&r<bestR){bestR=r;best=n;} } return best; }
+const tipEl=document.getElementById('tip'), navEl=document.getElementById('nav'), hintEl=document.getElementById('hint'), srEl=document.getElementById('sr'), outEl=document.getElementById('out');
+const inPanel=mx=>!!panelNode && (PANEL_LEFT?mx<=PANELX:mx>=PANELX);
+function show(n){ if(W<3||H<3) return;                  // still hidden behind the brain: no size to fit into
+  pendingFit=entering=_diveLock=false;   // the reader took over: stop the dive
+  curN=n; hover=null; pinned=n; tipEl.style.display='none'; hintEl.hidden=true; fit(n); placeNav(); need(n); if(n._t!==undefined) announce(n); }
+function select(n){ if(curN&&curN!==n) hist.push(curN); show(n); }
+function goBack(){ const p=hist.pop(); if(p) show(p); }
+function closePanel(){ pinned=null; hover=null; placeNav(); }
+function leave(){ if(EMBEDDED) window.parent.postMessage('engram-surface',location.origin); }
+function placeNav(){ navEl.hidden=!pinned; outEl.hidden=!EMBEDDED||!!pinned; if(!pinned) return;
+  navEl.style.left=(panelW()-(NARROW()?148:154))+'px';
+  document.getElementById('navUp').disabled=!pinned.parent; document.getElementById('navBack').disabled=!hist.length; }
+function announce(n){ srEl.textContent=n.grain+' '+labelName(n)+'. '+(n._t||''); }   // the canvas has no text for a screen reader
+document.getElementById('navBack').onclick=goBack;
+document.getElementById('navUp').onclick=()=>{ if(pinned&&pinned.parent) select(pinned.parent); };
+document.getElementById('navClose').onclick=closePanel;
+outEl.onclick=leave;
+addEventListener('resize',placeNav);
+cv.addEventListener('mousemove',e=>{ const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top; crumbHover=null;
+  if(dragging){ if(!moved && downPt && Math.hypot(mx-downPt.x,my-downPt.y)<5) return;   // <5px from the press = still a click, don't pan/cancel it
+    moved=true; hover=null; V.cx-=(mx-dl.x)/V.z; V.cy-=(my-dl.y)/V.z; V.tcx=V.cx; V.tcy=V.cy; dl={x:mx,y:my}; tipEl.style.display='none'; return; }
+  if(panelNode && (PANEL_LEFT?mx<=PANELX:mx>=PANELX)){ let over=null; for(const ph of PANELHIT){ if(mx>=ph.x&&mx<=ph.x+ph.w&&my>=ph.y&&my<=ph.y+ph.h){over=ph.node;break;} } panelHoverNode=over; cv.style.cursor=over?'pointer':'default'; tipEl.style.display='none'; return; }
+  panelHoverNode=null;
+  for(const ch of CRUMBHIT){ if(mx>=ch.x&&mx<=ch.x+ch.w&&my>=ch.y&&my<=ch.y+ch.h){ crumbHover=ch.node; cv.style.cursor='pointer'; tipEl.style.display='none'; return; } }   // hovering a breadcrumb chip → expand its summary
+  if(!pinned){ const nh=nodeAt(mx,my); if(nh) hover=nh; else if(hover && my>52 && (PANEL_LEFT?mx>PANELX+60:mx<PANELX-60) && Math.hypot(mx-sx(hover.x),my-sy(hover.y))>150) hover=null; }   // pinned LOCKS the panel: sweeping toward it (over other circles) must NOT swap it. Click a circle/row/crumb to change, click empty space to release. (pre-pin: hover still previews + keep-alive toward the panel)
+  cv.style.cursor=hover?'pointer':'grab';
+  if(hover){ const sibs=hover.parent?hover.parent.children:[hover]; const i=sibs.indexOf(hover);
+    tipEl.style.display='block'; tipEl.style.left=Math.min(e.clientX+14,innerWidth-330)+'px'; tipEl.style.top=(e.clientY+16)+'px';
+    tipEl.children[0].textContent='['+hover.coord+']';
+    tipEl.children[1].textContent=hover.grain+' · '+idOf(hover)+(hover.parent?' · '+(i+1)+' of '+sibs.length+' in order':''); }
+  else tipEl.style.display='none'; });
+cv.addEventListener('mouseleave',()=>{ hover=null; tipEl.style.display='none'; });
+cv.addEventListener('mousedown',e=>{ if(performance.now()<_diveGuardUntil) return; const r=cv.getBoundingClientRect(); dragging=true; moved=false; dl={x:e.clientX-r.left,y:e.clientY-r.top}; downPt=dl; cancelAnim(); cv.classList.add('drag'); });
+addEventListener('mouseup',()=>{ dragging=false; cv.classList.remove('drag'); });
+cv.addEventListener('click',e=>{ if(moved)return; if(EMBEDDED) window.parent.postMessage('engram-pulse',location.origin);   // click inside the dive → brain-wide pulse behind the UI
+  const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  const inBox=h=>mx>=h.x&&mx<=h.x+h.w&&my>=h.y&&my<=h.y+h.h;
+  const hit=PANELHIT.find(inBox)||CRUMBHIT.find(inBox); if(hit){ select(hit.node); return; }
+  if(inPanel(mx)) return;                                       // a click on the panel's own text is not a click on the map behind it
+  const n=circleAt(mx,my); if(n) select(n); else closePanel(); });   // clicked empty space (outside every circle) → unpin/close the panel
+// zoom toward the CURSOR: the world point under the pointer stays pinned under it as you
+// zoom. sx=(wx-cx)·z+W/2 → invert at the LIVE z to find that world point, then re-solve the
+// TARGET centre at the new zoom so it lands back under the pointer. Eased target ⇒ same buttery
+// feel as before; each notch re-pins from the live view so rapid scrolls converge. (Drag to pan.)
+cv.addEventListener('wheel',e=>{ e.preventDefault(); if(performance.now()<_diveGuardUntil) return;   // ignore the diving scroll's inertia tail so it can't cancel the landing zoom
+  const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  if(panelNode && (PANEL_LEFT?mx<=PANELX:mx>=PANELX)){ if(panelMax>0) panelScroll=Math.max(0,Math.min(panelMax, panelScroll+e.deltaY)); return; }   // cursor over the side panel → ALWAYS swallow the wheel (scroll if there's range, else do nothing) so it can NEVER fall through to map-zoom / engram-surface and fly out of the brain
+  zoomAt(mx,my,e.deltaY>0?0.85:1.18); }, {passive:false});
+function zoomAt(mx,my,f){ cancelAnim();
+  const ff=Math.min(W,H)/(2*(RMAX||1)), surfaceZ=ff*0.5, floor=Math.min(0.004, ff*0.2);   // ff = whole-forest-fit zoom; surface when pulled out past it; floor kept BELOW surfaceZ so it's ALWAYS reachable (fixes "can't zoom out / never surfaces")
+  const nz=Math.max(floor, Math.min(140, V.tz*f));
+  const wx=(mx-W/2)/V.z+V.cx, wy=(my-H/2)/V.z+V.cy;   // world point currently under the cursor (live view)
+  V.tz=nz; V.tcx=wx-(mx-W/2)/nz; V.tcy=wy-(my-H/2)/nz;   // pin it: target centre that puts that world point back under the cursor at the new zoom
+  if(f<1 && nz<surfaceZ) leave(); }   // pulled back past the whole forest → fly out of the brain
+// TOUCH: one finger pans the map or scrolls the panel, two fingers zoom. A tap still arrives as a click.
+const touches=new Map(); let pinch=0;
+cv.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse') return; touches.set(e.pointerId,{x:e.clientX,y:e.clientY}); pinch=0; cancelAnim(); });
+cv.addEventListener('pointermove',e=>{ const p=touches.get(e.pointerId); if(!p||performance.now()<_diveGuardUntil) return;
+  const dx=e.clientX-p.x, dy=e.clientY-p.y; p.x=e.clientX; p.y=e.clientY;
+  if(touches.size===2){ const [a,b]=[...touches.values()], d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(pinch) zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d/pinch); pinch=d; return; }
+  if(inPanel(e.clientX)) panelScroll=Math.max(0,Math.min(panelMax,panelScroll-dy));
+  else { V.cx-=dx/V.z; V.cy-=dy/V.z; V.tcx=V.cx; V.tcy=V.cy; } });
+for(const t of ['pointerup','pointercancel']) addEventListener(t,e=>{ touches.delete(e.pointerId); pinch=0; });
+// KEYBOARD: the arrows walk the tree, Escape closes the panel and then leaves the brain.
+addEventListener('keydown',e=>{ if(!everBuilt||e.metaKey||e.ctrlKey||e.altKey) return;
+  const n=pinned, sibs=n?(n.parent?n.parent.children:ROOTS):[], i=sibs.indexOf(n); let to=null;
+  if(e.key==='Escape'){ if(n) closePanel(); else leave(); }
+  else if(e.key==='Backspace') goBack();
+  else if(e.key==='PageDown'||e.key==='PageUp') panelScroll=Math.max(0,Math.min(panelMax,panelScroll+(e.key==='PageDown'?1:-1)*H*0.8));
+  else if(e.key.startsWith('Arrow')){ to = !n ? (curN||ROOTN) : e.key==='ArrowUp'?n.parent : e.key==='ArrowDown'?(n.children||[])[0] : sibs[i+(e.key==='ArrowRight'?1:-1)]; }
+  else return;
+  e.preventDefault(); if(to) select(to); });
+
+function loop(){ const now=performance.now(), dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+  if(pendingFit && !entering && (!window.frameElement || window.frameElement.offsetWidth>2)){ resize(); if(W>2&&H>2&&RMAX>1){ pendingFit=false; closePanel();   // entry — gate on the iframe's REAL rendered size; !entering blocks duplicate triggers from re-initing mid-zoom
+    const fr=frameNewest();                                                       // ENTRY TARGET = the newest week's CONTENT (its days) → the dive lands tight INSIDE it, not on the whole forest
+    entCx=fr.cx; entCy=fr.cy; const fz=fr.z;
+    fzTarget=fz; V.cx=entCx; V.cy=entCy; V.z=fz*0.06; V.tz=fz*0.06; V.tcx=entCx; V.tcy=entCy; entering=true; anim=null;   // entry: V.z = brain's apparent scale each frame, centred on the newest week
+  } }
+  if(entering){   // ENTRY: V.z = EXACTLY the brain's apparent scale (fzTarget·__az) — no offset, no lerp, no lag → the tree is the SAME zoom as the brain, frame-for-frame (seamless crossover, no shaky border)
+    const az=(window.parent&&window.parent!==window&&typeof window.parent.__az==='number')?window.parent.__az:1;
+    const z=fzTarget*Math.min(1,az); V.cx=entCx; V.cy=entCy; V.z=z; V.tz=z; V.tcx=entCx; V.tcy=entCy;
+    if(az>=0.999) entering=false; }
+  if(_diveLock && !entering && RMAX>1 && (!window.frameElement || window.frameElement.offsetWidth>2)){   // dive settled → smoothly LOCK onto the newest week (decoupled from the az coupling / any cancelAnim drift that left V.z short)
+    _diveLock=false; closePanel(); const fr=frameNewest(); startAnim(fr.cx, fr.cy, fr.z); }
+  if(anim){ anim.e+=dt/anim.dur; let t=Math.min(1,anim.e); t=t*t*(3-2*t);   // smoothstep ease in/out
+    const r=anim.fn(t); V.cx=r[0]; V.cy=r[1]; V.z=r[2];
+    if(anim.e>=1){ V.cx=anim.tcx; V.cy=anim.tcy; V.z=anim.tz; V.tcx=anim.tcx; V.tcy=anim.tcy; V.tz=anim.tz; anim=null; } }
+  else { const k=Math.min(1,1-Math.exp(-ZOOM_EASE_RATE*dt));         // wheel/drag + entry: frame-rate-INDEPENDENT exponential ease toward V.tz (buttery AND consistent at any fps; tune ZOOM_EASE_RATE)
+    V.cx+=(V.tcx-V.cx)*k; V.cy+=(V.tcy-V.cy)*k;
+    V.z=Math.exp(Math.log(V.z)+(Math.log(V.tz)-Math.log(V.z))*k);
+    if(Math.abs(V.z-V.tz)<V.tz*0.001) V.z=V.tz; }
+  // STAR LIFECYCLE: begin one birth / REVEAL_MS (only once dived in), then advance every node
+  // through birth → ignite → flash → steady. `_narrating` (daemon signal) HOLDS a node in ignite;
+  // `_doneSig` (done-feed) ends ignite early. Scripted timers are the fallback when no signal.
+  TNOW=now;
+  { const az=(window.parent&&window.parent!==window&&typeof window.parent.__az==='number')?window.parent.__az:1;
+    if(az>REV_AZ && !entering){ revAcc+=dt*1000;
+      while(revQ.length && revAcc>=REVEAL_MS){ revAcc-=REVEAL_MS; const it=revQ.shift(); const n=LCMAP[it.lc]; REV_SEEN.add(it.lc); if(n && (!n._st||n._st==='steady'||n._st==='ghost')){ n._st='birth'; n._stT=now; } } }
+    for(const n of NODES){
+      if(!n._st){ n._rev=0; continue; }                                  // dormant — not drawn yet
+      if(n._st==='ghost'){ n._rev=GHOST; n._stP=1; continue; }           // not narrated yet — stays a faint ghost
+      let e=(now-(n._stT||now))/1000;
+      if(n._st==='birth' && e>=BIRTH_S){ n._st='ignite'; n._stT=now; e=0; }
+      if(n._st==='ignite' && !n._narrating && (n._doneSig || e>=IGNITE_S)){ n._st='flash'; n._stT=now; e=0; }
+      if(n._st==='flash' && e>=FLASH_S){ n._st='steady'; n._stT=now; e=0; }
+      if(n._st==='birth'){ const p=Math.min(1,e/BIRTH_S); n._stP=p; n._rev=0.5*p; }                  // condensing
+      else if(n._st==='ignite'){ n._stP=Math.min(1,e/IGNITE_S); n._rev=0.6; }                        // working
+      else if(n._st==='flash'){ const p=Math.min(1,e/FLASH_S); n._stP=p; n._rev=0.7+0.3*p; }         // ignition → settle
+      else { n._stP=1; n._rev=1; }                                                                   // steady star
+      n._stE=e; } }
+  pump(); draw(); requestAnimationFrame(loop); }
+// ---- LIVE: poll prod (read-only) → consume the completion-order feed (/api/new-nodes) and
+//      BLOOM each finished node in, day-by-day (item → cluster → day). Un-narrated nodes sit as
+//      faint ghosts until they're narrated, then light up. The whole tree is no longer hard-rebuilt
+//      on a counter change — only when genuinely new STRUCTURE appears (preserving view + reveal state). ----
+// STAR-FORMING LIFECYCLE: each node CONDENSES from a dust cloud (birth) → IGNITES as a
+// pulsing protostar while it's being narrated (ignite; a scripted beat now, held by the
+// daemon's `narrating` signal later) → FLASHES with an ignition shockwave and settles into a
+// steady recency-coloured star (flash→steady = done). One birth begins / REVEAL_MS, ordered
+// day-by-day. Reveal only advances once you're inside the brain (apparent-zoom > REV_AZ).
+const REVEAL_MS=120, BIRTH_S=1.33, IGNITE_S=0.9, FLASH_S=1.6, GHOST=0.12, REV_AZ=0.55;   // durations approved via icon-states.html
+let everBuilt=false, TNOW=0;
+let revQ=[], REV_SEEN=new Set(), liveCursor=0, revAcc=0, LCMAP={}, weekDayKeys=null;
+function dayCoordOf(lc){ const m=String(lc).match(/(\d{4})-(\d{2})-(\d{2})/); return m? (+m[3])+'.'+(+m[2])+'.'+(+m[1]) : null; }   // lego coord embeds its date → day date-coord
+function dayKeyOf(dc){ if(!dc) return 'zzzz'; const m=String(dc).replace(/^W\./,'').match(/^(\d+)\.(\d+)\.(\d+)/); return m?(m[3]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0')):'zzzz'; }
+function computeWeekDaysForest(coords){ weekDayKeys=new Set();   // union of every shown week's 7 day-keys
+  for(const c of (coords||[])){ const m=String(c).replace(/^W\./,'').match(/^(\d+)\.(\d+)\.(\d+)/); if(!m) continue;
+    const d0=new Date(+m[3],+m[2]-1,+m[1]); for(let i=0;i<7;i++){ const d=new Date(d0); d.setDate(d0.getDate()+i);
+      weekDayKeys.add(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')); } } }
+function weekDayKeysOf(weekCoord){ const s=new Set(); const m=String(weekCoord).replace(/^W\./,'').match(/^(\d+)\.(\d+)\.(\d+)/); if(!m) return s;
+  const d0=new Date(+m[3],+m[2]-1,+m[1]); for(let i=0;i<7;i++){ const d=new Date(d0); d.setDate(d0.getDate()+i); s.add(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')); } return s; }
+function weekContaining(dayKey){ if(!dayKey) return null; for(const c of ROOTS_COORDS){ if(weekDayKeysOf(c).has(dayKey)) return c; } return null; }
+function activeWeekFromDaemon(ds){ const n=(ds&&ds.narrating||[])[0]; if(!n) return null; return weekContaining(dayKeyOf(dayCoordOf(n.coord))); }
+// fetch every shown week's skeleton; the ACTIVE week with all=1 (its not-done atoms/clusters come as ghosts)
+async function fetchTrees(){ const sks=await Promise.all(ROOTS_COORDS.map(c=>jget('/api/skeleton?coord='+encodeURIComponent(c)+(c===activeWeekCoord?'&all=1':'')))); return sks.filter(sk=>sk&&sk.ok&&sk.tree).map(sk=>sk.tree); }
+// pull the completion-order feed since our cursor, scope it to the displayed week, enqueue fresh
+// nodes for bloom (rebuilding layout only when genuinely new STRUCTURE shows up), ordered by day.
+// mark everything ALREADY narrated as finished (steady) before the first paint, and park the cursor
+// at the latest — so finished items look finished and ONLY new completions bloom/ignite live.
+async function feedNewNodes(){
+  const nn=await jget('/api/new-nodes?since='+liveCursor); if(!nn||!nn.ok) return;
+  liveCursor=nn.cursor||liveCursor;
+  if(!nn.nodes||!nn.nodes.length) return;
+  let needRebuild=false; const fresh=[];
+  for(const x of nn.nodes){ const lc=x.coord; if(!lc||REV_SEEN.has(lc)) continue;   // x.coord = lego coord (identity); x.dateCoord = position
+    const inForest=(x.dateCoord&&weekDayKeys&&weekDayKeys.has(dayKeyOf(x.dateCoord)))||!!LCMAP[lc]||ROOTS_COORDS.includes(x.dateCoord);
+    if(!inForest) continue;                                                          // a node outside the shown weeks — skip
+    fresh.push(x); if(!LCMAP[lc]) needRebuild=true;                                  // new structure in the forest → relayout to place it
+  }
+  if(!fresh.length) return;
+  if(needRebuild && !entering){                                                      // refetch + relayout (active week with ghosts)
+    const trees=await fetchTrees();
+    if(trees.length){ const cc=curN&&curN.coord; pinned=null; hover=null; buildForest(trees); curN=(cc&&MAP[cc])||ROOTN; } }
+  for(const x of fresh){ const lc=x.coord; if(REV_SEEN.has(lc)||revQ.some(q=>q.lc===lc)) continue;
+    const fn=LCMAP[lc]; if(fn){ fn._t=undefined; fn._pend=false; fn.state='done'; }   // it (re)narrated → drop the stale EMPTY cache + mark done so need() refetches the now-written text (fix: click a just-finished atom → blank)
+    revQ.push({lc, dc:x.dateCoord, uts:x.updated_ts||0}); }
+  revQ.sort((a,b)=>{ const da=dayKeyOf(a.dc), db=dayKeyOf(b.dc); return da<db?-1:da>db?1:(a.uts-b.uts); });   // one day at a time; within a day, completion order = item→cluster→day
+}
+async function poll(){   // 3s: grow the forest from the done-feed
+  if(!entering) await feedNewNodes();
+}
+async function pollNarrating(){   // 1s: the daemon's "currently narrating" coord → ignite it live (tracks ~3s atoms)
+  const ds=await jget('/api/daemon-status'); if(!ds||!ds.ok) return;
+  const aw=activeWeekFromDaemon(ds);   // daemon crossed into a new week → make THAT week the full ghost tree
+  if(aw && aw!==activeWeekCoord && !entering){ activeWeekCoord=aw; const trees=await fetchTrees();
+    if(trees.length){ const cc=curN&&curN.coord; pinned=null; hover=null; buildForest(trees); curN=(cc&&MAP[cc])||ROOTN; } }
+  const list=(ds.narrating||[]).filter(x=>x&&x.coord), liveSet=new Set(list.map(x=>x.coord)), now=TNOW||performance.now();
+  // the DAY (or week) being narrated → set its node to IGNITE, so the SAME approved icon-pulse + bead/flare FX
+  // render on it (a real day-scale protostar, exactly like the icon-states preview). Restore on the way out.
+  const activeDays=new Set();
+  for(const x of list){ const dc=dayCoordOf(x.coord); if(!dc) continue; activeDays.add(x.grain==='week'?('W.'+dc):dc); }
+  for(const n of NODES){
+    if(n.grain==='day'||n.grain==='week'){
+      const on=activeDays.has(n.coord);
+      if(on){ if(!n._narrOverride){ n._narrOverride=true; n._stT=now; } n._st='ignite'; n._narrating=true; }   // continuous pulse (don't reset _stT each poll)
+      else if(n._narrOverride){ n._narrOverride=false; n._narrating=false;                                    // restore to its real look
+        n._st = (n.state==='done'||(n.lc&&REV_SEEN.has(n.lc))) ? 'steady' : 'ghost'; }
+    } else if(!n._narrOverride){   // a deeper node (atom/session) the daemon is on → ignite in place too (detail when zoomed in)
+      const on=!!(n.lc&&liveSet.has(n.lc)); n._narrating=on;
+      if(on && (!n._st||n._st==='steady'||n._st==='ghost')){ n._st='ignite'; n._stT=now; REV_SEEN.add(n.lc); }
+    }
+  }
+}
+const stateEl=document.getElementById('state');
+function say(text){ stateEl.textContent=text; stateEl.hidden=!text; }
+async function boot(){
+  const rj=await jget('/api/roots?weeks='+FOREST_WEEKS);                              // the last N weeks as a forest
+  ROOTS_COORDS = (rj&&rj.ok&&rj.coords) || [];
+  computeWeekDaysForest(ROOTS_COORDS);
+  const ds0=await jget('/api/daemon-status'); activeWeekCoord = activeWeekFromDaemon(ds0) || ROOTS_COORDS[ROOTS_COORDS.length-1];   // active = the week the daemon is in (full ghost tree)
+  const trees=await fetchTrees();
+  if(!trees.length){                                                                  // nothing to draw yet: say why, then look again
+    say(!rj ? 'Cannot reach engram. Is `engram serve` still running?'
+      : !rj.ok ? 'engram could not read its database.'
+      : 'No memories yet. Run `engram` in a terminal. It prints the setup guide.');
+    outEl.hidden=!EMBEDDED; setTimeout(boot,3000); return; }
+  say(''); buildForest(trees, true);                                                  // done = stars, not done = ghosts
+  const fr=frameNewest(); V.cx=V.tcx=fr.cx; V.cy=V.tcy=fr.cy; V.z=V.tz=fr.z; anim=null;   // start on the newest week, not on the whole forest
+  everBuilt=true; curN=ROOTN; placeNav();
+  hintEl.textContent = matchMedia('(pointer:coarse)').matches ? 'Tap a circle to read it. Drag to move, pinch to zoom.' : 'Click a circle to read it. Drag to move, scroll to zoom, arrow keys to walk.';
+  hintEl.hidden=false;
+  liveCursor=Math.floor(Date.now()/1000)-3;    // skip the slow since=0 scan (everything current is already shown); catch only NEW completions from here
+  loop(); poll(); pollNarrating(); setInterval(poll, 3000); setInterval(pollNarrating, 1000);
+}
+resize(); boot();
+</script>
+<script type="module">
+// LIVE icon layer: render all visible icons in ONE pass and ascii-convert at SCREEN resolution,
+// so the character count scales with size — a screen-filling week = ~140 chars across, an atom = a few.
+// Crisp + legible at any size (the brain's renderer technique applied to the fractal icons).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const SPEC=[['week','models/week.glb',[1,.81,.42]],['day','models/day.glb',[.56,.86,1]],['coding','models/coding.glb',[.71,1,.56]],
+  ['chat','models/chat.glb',[.37,.9,.71]],['email','models/email.glb',[1,.6,.56]],['notes','models/chat.glb',[.79,.64,1]],['calendar','models/calendar.glb',[1,.82,.5]]];
+const RAMP=' .,:;irsxftCL5SGAEXPhHM#9&@', RL=RAMP.length-1, CS=5;   // CS = ascii cell px (smaller = finer, but heavier: cost ∝ 1/CS²)
+const BASE={}; for(const _s of SPEC) BASE[_s[0]]=_s[2];            // type → base [r,g,b] for per-icon fade
+const ig=document.createElement('canvas'); const ix=ig.getContext('2d'); window.IG=ig;
+const rndr=new THREE.WebGLRenderer({antialias:false,alpha:true}); rndr.setClearColor(0x000000,0);
+const scene=new THREE.Scene();
+scene.add(new THREE.AmbientLight(0x232733,0.9));
+const L1=new THREE.DirectionalLight(0xffffff,3.0); L1.position.set(0.4,0.8,1.0); scene.add(L1);
+const L2=new THREE.DirectionalLight(0xccd6e8,1.4); L2.position.set(-0.7,-0.2,0.6); scene.add(L2);
+let W=0,H=0,GW=0,GH=0,cam,pbuf=null,DPR=1;
+function rs(){ W=innerWidth; H=innerHeight; DPR=Math.min(2,devicePixelRatio||1);
+  ig.width=Math.round(W*DPR); ig.height=Math.round(H*DPR); ix.setTransform(DPR,0,0,DPR,0,0); ix.imageSmoothingEnabled=false;
+  GW=Math.max(2,Math.ceil(W/CS)); GH=Math.max(2,Math.ceil(H/CS)); rndr.setSize(GW,GH,false); pbuf=new Uint8Array(GW*GH*4);
+  cam=new THREE.OrthographicCamera(0,W,0,-H,-4000,4000); cam.position.set(0,0,2000); cam.lookAt(0,0,0); cam.updateProjectionMatrix(); }
+addEventListener('resize',rs); rs();
+const models={}, pool={}, loader=new GLTFLoader();
+window.__iconType={};   // per-type ready flag → each icon appears the moment ITS model is parsed (no waiting on the largest model)
+function _useModel(type,col,g){
+  const box=new THREE.Box3().setFromObject(g), c=box.getCenter(new THREE.Vector3()), s=box.getSize(new THREE.Vector3());
+  const kk=1/Math.max(s.x,s.y,s.z,0.001); g.scale.setScalar(kk); g.position.sub(c.multiplyScalar(kk));   // normalize to ~1 unit, centered
+  g.traverse(o=>{ if(o.isMesh){ if(!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+    o.material=new THREE.MeshStandardMaterial({color:new THREE.Color(col[0],col[1],col[2]),roughness:0.5,metalness:0}); }});
+  const wrap=new THREE.Group(); wrap.add(g); models[type]=wrap; pool[type]=[]; window.__iconType[type]=true; window.__iconsReady=true;
+}
+// load ALL models in PARALLEL; each shows up the instant it's parsed (small ones first → icons appear fast; until then a node is a dot)
+for(const [type,url,col] of SPEC){ loader.loadAsync(url).then(gl=>_useModel(type,col,gl.scene)).catch(e=>console.error('icon model',type,e)); }
+window.renderIcons=function(list){
+  if(!window.__iconsReady) return;
+  for(const t in pool) for(const m of pool[t]) m.visible=false;
+  const used={};
+  for(const it of list){ const t=it.type; if(!models[t]) continue; used[t]=used[t]||0;
+    let m=pool[t][used[t]]; if(!m){ m=models[t].clone(true); m.traverse(o=>{ if(o.isMesh) o.material=o.material.clone(); }); scene.add(m); pool[t].push(m); }
+    used[t]++; m.visible=true; m.position.set(it.x,-it.y,0); m.scale.setScalar(it.sz); m.rotation.set(0.32,it.rot,0);
+    const d=it.dim==null?1:it.dim, h=it.hue==null?0.83:it.hue, ht=it.heat==null?0:Math.max(0,Math.min(1,it.heat));   // recency colour; heat whitens (hot young star)
+    m.traverse(o=>{ if(o.isMesh){ o.material.color.setHSL(h,0.85*(1-ht),0.6+0.38*ht); o.material.color.multiplyScalar(d); } });
+  }
+  rndr.render(scene,cam);
+  const gl=rndr.getContext(); gl.readPixels(0,0,GW,GH,gl.RGBA,gl.UNSIGNED_BYTE,pbuf);
+  ix.clearRect(0,0,W,H); ix.textBaseline='top'; ix.font='700 '+CS+'px ui-monospace,Menlo,monospace';
+  for(let gy=0;gy<GH;gy++){ const rowi=(GH-1-gy)*GW*4, yy=gy*CS;
+    for(let gx=0;gx<GW;gx++){ const i=rowi+gx*4, a=pbuf[i+3]; if(!a) continue;
+      const r=pbuf[i],g=pbuf[i+1],b=pbuf[i+2], lum=(r*0.3+g*0.59+b*0.11)/255*(a/255); if(lum<0.05) continue;
+      ix.fillStyle='rgb('+r+','+g+','+b+')'; ix.fillText(RAMP[Math.min(RL,(lum*RL)|0)], gx*CS, yy);
+    } }
+};
+</script>
+</body>
+</html>

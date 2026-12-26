@@ -1,0 +1,151 @@
+# Ethan's Engram
+
+**Long-term memory for AI agents, built on your own machine.**
+
+**What it is.** An agent forgets everything when a session ends. Engram reads your AI coding sessions, git commits, email and calendar, and a local model writes them up as a journal of moments, days and weeks. An agent starts at a week, drills into a day, and quotes the original record.
+
+**What is hard.** A year of one person's data is too much to give an agent in every session. Engram has to decide where one moment ends and the next begins, rewrite only what changed when an old email arrives late, and find the right day without letting long, generic days win every search. It does the first two with rules and a dynamic program, not a model, so they can be tested.
+
+**The result.** On Microsoft's RHELM memory benchmark, Engram scores above every published system that uses the same reader model: **36.4%**, against 33.9% for the full history in context, 33.6% for MemU, 32.6% for RAG, 28.9% for Mem0 and 17.3% for MemGPT. The test is hard, so read the score only next to the others. The lead is small, and it is a development score. [The limits are below](#benchmark), every graded answer is in this repo, and the [paper](paper/) has the details.
+
+![The replay demo: an agent answers a question from a year of memory and builds a dashboard](docs/images/demo-dashboard.jpg)
+
+## Try it in one minute
+
+You need [Bun](https://bun.sh) 1.3 or later. No model, no account, no API key.
+
+```bash
+git clone https://github.com/EthanGabis/ethans-engram.git
+cd ethans-engram
+bun install
+bun run demo               # replays 14 recorded agent runs at http://localhost:4600
+bun run benchmark:score    # recomputes the benchmark table from the raw result rows
+bun test                   # about 1,700 tests; no model server needed
+```
+
+The demo uses ten fictional people from Microsoft's [RHELM](https://arxiv.org/abs/2605.31086) dataset, with about a year of history each. See [demo/README.md](demo/README.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  S["Claude Code · Codex · OpenClaw<br/>git · Gmail · Calendar"] -->|connectors| E[("raw events<br/>SQLite")]
+  E -->|"per-source rules"| A[atoms]
+  A -->|"time-gap clustering"| C[clusters]
+  C --> D[days]
+  D --> W[weeks]
+  L["local model<br/>Ollama"] -.->|"writes each summary"| A & C & D & W
+  A & D & W --> R["engram CLI<br/>read · find · map · note"]
+  R <--> G["your AI agent"]
+```
+
+**1. Events become atoms.** A small rule table cuts each source into units that make sense on their own: a stretch of one chat, an email thread burst, one commit. Rules, not a model, decide the boundaries, so they are testable ([`atom-rules.ts`](src/grouper/atom-rules.ts)).
+
+**2. Atoms become a tree.** A day with 200 atoms is too long to read. A dynamic program groups them into nested clusters of at most 11 children. It places boundaries at real pauses in activity and minimizes the number of clusters, because each one costs a model call. No model is involved ([`tree-clustering.ts`](src/orchestrator/tree-clustering.ts)).
+
+**3. A local model writes each level, bottom-up.** Atoms first, then clusters, days and weeks. Output is validated before it is stored, and known secret patterns are removed before the model sees the text. When an old event arrives late, only its ancestors are rewritten ([`state-machine.ts`](src/orchestrator/state-machine.ts), [`drain.ts`](src/orchestrator/drain.ts)).
+
+**4. Search returns places, not snippets.** `find` combines embedding similarity with word matches. Each node's score is calibrated against its own background similarity, so a long, generic day does not win every query. Heat moves up the tree, and the agent sees which day or week to open ([`heatfind/`](src/heatfind)).
+
+**5. The reader is told what to trust.** Summaries are for navigation. The verbatim records at the bottom are marked `▣`, and the agent protocol says to answer from those.
+
+This is what an agent sees (a RHELM character, shortened):
+
+```console
+$ engram 1.11.2024
+you are here:  W.1.11.2024  ›  [1.11.2024]
+
+A morning spent navigating housing logistics. Martin contacted Anja about his apartment
+search, then reached out to Lukas Weber for advice after hitting setbacks. …
+
+the tree  (▸ cluster · = atom · headline per node):
+1.11.2024.1     · 09:00 Martin emailed Anja regarding updates on his apartment search.
+   ▣ 09:00 (morning) — [email SENT by Martin Keller to Anja Keller] …
+1.11.2024.2     · 09:05 Martin Keller emailed Lukas Weber regarding setbacks in his apartment hunt …
+```
+
+## Benchmark
+
+RHELM asks 1,305 questions about ten simulated lives. I ran the full set twice, with `gpt-4.1-mini` as the reader and RHELM's own judge.
+
+The absolute score depends mostly on the reader model, so compare systems that use the same one:
+
+| System, all with GPT-4.1-mini | Accuracy |
+|---|---:|
+| **Engram** | **36.4%** (95% CI 34.0–38.6) |
+| Full history in context | 33.9% |
+| MemU | 33.6% |
+| RAG, k=50 | 32.6% |
+| Mem0 | 28.9% |
+| MemGPT | 17.3% |
+
+Stronger readers change the picture: RAG with Claude Opus 4.5 scores 38.1%, and GPT-5.5 with the full history in context scores 73.3%.
+
+All baselines are published numbers that I did not rerun. They are from the [RHELM paper](https://arxiv.org/abs/2605.31086), except the GPT-5.5 score, which is from the [RHELM repository](https://github.com/microsoft/RHELM). Read the result with these limits:
+
+- **The lead is small.** The low end of the interval is almost equal to the best same-reader baseline.
+- **There was no held-out set.** I studied failures on these same ten characters while I improved the engine. Treat this as a development score.
+- **A frontier model with the full history in context is far better** when the history fits. Engram is for histories that do not fit, or that should not be sent in full.
+- **Engram's reader gets more steps.** It may use up to six turns of tool calls for each question. The RAG baseline gets one fixed set of passages, and the full-context baselines answered questions in batches of ten.
+- **It is weak on trick questions**: 9.4% on hallucination and 0.8% on misleading premises.
+
+Every graded answer is in this repo. Method, breakdown by question type, and steps to reproduce: [benchmark/README.md](benchmark/README.md). Design and analysis: [paper/](paper/).
+
+## Use it on your own data
+
+Needs macOS and a machine that can hold a 23 GB model.
+
+```bash
+ollama pull qwen3.6:35b-a3b-q4_K_M    # writes the summaries, 23 GB
+ollama pull qwen3-embedding:4b        # search, 2.5 GB
+bash scripts/install.sh
+engram                                # prints the setup guide for your agent
+```
+
+Setup is written for an agent to run: open Claude Code, tell it to run `engram`, and it asks you which sources to connect. Then:
+
+```bash
+engram today                    # today's memory
+engram 29.5.2026 30k            # one day, expanded to a 30k-token budget
+engram find "apartment"         # where a topic appears
+engram map "apartment"          # one topic across the whole span
+engram note "…" 29.5.2026.2     # write back, linked to a moment
+engram serve                    # local 3D monitor at http://127.0.0.1:4747
+```
+
+![The local monitor: one day of invented data, with its two sessions and the records inside them](docs/images/monitor.jpg)
+
+### Privacy
+
+- Your events, summaries and vectors stay in one SQLite file, `~/.engram/engram.db`. Ollama does all model work on your machine.
+- What an agent reads from Engram goes to that agent's model provider, like everything else in its context.
+- `engram serve` listens on loopback and refuses requests from other websites. The monitor page loads three.js and one 3D model from public CDNs. The versions are pinned and the browser checks their hashes. No memory data is sent there.
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `src/connectors` | one folder per source: connect, fetch, normalize, render |
+| `src/grouper`, `src/orchestrator` | atoms, clustering, state machine, narration queue |
+| `src/narrate` | prompts, model calls, output validation |
+| `src/heatfind` | the search engine |
+| `src/cli`, `src/verbs`, `src/render` | commands, shared handlers, agent-facing text |
+| `demo` | the replay site |
+| `benchmark` | RHELM harness, raw results, scoring |
+| `engram-monitor` | the local web monitor |
+| `paper` | the paper, its source and analysis |
+| `plugins` | Claude Code plugin, OpenClaw hook |
+
+## Status
+
+I built Engram and ran it on my own data from April to August 2026. It is a finished project, not a supported product. The installer supports macOS only.
+
+This repo is a clean snapshot. The original history (597 commits) stays private because it contains my own messages. I built Engram with heavy use of AI coding agents; the design, the experiments and the decisions are mine.
+
+## Credits
+
+RHELM data: Microsoft, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); details in [benchmark/README.md](benchmark/README.md). Demo background: [webgl-fluid-enhanced](https://github.com/michaelbrusegard/WebGL-Fluid-Enhanced) by Michael Brusegard, MIT. Monitor 3D models: [engram-monitor/CREDITS.md](engram-monitor/CREDITS.md).
+
+## License
+
+© 2026 Ethan Gabis. The source is public under the [PolyForm Noncommercial License 1.0.0](LICENSE): you may use, change and share it for noncommercial purposes. Commercial use needs my permission. Parts by other authors keep the licenses named above.

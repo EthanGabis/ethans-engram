@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"group-session","timestamp":"2026-04-01T12:00:00.000Z"}
+{"type":"message","id":"g1","timestamp":"2026-04-01T12:00:01.000Z","message":{"role":"user","content":"hey group"}}
+{"type":"message","id":"g2","timestamp":"2026-04-01T12:00:02.000Z","message":{"role":"assistant","provider":"openai","model":"gpt-5.4","content":[{"type":"text","text":"hello everyone"}]}}

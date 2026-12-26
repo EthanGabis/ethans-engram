@@ -1,0 +1,1036 @@
+/* app.css — demo-specific surfaces on top of tokens.css.
+   tokens.css owns the material (glass tiers, grain, motion curves, type scale).
+   This file owns layout and the components that don't exist in the source system. */
+
+/* ── Shell ────────────────────────────────────────────────────────────────── */
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  overflow: hidden;                      /* panes scroll, page never does */
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+}
+
+/* --vph is published by glass-frames.js resize() and is THE viewport height for every
+   fixed layer. They have to agree to the pixel: the shader samples the backdrop as
+   (px + uOrigin) / uViewRes, so a layer that is taller or shorter than the H the shader
+   was told about makes the refraction read the wrong part of the background. A CSS
+   `100lvh` here against a JS-measured H did exactly that — a hard horizontal seam with
+   the background missing below it. One number, one source. */
+#fluid-root {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: var(--vph, 100%);
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* The glass slabs: real refracting geometry drawn between the fluid and the DOM. */
+#glass-layer {
+  position: fixed; top: 0; left: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: block;
+}
+
+/* Glued glass canvases — injected by glass-frames.js INSIDE each scroller so the
+   compositor moves the glass with the content: scroll and rubber-band can never
+   detach the panes from their frames. z-index:-1 paints them in #app's negative
+   layer — above the fixed page layers (fluid/glass/grain), below every piece of
+   content; the shader reapplies the grain film itself to match the fixed layer. */
+.glass-glued {
+  position: absolute;
+  left: 0; top: 0;
+  z-index: -1;
+  pointer-events: none;
+  display: block;
+}
+/* The navbar's glass strip: above the page content, below the header text (z30) — the
+   floating navbar stays SHADER glass while messages and cards scroll beneath it. */
+.glass-nav {
+  position: fixed;
+  top: 0; left: 0;
+  z-index: 29;
+  pointer-events: none;
+  display: block;
+}
+/* The frost under the navbar pane (z28 < strip z29 < header z30): blurs whatever scrolls
+   beneath the pill so it ghosts through the semi-transparent refraction above it. Mirrors
+   .header's placement exactly. */
+#nav-frost {
+  position: absolute;
+  top: var(--space-3); left: var(--space-3); right: var(--space-3);
+  height: var(--topnav-height);
+  border-radius: var(--glass-radius-heavy);
+  z-index: 28;
+  pointer-events: none;
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+.gallery, .thread { position: relative; }
+
+/* No scrollbars on the two scrollers. The thread's gutter sits exactly on the split seam,
+   so opening the pane reflows the column, its content gets taller, and macOS flashes an
+   overlay scrollbar right down the middle of the animation. Both surfaces already scroll
+   through the wheel glide in app.js, so the bar was affordance nobody was using. */
+.gallery, .thread { scrollbar-width: none; -ms-overflow-style: none; }
+.gallery::-webkit-scrollbar, .thread::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+/* Full-page grain over the fluid canvas — the panel-level .grain handles surfaces. */
+#grain-root {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: var(--vph, 100%);
+  z-index: 2;
+  pointer-events: none;
+  background-image: url(grain.png);
+  background-repeat: repeat;
+  background-size: 100px 100px;
+  opacity: 0.12;
+  mix-blend-mode: multiply;
+}
+
+#app {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Glass tiers ──────────────────────────────────────────────────────────────
+   Tier 1 ground / tier 2 surface / tier 3 wisp, per the PRD material system.
+   Asymmetric borders read light as coming from above; the inset is the specular
+   rim. Every tier carries grain so no surface is ever flat digital. */
+
+.g1, .g2, .g3 {
+  position: relative;
+  border-style: solid;
+  border-width: 1px;
+  box-shadow: var(--glass-shadow);
+}
+.g1 > *, .g2 > *, .g3 > * { position: relative; z-index: 2; }
+
+.g1 {
+  background: var(--glass-bg-gradient-heavy);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border-radius: var(--glass-radius-heavy);
+  border-color: var(--glass-border-top) var(--glass-border-right)
+                var(--glass-border-bottom) var(--glass-border-left);
+}
+.g2 {
+  background: var(--glass-bg-gradient);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-radius: var(--glass-radius);
+  border-color: var(--glass-border-top) var(--glass-border-right)
+                var(--glass-border-bottom) var(--glass-border-left);
+}
+.g3 {
+  background: var(--glass-bg-light);
+  backdrop-filter: var(--glass-blur-light);
+  -webkit-backdrop-filter: var(--glass-blur-light);
+  border-radius: var(--glass-radius-light);
+  border-color: var(--glass-border-light);
+  box-shadow: 0 2px 10px rgba(31,38,135,0.10), var(--glass-inset);
+}
+
+/* OVERLAYS (dropdown, date picker) are never shader glass: the WebGL slabs paint
+   UNDER the whole DOM, so any content between backdrop and overlay would bleed
+   through them. They carry their own near-opaque material instead. */
+.dropdown {
+  background: linear-gradient(150deg, rgba(247, 249, 255, 0.95), rgba(238, 242, 255, 0.92));
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+
+/* When the WebGL slabs are live they ARE the material, so the CSS glass gets out of
+   the way: no fill, no backdrop blur, no border, no shadow. The DOM element keeps only
+   its layout, radius and text. Panels without [data-glass] (chips, tabs) keep CSS glass,
+   and everything falls back to CSS glass whole if WebGL2 is missing. */
+html.glass-3d [data-glass] {
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: transparent;
+  /* The float. The shader draws the pane itself; the DOM layer sits above the glass
+     canvas, so these paint on top — a hairline ring that keeps the frame plottable when
+     the backdrop runs white (the shader's rim brightens toward white and vanishes there),
+     and two soft drops that lift the slab off the page. */
+  box-shadow:
+    0 0 0 1px rgba(30, 34, 90, 0.11),
+    0 12px 32px rgba(31, 38, 135, 0.16),
+    0 30px 70px rgba(31, 38, 135, 0.10);
+}
+html.glass-3d [data-glass]::after { opacity: 0.5; }   /* grain still reads on glass */
+
+/* Grain on glass — SVG noise, no image request. */
+.g1::after, .g2::after, .g3::after {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)' opacity='0.04'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+
+/* Floating navbar: out of flow, above the scrollers — messages and cards slide UNDER it
+   and its backdrop-filter frosts them. --nav-clear is the padding the scrollers use to rest content below it. */
+:root { --nav-clear: calc(var(--topnav-height) + var(--space-3) * 2); }
+.header {
+  position: absolute;
+  top: var(--space-3); left: var(--space-3); right: var(--space-3);
+  z-index: 30;
+  padding: 0 var(--space-4);
+  height: var(--topnav-height);
+  display: flex; align-items: center; gap: var(--space-4);
+}
+
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: var(--tracking-snug);
+  font-size: var(--text-lg);
+  background: none; border: 0; padding: 6px 8px; margin-left: -8px;
+  border-radius: var(--radius-lg);
+  cursor: pointer; color: inherit;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+.brand:hover { background: var(--color-interactive-bg); }
+.header-spacer { flex: 1; }
+
+/* Character control */
+.charctl {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 12px 6px 6px;
+  border-radius: var(--radius-full);
+  background: transparent; border: 1px solid transparent;
+  cursor: pointer; color: inherit; font: inherit;
+  transition: background var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard);
+}
+.charctl:hover { background: var(--color-interactive-bg); border-color: var(--color-interactive-border); }
+.charctl[hidden] { display: none; }
+
+.avatar {
+  width: 30px; height: 30px; border-radius: var(--radius-full);
+  display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
+  color: #fff;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.5);
+  flex: 0 0 auto;
+}
+.charctl-name { font-size: var(--text-sm); font-weight: 550; }
+.charctl-caret { opacity: 0.45; font-size: 10px; }
+
+/* Date control — a button; the panel below is the picker */
+.datectl {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 7px 12px;
+  border-radius: var(--radius-full);
+  background: var(--glass-bg-light);
+  border: 1px solid var(--glass-border-light);
+  font: inherit; cursor: pointer; color: inherit;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+.datectl[hidden] { display: none; }
+.datectl:hover { border-color: var(--glass-border-hover); }
+.datectl:focus-visible { outline: none; border-color: var(--color-accent-glow); box-shadow: 0 0 0 3px var(--color-accent-dim); }
+.datectl-label {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  letter-spacing: var(--tracking-wide);
+  text-transform: lowercase;
+}
+#date-label {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+  white-space: nowrap;   /* "20 Oct 2024" must never wrap into a two-line pill */
+}
+@keyframes dp-from-right {
+  from { opacity: 0; transform: translateX(14px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes dp-from-left {
+  from { opacity: 0; transform: translateX(-14px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes pill-in {
+  from { opacity: 0; transform: scale(0.62); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* ── Dropdown ─────────────────────────────────────────────────────────────── */
+
+.dropdown {
+  position: absolute; top: calc(var(--topnav-height) + var(--space-4)); right: var(--space-4);
+  width: 340px; max-height: 70vh; overflow-y: auto;
+  padding: var(--space-2);
+  z-index: 40;
+  animation: mm-panel-enter var(--duration-fast) var(--ease-out-quart) both;
+}
+.dropdown[hidden] { display: none; }
+.dd-item {
+  display: flex; align-items: center; gap: var(--space-3);
+  width: 100%; padding: 10px; border: 0; background: transparent;
+  border-radius: var(--radius-lg); cursor: pointer; text-align: left;
+  color: inherit; font: inherit;
+  transition: background var(--duration-micro) var(--ease-standard);
+}
+.dd-item:hover { background: var(--color-interactive-bg-hover); }
+.dd-item[aria-checked='true'] { background: var(--color-accent-muted); }
+.dd-name { font-size: var(--text-sm); font-weight: 550; }
+.dd-role { font-size: var(--text-xs); color: var(--color-text-muted); }
+
+/* ── Main ─────────────────────────────────────────────────────────────────── */
+
+/* Grid, not flex: the split animates ONE property on ONE element
+   (grid-template-columns) instead of flex-basis plus two child max-widths.
+   The panes are inherently reflowing — transform can't express "narrow and
+   re-wrap" — so this is the cheapest honest version of that move. */
+.main {
+  flex: 1; min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 0fr;
+  /* Bottom 0 as well: the scrollers' hard clip must land EXACTLY on the viewport edge.
+     With a 12px gap below, cards sliced off at an interior line with free background
+     under it — a grey hairline hugging the screen bottom. Breathing now lives
+     INSIDE the scrollers (.gallery/.thread/.composer/.pane paddings). */
+  padding: 0 var(--space-3);
+  transition: grid-template-columns var(--duration-slow) var(--ease-out-quart);
+}
+.main[data-split='1'] { grid-template-columns: 42fr 58fr; }
+
+/* ── Gallery ──────────────────────────────────────────────────────────────── */
+
+.gallery { flex: 1; min-height: 0; overflow-y: auto;
+  padding: calc(var(--nav-clear) + var(--space-2)) 0 var(--space-12); }
+.gallery[hidden] { display: none; }
+
+.hero { text-align: center; padding: var(--space-8) var(--space-4) var(--space-10); }
+/* Reserved for the Glass Object hero mark (demo/glass-object.js) — hidden until the
+   Engraph SVG/GLB exists, so it doesn't rent 156px of empty space above the title. */
+.hero-object {
+  display: none;
+  width: 132px; height: 132px; margin: 0 auto var(--space-6);
+  position: relative;
+}
+/* The wordmark settles into its tracking rather than just appearing. Letter-spacing is a
+   layout property, but this is one line of text for 760ms on entry only. */
+.hero h1 {
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  margin: 0 0 var(--space-3);
+  text-transform: uppercase;
+  animation: hero-in 760ms var(--ease-out-quart) both;
+}
+@keyframes hero-in {
+  from { opacity: 0; letter-spacing: 0.34em; }
+  to   { opacity: 1; letter-spacing: 0.16em; }
+}
+.hero p {
+  font-size: var(--text-lg);
+  color: var(--color-text-secondary);
+  margin: 0;
+  letter-spacing: var(--tracking-snug);
+  animation: mm-panel-enter 460ms var(--ease-out-quart) 180ms both;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  /* Also the hover-tilt budget: a card may lean at most half this gap past its own box
+     before it collides with its neighbour. At 11° with no lift the near edge travels
+     7.8px, so 24px (12px each side) leaves real headroom — 16px was only just clearing it.
+     Raise FRAME.tiltDeg / tiltLift and this has to grow with them. */
+  gap: var(--space-6);
+  max-width: var(--container-content);
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.card {
+  padding: var(--space-5);
+  text-align: left; cursor: pointer;
+  color: inherit; font: inherit;
+  display: flex; flex-direction: column; gap: var(--space-3);
+  transition: box-shadow var(--duration-fast) var(--ease-standard),
+              border-color var(--duration-fast) var(--ease-standard);
+  /* BACKWARDS, not BOTH. `both` keeps the animation's end state applied forever, and an
+     animated property outranks inline style — so a finished entrance silently pinned
+     `transform: translateY(0)` and swallowed the hover tilt written by glass-frames.js
+     (the glass leaned, the card stayed flat). `backwards` still holds the from-state
+     through the stagger delay, which is the only thing the fill was ever needed for. */
+  animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) backwards;
+}
+
+/* HOVER = THE SLAB LEANS BACK INTO THE WALLPAPER.
+   No scale, no bounce, and no painted-on shine: `data-tilt` (set in app.js) hands the card
+   to glass-frames.js, which writes the 3D transform on THIS element and feeds the shader the
+   same projection, so the refraction, the bevel and the specular all turn with the glass
+   instead of sitting on top of it. The cursor is the light source. Angles and light live in
+   FRAME.tilt* — that is where to tune the feel.
+   The shadow grows and softens as the slab lifts toward you — a card further off the page
+   throws a longer, more diffuse shadow onto it.
+   Stated at glass-3d specificity because `html.glass-3d [data-glass]` is (0,2,1) and beat
+   the old plain `.card:hover` (0,2,0) — which is why card hover did NOTHING in shader mode. */
+html.glass-3d .card:hover,
+html.glass-3d .intro:hover {
+  box-shadow:
+    0 0 0 1px rgba(30, 34, 90, 0.12),
+    0 18px 44px rgba(31, 38, 135, 0.20),
+    0 44px 96px rgba(31, 38, 135, 0.14);
+}
+.intro { transition: box-shadow var(--duration-fast) var(--ease-standard); }
+.card:hover {
+  box-shadow: var(--glass-shadow-hover);
+  border-top-color: rgba(255,255,255,0.85);
+}
+.card .avatar { transition: box-shadow 320ms var(--ease-out-quart); }
+.card:hover .avatar {
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.75), 0 6px 18px rgba(31,38,135,0.24);
+}
+.card .card-meta { transition: border-top-color var(--duration-fast) var(--ease-standard); }
+.card:hover .card-meta { border-top-color: rgba(255,255,255,0.72); }
+.card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
+/* Leaving for the conversation: the grid falls away, staggered outward from the card
+   that was picked (delays are set per-card in JS). The picked one just recedes — its
+   avatar is already in flight. */
+.grid.leaving .card { animation: card-leave 240ms var(--ease-in-quart) both; }
+.grid.leaving .card.picked { animation: card-picked 200ms var(--ease-in-quart) both; }
+@keyframes card-leave { to { opacity: 0; transform: translateY(12px); } }
+@keyframes card-picked { to { opacity: 0; } }
+.gallery.leaving .hero { animation: card-picked 200ms var(--ease-in-quart) both; }
+
+.card-head { display: flex; align-items: center; gap: var(--space-3); }
+.card-name { font-size: var(--text-lg); font-weight: 600; letter-spacing: var(--tracking-snug); }
+.card-role { font-size: var(--text-xs); color: var(--color-text-muted); letter-spacing: var(--tracking-wide); }
+.card-blurb {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-secondary);
+  margin: 0; flex: 1;
+}
+.card-meta {
+  display: flex; flex-wrap: wrap; gap: 4px var(--space-4);
+  justify-content: center;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.card-meta span { white-space: nowrap; }   /* each fact stays on one line, wraps as a unit */
+
+/* ── Conversation ─────────────────────────────────────────────────────────── */
+
+.convo {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+}
+.convo[hidden] { display: none; }
+.thread {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: calc(var(--nav-clear) + var(--space-2)) var(--space-4) var(--space-6);
+}
+/* min() means the column just fills whatever the grid track gives it — no
+   max-width transition needed for the split, and no separate split rule. */
+.thread-inner {
+  max-width: min(var(--container-chat), 100%);
+  margin: 0 auto;
+  display: flex; flex-direction: column; gap: var(--space-4);
+}
+
+/* Opening state — vertically centered while the thread is empty, so the character
+   introduction owns the page instead of huddling under the header. */
+.thread-inner { min-height: 100%; }
+.opener {
+  margin: auto;
+  padding: var(--space-6) 0 var(--space-4);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
+  width: 100%;
+}
+
+.intro {
+  width: min(560px, 100%);
+  padding: var(--space-5);
+  display: flex; flex-direction: column; gap: var(--space-3);
+  text-align: left;
+  /* BACKWARDS, not BOTH — same trap as .card: a finished animation keeps its end state
+     applied and outranks inline style, so `transform: translateY(0)` would pin this card
+     flat and swallow the hover tilt written by glass-frames.js. */
+  animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) backwards;
+}
+.intro-name {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl); font-weight: 600;
+  letter-spacing: var(--tracking-snug);
+}
+.avatar-lg { width: 46px; height: 46px; font-size: 15px; }
+
+/* The credibility line — lives inside the header, body font, no theatre. */
+.live-banner[hidden] { display: none; }
+.live-banner {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 8px;
+  /* 10px side + 8px vertical padding: room for the dot's 8px ping ripple, which
+     overflow:hidden was clipping flat on the left — and flat top/bottom. */
+  padding: 8px 10px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap; overflow: hidden;
+}
+.live-banner .seg b { color: var(--color-text-secondary); font-weight: 600; }
+.live-banner .dot { opacity: 0.35; }
+/* The heartbeat — same ping as the old green one, in ink. */
+.live-dot {
+  flex: 0 0 auto;
+  width: 7px; height: 7px; border-radius: var(--radius-full);
+  background: var(--color-text-primary);
+  box-shadow: 0 0 0 0 rgba(15, 15, 26, 0.40);
+  animation: live-ping 1.8s var(--ease-standard) infinite;
+}
+@keyframes live-ping {
+  0%   { box-shadow: 0 0 0 0 rgba(15, 15, 26, 0.40); }
+  70%  { box-shadow: 0 0 0 8px rgba(15, 15, 26, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(15, 15, 26, 0); }
+}
+@media (max-width: 1100px) {
+  .live-banner .seg-extra { display: none; }
+}
+@media (max-width: 899px) {
+  .live-banner .seg:nth-of-type(2), .live-banner .dot { display: none; }  /* model only */
+}
+@media (max-width: 599px) {
+  .live-banner { display: none; }
+}
+
+.chips { display: flex; flex-direction: column; gap: var(--space-2); align-items: center; margin-top: var(--space-6); }
+.chip {
+  padding: 10px var(--space-4);
+  font: inherit; font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer; text-align: left;
+  max-width: 100%;
+  transition: color var(--duration-fast) var(--ease-standard),
+              box-shadow var(--duration-fast) var(--ease-standard),
+              transform var(--duration-fast) var(--ease-out-quart);
+  /* Stagger delay set per chip in JS. */
+  animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) both;
+}
+.chip:hover {
+  color: var(--color-text-primary);
+  transform: translateX(3px);
+  box-shadow: 0 4px 16px rgba(31,38,135,0.14), var(--glass-inset);
+}
+.chip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.chip::before {
+  content: '⬡'; margin-right: 10px; opacity: 0.4;
+  display: inline-block;
+  transition: transform 420ms var(--ease-out-quart), opacity var(--duration-fast) linear;
+}
+.chip:hover::before { transform: rotate(30deg); opacity: 0.75; }
+
+/* Messages */
+/* Solid and right-aligned against glass and left-aligned. Once the agent's bubbles
+   became refracting slabs the contrast carried itself, so the accent side-border the
+   source system used as its human/AI separator is gone — it was doing no work. */
+.msg-user {
+  align-self: flex-end;
+  max-width: var(--chat-bubble-max);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 16px 16px 4px 16px;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-base);
+  box-shadow: var(--shadow-sm);
+  /* Rises from the composer it was just typed in, not from nowhere. */
+  animation: msg-user-enter 280ms var(--ease-out-quart) both;
+}
+@keyframes msg-user-enter {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.msg-agent {
+  /* Full column width on every screen — the bubble-max gutter read as dead
+     space next to the full-width dashboard cards. */
+  align-self: stretch;
+  max-width: 100%;
+  border-radius: 16px 16px 16px 4px;
+  padding: var(--space-4);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  /* The payoff — slower and softer than the question that asked for it. */
+  animation: mm-panel-enter 340ms var(--ease-out-quart) both;
+}
+
+/* THE STREAMING REVEAL. While tokens are arriving the bubble's last couple of lines are
+   masked back, so text materialises out of the glass instead of snapping into place. No
+   per-token DOM: renderMd() rewrites the whole block on every token, so anything that
+   animated per word would restart every word and strobe. One rule, removed on `done`.
+   The 0.55 floor (rather than 0) keeps the blinking cursor readable inside the fade. */
+.msg-agent.streaming {
+  -webkit-mask-image: linear-gradient(to bottom,
+    #000 calc(100% - 2.1em), rgba(0,0,0,0.55) 100%);
+  mask-image: linear-gradient(to bottom,
+    #000 calc(100% - 2.1em), rgba(0,0,0,0.55) 100%);
+}
+.msg-agent p { margin: 0 0 var(--space-3); }
+.msg-agent p:last-child { margin-bottom: 0; }
+/* Markdown surface for answers (renderMd in app.js) */
+.msg-agent h4 { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-base); font-weight: 650; }
+.msg-agent h4:first-child { margin-top: 0; }
+.msg-agent ul, .msg-agent ol { margin: 0 0 var(--space-3); padding-left: 1.25em; }
+.msg-agent ul:last-child, .msg-agent ol:last-child { margin-bottom: 0; }
+.msg-agent li { margin: 0 0 var(--space-1); }
+.msg-agent code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: rgba(30, 34, 90, 0.07);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+
+.msg-system {
+  align-self: center;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  letter-spacing: var(--tracking-wide);
+  padding: var(--space-1) 0;
+  animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) both;
+}
+
+/* Empty-result panel — the timeline proof, not an error.
+   Reads as a system state rather than another message: accent ring + tinted
+   fill, and a horizon rule above the text standing for the cutoff itself. */
+.msg-empty {
+  align-self: flex-start;
+  max-width: var(--chat-bubble-max);
+  padding: var(--space-4);
+  background: linear-gradient(135deg, rgba(123,97,255,0.10) 0%, rgba(235,238,255,0.45) 60%);
+  box-shadow: 0 0 0 1px var(--color-accent-glow),
+              0 8px 32px rgba(123,97,255,0.14), var(--glass-inset);
+  animation: mm-panel-enter var(--duration-fast) var(--ease-out-quart) both;
+}
+/* The horizon DRAWS itself out from the centre before the sentence lands — the cutoff
+   is the point of this panel, so it should arrive as an event, not as a border. */
+.msg-empty strong {
+  display: block; margin-bottom: var(--space-2); font-size: var(--text-base);
+  padding-top: var(--space-3);
+  position: relative;
+}
+.msg-empty strong::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 0;
+  border-top: 1px dashed var(--color-accent-glow);   /* the horizon */
+  animation: draw-x 560ms var(--ease-out-quart) 140ms both;
+}
+@keyframes draw-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.msg-empty p { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.msg-empty button {
+  font: inherit; font-size: var(--text-sm);
+  padding: 7px var(--space-4);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-accent-glow);
+  background: var(--color-accent-muted);
+  color: var(--color-accent);
+  cursor: pointer;
+}
+.msg-empty button:hover { background: var(--color-accent-dim); }
+
+/* Inline dashboard card — the mobile path, where there is no side pane */
+.msg-dash {
+  align-self: stretch;
+  padding: 0; overflow: hidden;
+  animation: mm-panel-enter var(--duration-fast) var(--ease-out-quart) both;
+}
+.msg-dash iframe {
+  width: 100%; height: 380px;
+  border: 0; display: block;
+  background: #fff;
+  border-radius: var(--glass-radius) var(--glass-radius) 0 0;
+}
+/* Below 900px there is no side pane to send it back to. */
+@media (max-width: 899px) { .msg-dash-dock { display: none; } }
+
+.msg-dash-foot {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 6px 10px;
+  font-size: var(--text-xs); color: var(--color-text-muted);
+}
+.msg-dash-foot .sep { flex: 1; }
+
+.cursor {
+  display: inline-block; width: 2px; height: 1em;
+  background: var(--color-accent); vertical-align: text-bottom;
+  animation: mm-cursor-blink var(--duration-cursor) step-end infinite;
+}
+@keyframes mm-cursor-blink { 0%,100% { opacity: 1 } 50% { opacity: 0 } }
+
+/* ── Data-flow window (PRD §6) ────────────────────────────────────────────────
+   Fixed height, always. It never grows and never pushes the thread — that
+   constraint is what keeps proof from becoming clutter. */
+
+.flow {
+  align-self: stretch;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 34px 98px;          /* head, porthole — 132px total */
+  transition: grid-template-rows var(--duration-moderate) var(--ease-out-quart),
+              box-shadow var(--duration-fast) ease-out,
+              border-color var(--duration-fast) ease-out;
+  animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) both;
+}
+.flow[data-state='idle'] { grid-template-rows: 34px 0px; }
+/* init = the slim status bar. The porthole opens only when engram is actually read. */
+.flow[data-state='init'] { grid-template-rows: 34px 0px; }
+.flow[data-state='hidden'] { display: none; }
+.flow[data-pulse='1'] {
+  border-top-color: var(--color-accent-glow);
+  box-shadow: 0 0 0 1px var(--color-accent-dim),
+              0 8px 32px rgba(123,97,255,0.18), var(--glass-inset);
+}
+
+.flow-head {
+  height: 34px; flex: 0 0 auto;
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+.flow-caret {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center;
+  color: var(--color-accent);
+}
+.flow-cmd {
+  flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.flow-status { color: var(--color-accent); font-size: 11px; letter-spacing: 0.03em; }
+/* The porthole. Mask-fade at both edges so lines materialize and dissolve
+   rather than clip. */
+.flow-body {
+  position: relative;
+  min-height: 0;                          /* grid row owns the height */
+  overflow: hidden;
+  padding: 0 var(--space-3);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 28%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 28%, #000 72%, transparent 100%);
+}
+
+/* The column is a continuous roll: full lines wrap (never truncate — the window's whole
+   job is showing the data), and JS advances translateY at reading speed so everything
+   passes through the porthole. The mask dissolves lines at both edges. */
+.flow-lines {
+  position: absolute; left: var(--space-3); right: var(--space-3); top: 4px;
+  display: flex; flex-direction: column; gap: 3px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  will-change: transform;
+}
+.flow-line {
+  white-space: normal; overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  opacity: 0.58;
+  animation: flow-in 600ms var(--ease-out-quart) both;
+}
+@keyframes flow-in { from { opacity: 0 } to { opacity: 0.58 } }
+
+/* THE PULSE — half-transparent text breathing while data streams. Each line oscillates,
+   staggered (inline animation-delay set on push), so the window shimmers as it reads.
+   Freezing or settling stops it, so held text is steady and readable. */
+@keyframes flow-pulse { 0%, 100% { opacity: 0.30 } 50% { opacity: 0.80 } }
+.flow[data-state='live'][data-frozen='0'] .flow-line {
+  animation: flow-in 600ms var(--ease-out-quart) both,
+             flow-pulse 2.2s ease-in-out infinite;
+}
+/* The phase word pulses too — it's the "something is happening" signal. The word itself
+   lives in an inner span so the SWAP (initializing → reading memory → thinking → building
+   the dashboard) can animate on its own axis while the parent keeps breathing: two
+   elements, two properties, no fight over `opacity`. It's the most-watched text on the
+   page during the wait — it shouldn't hard-cut. */
+.flow-status { animation: flow-pulse 1.5s ease-in-out infinite; }
+.flow-phase { display: inline-block; }
+.flow-phase.swap { animation: phase-in 220ms var(--ease-out-quart) both; }
+@keyframes phase-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.flow-frozen-hint {
+  position: absolute; right: var(--space-3); bottom: 4px;
+  font-size: 10px; font-family: var(--font-mono);
+  color: var(--color-accent); opacity: 0.8;
+}
+
+/* ── Composer ─────────────────────────────────────────────────────────────── */
+
+.composer { flex: 0 0 auto; padding: 0 var(--space-4) calc(var(--space-4) + var(--space-3)); }
+.composer-inner {
+  max-width: min(var(--container-chat), 100%); margin: 0 auto;
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  transition: border-color var(--duration-fast) ease-out,
+              box-shadow var(--duration-fast) ease-out;
+}
+/* BUG (fixed here): in shader mode `html.glass-3d [data-glass]` is (0,2,1) and beat this
+   rule's (0,2,0), so the focus ring never appeared at all. Re-stated at (0,3,1) — and the
+   ring now grows from 0 rather than snapping on, because the box-shadow transition above
+   finally has two states to move between. */
+.composer-inner:focus-within,
+html.glass-3d .composer-inner:focus-within {
+  border-top-color: var(--color-accent-glow);
+  box-shadow: 0 0 0 1px rgba(30, 34, 90, 0.11),
+              0 0 0 3px var(--color-accent-dim),
+              0 12px 32px rgba(31, 38, 135, 0.16),
+              0 30px 70px rgba(31, 38, 135, 0.10);
+}
+.composer textarea {
+  flex: 1; resize: none; border: 0; background: transparent;
+  font: inherit; font-size: var(--text-base);
+  color: var(--color-text-primary);
+  padding: 9px 0; max-height: 140px; line-height: var(--leading-normal);
+}
+.composer textarea:focus { outline: none; }
+.composer textarea::placeholder { color: var(--color-text-tertiary); }
+.send {
+  width: 36px; height: 36px; flex: 0 0 auto;
+  border-radius: var(--radius-full); border: 0;
+  background: var(--gradient-accent);
+  color: #fff; cursor: pointer;
+  display: grid; place-items: center;
+  box-shadow: var(--glow-accent-subtle);
+  transition: box-shadow var(--duration-fast) ease-out, opacity var(--duration-fast) ease-out;
+}
+.send:hover:not(:disabled) { box-shadow: var(--glow-accent); }
+.send:disabled { opacity: 0.35; cursor: default; }
+/* The question leaves. The arrow launches out of the top of the button and a fresh one
+   rises from below — the whole thing inside a 36px circle, so it costs nothing. */
+.send svg { display: block; }
+.send.sending svg { animation: send-launch 480ms var(--ease-out-quart); }
+@keyframes send-launch {
+  0%   { transform: translateY(0);     opacity: 1; }
+  36%  { transform: translateY(-15px); opacity: 0; }
+  37%  { transform: translateY(11px);  opacity: 0; }
+  100% { transform: translateY(0);     opacity: 1; }
+}
+
+/* ── Dashboard pane ───────────────────────────────────────────────────────── */
+
+.pane {
+  flex: 0 0 58%; min-width: 0;
+  display: flex; flex-direction: column; gap: var(--space-2);
+  /* Top-aligned with the user message (thread padding), not the viewport — .main has no
+     top padding since the navbar floats, and an unpadded pane slid under the bar. */
+  padding: calc(var(--nav-clear) + var(--space-2)) var(--space-3) var(--space-6);
+  /* NO slide-in here. The pane used to translateX(100%) → 0 at the same time the grid
+     track was widening underneath it — two motions describing the same event, fighting
+     each other, which is what made the open feel cheap. The track opening IS the entrance;
+     the dashboard's own fade-and-rise (.pane-frame below) is the only thing on top of it. */
+}
+.pane[hidden] { display: none; }
+
+.pane-top { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; }
+.pane-top .pane-foot { flex: 1; }   /* its .sep then pushes the buttons to the right edge */
+.pane-tabs { display: flex; gap: var(--space-2); flex: 0 0 auto; position: relative; }
+.tab {
+  padding: 5px 12px; font: inherit; font-size: var(--text-xs);
+  cursor: pointer; color: var(--color-text-muted);
+  max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color var(--duration-fast) var(--ease-standard);
+  animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) both;
+}
+/* The selected fill is ONE element that slides between tabs (geometry set in paintPane),
+   instead of a background switching off one tab and on to another. */
+.tab[aria-selected='true'] { color: var(--color-text-primary); background: transparent; }
+.tab-ind {
+  position: absolute; top: 0; left: 0; height: 100%;
+  border-radius: var(--glass-radius-light);
+  background: var(--glass-bg);
+  pointer-events: none;
+  transition: transform var(--duration-moderate) var(--ease-out-quart),
+              width var(--duration-moderate) var(--ease-out-quart),
+              opacity var(--duration-fast) linear;
+}
+
+/* NOT glass. The dashboard document is opaque and fills this box edge to edge, so a
+   refracting slab underneath was invisible the whole time it mattered and visible only
+   while the pane was still empty — which is the "lazy" part. What the dashboard
+   actually needs is a rounded frame and a shadow to lift it off the page. */
+.pane-frame {
+  flex: 1; min-height: 0; overflow: hidden; padding: 0;
+  border-radius: var(--glass-radius);
+  box-shadow:
+    0 0 0 1px rgba(30, 34, 90, 0.10),
+    0 12px 32px rgba(31, 38, 135, 0.16),
+    0 30px 70px rgba(31, 38, 135, 0.10);
+}
+.pane-frame iframe { width: 100%; height: 100%; border: 0; display: block; border-radius: inherit; background: #fff; }
+
+/* THE DASHBOARD IS THE ONLY THING THAT ANIMATES IN. It is held back until the split has
+   finished: an iframe laying itself out inside a track that is still resizing is both the
+   ugliest frame on the page and the most expensive one. The FRAME is gated too — its
+   shadow and ring are part of the dashboard, not scenery to sit there waiting for it. */
+/* ONE motion, and the same one in both directions: the column opens or closes, and the
+   dashboard fades with it. No rise, no scale, no staged hand-off — an earlier version had
+   a rise-and-scale entrance and a faster, differently-eased exit, which is three things
+   asking to be watched during what should be a background event.
+   Removing `.ready` runs this exact transition backwards, so in and out are symmetric by
+   construction rather than by two rules that have to be kept in agreement. */
+.pane-frame, .pane-foot {
+  opacity: 0;
+  transition: opacity 400ms var(--ease-standard);
+}
+.pane.ready .pane-frame, .pane.ready .pane-foot { opacity: 1; }
+
+.pane-foot {
+  flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-3);
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs); color: var(--color-text-muted);
+}
+.pane-foot .sep { flex: 1; }
+.pane-btn {
+  background: none; border: 0; cursor: pointer; font: inherit; font-size: var(--text-xs);
+  color: var(--color-text-muted); padding: 4px 8px; border-radius: var(--radius-md);
+}
+.pane-btn:hover { color: var(--color-text-primary); background: var(--color-interactive-bg); }
+
+/* Split state — the grid track does the narrowing; children follow via min(). */
+.main[data-split='1'] .chips { align-items: stretch; }
+
+/* ── Responsive ───────────────────────────────────────────────────────────── */
+
+@media (max-width: 1199px) {
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  .main[data-split='1'] { grid-template-columns: 40fr 60fr; }
+}
+
+/* Never splits below 900px — dashboards render inline in the thread instead. */
+@media (max-width: 899px) {
+  .main, .main[data-split='1'] { grid-template-columns: 1fr; padding: var(--space-2) var(--space-2) 0; }
+  .pane { display: none !important; }
+  .hero h1 { font-size: var(--text-3xl); }
+  :root { --nav-clear: calc(var(--topnav-height) + var(--space-2) * 2); }
+  .header { top: var(--space-2); left: var(--space-2); right: var(--space-2); gap: var(--space-2); padding: 0 var(--space-3); }
+  #nav-frost { top: var(--space-2); left: var(--space-2); right: var(--space-2); }
+}
+
+@media (max-width: 599px) {
+  .grid { grid-template-columns: 1fr; }
+  .flow { grid-template-rows: 34px 62px; }         /* 96px total */
+  .flow[data-state='idle'] { grid-template-rows: 34px 0px; }
+  .datectl-label { display: none; }
+  .charctl-name { display: none; }
+
+  /* The header's pieces must SUM under the viewport — at desktop sizes the date pill
+     overflowed the bar and clipped at the screen edge. */
+  .header { padding: 0 var(--space-3); gap: var(--space-2); }
+  .brand { font-size: var(--text-base); }
+  .charctl { padding: 4px 6px 4px 4px; }
+  .charctl .avatar { width: 27px; height: 27px; font-size: 10px; }
+  .datectl { padding: 5px 9px; flex: 0 0 auto; }
+  #date-label { font-size: 13px; }
+  .hero { padding: var(--space-5) var(--space-2) var(--space-6); }
+  .hero-object { width: 96px; height: 96px; }
+
+  /* Overlays fit the phone instead of hanging off its right edge */
+  .dropdown { width: min(340px, calc(100vw - 16px)); right: var(--space-2); max-height: 62vh; }
+
+  /* Compact identity card — desktop paddings ate the whole first screen */
+  .intro { padding: var(--space-4); gap: var(--space-2); }
+  .intro-name { font-size: var(--text-xl); }
+  .avatar-lg { width: 38px; height: 38px; font-size: 13px; }
+  .card-blurb { font-size: 13px; }
+}
+
+/* Ultra-narrow: the wordmark shrinks but stays — it IS the logo (the gradient mark
+   square was removed, so hiding the text would leave an empty button). */
+@media (max-width: 379px) {
+  .brand { font-size: 14px; }
+}
+
+/* ── Transitional motion ──────────────────────────────────────────────────────
+   Pieces that only exist while something is moving between two states. */
+
+/* THE CUTOFF MOVED. A line crosses the conversation and dissolves — the demo's whole
+   argument ("the memory really ends here") gets a physical event instead of a caption.
+   Fixed, so it is immune to the thread scrolling underneath it, and short-lived. */
+.horizon {
+  position: fixed;
+  height: 1px;
+  z-index: 50;
+  pointer-events: none;
+  background: linear-gradient(90deg,
+    transparent, var(--color-accent-glow) 22%, var(--color-accent) 50%,
+    var(--color-accent-glow) 78%, transparent);
+  animation: horizon-sweep 820ms var(--ease-out-quart) both;
+}
+@keyframes horizon-sweep {
+  0%   { opacity: 0; transform: scaleX(0); }
+  30%  { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+/* The header settles in on first paint. data-fade (set in app.js) is what lets its
+   REFRACTION fade with it instead of the pane popping in under fading text. */
+.header { animation: mm-panel-enter 520ms var(--ease-out-quart) both; }
+
+/* Anything that replaces its own content in place rather than jumping to it: the date
+   label (tabular-nums already keeps the width steady) and the header's character pill
+   when you switch lives from the dropdown, where there is no card to fly from. */
+.swap-in { animation: phase-in 220ms var(--ease-out-quart) both; }
+
+/* Dropdown rows arrive in sequence (delay set per row in JS). */
+.dd-item { animation: mm-panel-enter 220ms var(--ease-out-quart) both; }
+
+/* ── Reduced motion ───────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .flow-lines { transition: none !important; }
+}
+
+@media (min-width: 1100px) {
+  .convo:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "thread" "composer";
+  }
+  #thread { grid-area: thread; min-width: 0; }
+  .convo .composer { grid-area: composer; min-width: 0; }
+}
+
+/* Live token chip, right end of the flow window's command row */
+.flow-meter {
+  margin-left: auto; padding-right: 2px;
+  font-family: var(--font-mono); font-size: 11px; opacity: .75;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* ── Replay bar ─────────────────────────────────────────────────────────── */
+.replaybar { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 18px; font-size: 13px; }
+.replaybar button { border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer;
+  color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.replaybar button[hidden] { display: none; }
+
+.load-fail {
+  position: fixed; inset: 0; z-index: 99; margin: 0; padding: 20vh 24px 0;
+  background: #fff; color: #1c1c22; text-align: center;
+}
+.load-fail[hidden] { display: none; }

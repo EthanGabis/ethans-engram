@@ -1,0 +1,3 @@
+[test]
+# Global test preload: keeps tests away from the real ~/.engram. See tests/setup.ts.
+preload = ["./tests/setup.ts"]

@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+nohup.out
+
+# secrets and local state
+.env
+.env.*
+*.key
+
+# memory databases hold personal data: never commit one
+*.db
+*.db-wal
+*.db-shm
+.engram/
+
+# local benchmark runs
+benchmark/rhelm/runs/
+benchmark/rhelm/data/

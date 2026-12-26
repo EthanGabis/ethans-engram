@@ -1,0 +1,76 @@
+// The real HTTP server on a free port, with a small in-memory database.
+
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startServer } from "../../src/cli/commands/serve";
+import { openDb } from "../../src/db";
+
+const dir = mkdtempSync(join(tmpdir(), "engram-serve-"));
+mkdirSync(join(dir, "web"));
+writeFileSync(join(dir, "web", "brain.html"), "<h1>monitor</h1>");
+writeFileSync(join(dir, "secret.txt"), "secret");
+
+const db = openDb(":memory:");
+const { server } = startServer({ db, port: 0, webDir: join(dir, "web") });
+const base = `http://127.0.0.1:${server.port}`;
+afterAll(() => {
+  server.stop(true);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const noteCount = () =>
+  (db.query("SELECT COUNT(*) AS n FROM raw_events WHERE type LIKE 'note_%'").get() as { n: number }).n;
+const note = { type: "decision", text: "x" };
+
+describe("engram serve", () => {
+  it("does not write on GET, because a link in an email can open that address", async () => {
+    const res = await fetch(`${base}/api/note?type=decision&text=planted`, { headers: { "Sec-Fetch-Site": "none" } });
+    expect(res.status).toBe(405);
+    expect(noteCount()).toBe(0);
+  });
+
+  it("does not write on a POST that is not JSON, which a plain form can send", async () => {
+    const res = await fetch(`${base}/api/note`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify(note),
+    });
+    expect(res.status).toBe(405);
+    expect(noteCount()).toBe(0);
+  });
+
+  it("writes on a JSON POST and still answers reads on GET", async () => {
+    const res = await fetch(`${base}/api/note`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(note),
+    });
+    expect(res.status).toBe(200);
+    expect(noteCount()).toBe(1);
+    expect((await fetch(`${base}/api/stats`)).status).toBe(200);
+  });
+
+  it("rejects another site on every data route", async () => {
+    for (const path of ["/api/stats", "/api/briefing", "/api/tree", "/events"]) {
+      const res = await fetch(base + path, { headers: { Origin: "https://evil.example" } });
+      expect(res.status).toBe(403);
+    }
+  });
+
+  it("serves the page, forbids foreign frames, and stays in the web folder", async () => {
+    const page = await fetch(base);
+    expect(await page.text()).toBe("<h1>monitor</h1>");
+    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'self'");
+    for (const path of ["/..%2fsecret.txt", "/%2e%2e/secret.txt", "/../secret.txt", "/..%5csecret.txt"]) {
+      expect(await (await fetch(base + path)).text()).not.toBe("secret");
+    }
+  });
+
+  it("refuses to listen on the network", () => {
+    for (const host of ["0.0.0.0", "::", "192.168.1.5"]) {
+      expect(() => startServer({ db, port: 0, host })).toThrow("refusing to listen");
+    }
+  });
+});

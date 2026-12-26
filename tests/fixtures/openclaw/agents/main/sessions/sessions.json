@@ -1,0 +1,30 @@
+{
+  "agent:main:main": {
+    "sessionId": "happy-path-session",
+    "chatType": "direct",
+    "lastChannel": "webchat",
+    "origin": {
+      "label": "openclaw-tui",
+      "provider": "webchat",
+      "chatType": "direct"
+    }
+  },
+  "agent:main:discord:group:1484900781865041973": {
+    "sessionId": "group-session",
+    "chatType": "group",
+    "lastChannel": "discord",
+    "origin": {
+      "provider": "discord",
+      "chatType": "group"
+    }
+  },
+  "agent:main:telegram:direct:+972000000000": {
+    "sessionId": "content-variants-session",
+    "chatType": "direct",
+    "lastChannel": "telegram",
+    "origin": {
+      "provider": "telegram",
+      "chatType": "direct"
+    }
+  }
+}

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Engram — ten lives, one memory</title>
+<meta name="description" content="Recorded runs of an AI agent that answers questions from Engram memory.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23B8A9FF'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<div id="fluid-root" aria-hidden="true"></div>
+<canvas id="glass-layer" aria-hidden="true"></canvas>
+<div id="grain-root" aria-hidden="true"></div>
+
+<div id="app">
+
+  <!-- The navbar FLOATS over the scrollers AND stays shader glass: data-glass="nav"
+       routes its pane to the .glass-nav strip canvas, which renders ABOVE the page
+       content (and below this header's own text) — the main glass canvas paints under
+       the whole DOM and a floating pane there would be walked over by passing messages. -->
+  <!-- Frost layer under the navbar pane: blurs content passing beneath the pill; the
+       shader pane draws over it at partial alpha so the ghosts show through the glass. -->
+  <div id="nav-frost" aria-hidden="true"></div>
+  <header class="header g1" data-glass="nav">
+    <button id="brand" class="brand" aria-label="Back to the gallery">
+      Engram
+    </button>
+
+    <div class="header-spacer"></div>
+
+    <!-- The credibility line: checkable facts, in the header itself. -->
+    <div id="live-banner" class="live-banner" hidden>
+      <span class="live-dot" aria-hidden="true"></span>
+      <span class="seg"><b>recorded runs</b></span>
+      <span class="dot" aria-hidden="true">·</span>
+      <span class="seg">the agent's own answers, not edited</span>
+      <span class="dot seg-extra" aria-hidden="true">·</span>
+      <span class="seg seg-extra">the date is a hard cutoff</span>
+    </div>
+
+    <div class="header-spacer"></div>
+
+    <button id="charctl" class="charctl" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="dropdown" aria-label="Switch character">
+      <span id="charctl-avatar" class="avatar"></span>
+      <span id="charctl-name" class="charctl-name"></span>
+      <span class="charctl-caret" aria-hidden="true">▾</span>
+    </button>
+
+    <div id="datectl" class="datectl" hidden>
+      <span class="datectl-label">as of</span>
+      <span id="date-label"></span>
+    </div>
+
+  </header>
+
+  <div id="dropdown" class="dropdown g1" role="menu" aria-label="Characters" hidden></div>
+
+  <main id="main" class="main" data-split="0">
+
+    <!-- Gallery ─────────────────────────────────────────────────────────── -->
+    <section id="gallery" class="gallery">
+      <div class="hero">
+        <div class="hero-object" id="hero-object" aria-hidden="true"></div>
+        <h1>Engram</h1>
+        <p>Ten lives. A year each. Watch an agent remember them.</p>
+      </div>
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <!-- Conversation ────────────────────────────────────────────────────── -->
+    <section id="convo" class="convo" hidden>
+      <div id="thread" class="thread">
+        <div id="thread-inner" class="thread-inner"></div>
+      </div>
+      <div class="composer">
+        <div class="composer-inner g1" data-glass>
+          <div class="replaybar">
+            <span id="replay-label" role="status">Choose a recorded question.</span>
+            <button id="skip" hidden>skip to the end</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Dashboard pane ──────────────────────────────────────────────────── -->
+    <aside id="pane" class="pane" hidden aria-label="Generated dashboard">
+      <!-- One row above the sheet: dashboard name(s), the built-from-memory label right
+           beside them, controls pushed to the top-right. -->
+      <div class="pane-top">
+        <div id="pane-tabs" class="pane-tabs" role="tablist" aria-label="Dashboards" hidden></div>
+        <div class="pane-foot">
+          <span>built from memory</span>
+          <span class="sep"></span>
+          <button id="pane-expand" class="pane-btn">open ⤢</button>
+          <button id="pane-close" class="pane-btn">close</button>
+        </div>
+      </div>
+      <!-- No data-glass: the iframe is an opaque white document that covers this box
+           completely, so the refracting slab behind it was only ever visible while the
+           dashboard hadn't arrived yet — an empty pane sitting in the split. -->
+      <div class="pane-frame">
+        <iframe id="pane-iframe" sandbox="allow-scripts" title="Dashboard"></iframe>
+      </div>
+    </aside>
+
+  </main>
+</div>
+
+<p id="load-fail" class="load-fail" hidden>The demo did not start. It needs a web server, so do not open the file directly. Run <code>bun run demo</code> and open the address that it prints.</p>
+<noscript><p class="load-fail">This demo needs JavaScript.</p></noscript>
+<script type="module" src="app.js" onerror="document.getElementById('load-fail').hidden = false"></script>
+</body>
+</html>

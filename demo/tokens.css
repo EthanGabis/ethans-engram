@@ -1,0 +1,630 @@
+/* Design tokens: colors, type, spacing, and motion for the demo. */
+
+:root {
+
+  /* ===========================================================================
+     COLORS — Base Palette
+     Dark-first. #0a0a0f is near-black with a blue undertone — not pure black.
+     =========================================================================== */
+
+  --color-bg-base:            #ffffff;                    /* Fluid canvas base */
+  --color-bg-surface:         rgba(255, 255, 255, 0.82);  /* Glass panel surfaces */
+  --color-bg-elevated:        rgba(255, 255, 255, 0.92);  /* Elevated glass elements */
+  --color-bg-overlay:         rgba(0, 0, 0, 0.45);        /* Modal backdrop tint */
+
+
+  /* ===========================================================================
+     COLORS — Borders
+     =========================================================================== */
+
+  --color-border-subtle:      rgba(0, 0, 0, 0.06);        /* Hairline dividers */
+  --color-border-default:     rgba(0, 0, 0, 0.10);        /* Standard borders */
+  --color-border-emphasis:    rgba(0, 0, 0, 0.18);        /* Focused/active borders */
+
+
+  /* ===========================================================================
+     COLORS — Accent System (Indigo)
+     One accent color. Use sparingly for focus, CTAs, and active states.
+     =========================================================================== */
+
+  --color-accent:             #7B61FF;                    /* Purple — primary accent */
+  --color-accent-hover:       #6b52e8;                    /* Purple hover */
+  --color-accent-muted:       rgba(123, 97, 255, 0.15);   /* Subtle fill (active nav bg) */
+  --color-accent-glow:        rgba(123, 97, 255, 0.35);   /* Glow halos, focused inputs */
+  --color-accent-glow-strong: rgba(123, 97, 255, 0.50);   /* Button glow on hover */
+  --color-accent-dim:         rgba(123, 97, 255, 0.12);   /* Accent dim variant */
+  --color-accent-2:           #1CA0FB;                    /* Blue — secondary accent */
+
+
+  /* ===========================================================================
+     COLORS — Text
+     =========================================================================== */
+
+  --color-text-primary:       #0f0f1a;                    /* Primary content (dark) */
+  --color-text-secondary:     #3d3d5c;                    /* Secondary/supporting text */
+  --color-text-muted:         #7070a0;                    /* Muted/disabled text */
+  --color-text-tertiary:      #9090b8;                    /* Placeholders, disabled */
+  --color-text-inverse:       #ffffff;                    /* Text on colored/dark surfaces */
+
+
+  /* ===========================================================================
+     COLORS — Semantic States
+     All semantic colors pair with grain overlay at 5% via badge components.
+     =========================================================================== */
+
+  --color-success:            #4ade80;                    /* Green-400 — ready status */
+  --color-success-muted:      rgba(74, 222, 128, 0.15);   /* Success badge background */
+  --color-success-border:     rgba(74, 222, 128, 0.25);   /* Success badge border */
+  --color-success-dim:        rgba(74, 222, 128, 0.15);   /* Success dim variant */
+
+  --color-warning:            #fbbf24;                    /* Amber-400 — processing status */
+  --color-warning-muted:      rgba(251, 191, 36, 0.15);   /* Warning badge background */
+  --color-warning-border:     rgba(251, 191, 36, 0.25);   /* Warning badge border */
+
+  --color-error:              #f87171;                    /* Red-400 — failed status */
+  --color-error-muted:        rgba(248, 113, 113, 0.15);  /* Error badge background */
+  --color-error-border:       rgba(248, 113, 113, 0.25);  /* Error badge border */
+  --color-danger:             #f87171;                    /* Alias for error */
+  --color-danger-dim:         rgba(248, 113, 113, 0.15);  /* Danger dim variant */
+
+  --color-info:               #22d3ee;                    /* Cyan — informational */
+  --color-info-muted:         rgba(34, 211, 238, 0.15);   /* Info badge background */
+  --color-info-border:        rgba(59, 130, 246, 0.25);   /* Info badge border */
+
+  --color-pending:            #94a3b8;                    /* Slate — pending/queued */
+  --color-pending-muted:      rgba(148, 163, 184, 0.12);  /* Pending badge background */
+  --color-pending-border:     rgba(148, 163, 184, 0.20);  /* Pending badge border */
+
+
+  /* ===========================================================================
+     GRADIENTS
+     Primary: indigo → violet → fuchsia. Learning energy.
+     Never use more than one prominent gradient per view section.
+     =========================================================================== */
+
+  --gradient-primary:
+    linear-gradient(135deg, #7B61FF 0%, #9B7DFF 50%, #1CA0FB 100%);
+
+  --gradient-accent:
+    linear-gradient(135deg, #7B61FF 0%, #9B7DFF 100%);
+
+  --gradient-text:
+    linear-gradient(90deg, #7B61FF, #1CA0FB);
+
+  --gradient-surface: transparent;
+
+  --gradient-surface-radial: none;
+
+  --gradient-glow:
+    radial-gradient(circle at center, rgba(123, 97, 255, 0.35) 0%, transparent 70%);
+
+
+  /* ===========================================================================
+     GLASS SYSTEM
+     Liquid glass for overlay and secondary surfaces only.
+     NOT for primary content, data tables, or chunk inspector.
+     =========================================================================== */
+
+  /* ── Glass Background Fills ── (cool-blue tinted, NOT pure white) */
+  --glass-bg:                 rgba(235, 238, 255, 0.55);  /* Tier 2: surface panels */
+  --glass-bg-light:           rgba(235, 238, 255, 0.40);  /* Tier 4: wisps (pills, badges) */
+  --glass-bg-heavy:           rgba(240, 242, 255, 0.70);  /* Tier 1: ground (sidebar, nav) */
+  --glass-bg-hover:           rgba(235, 238, 255, 0.62);  /* Hover transient */
+  --glass-bg-active:          rgba(235, 238, 255, 0.58);  /* Pressed */
+  --glass-bg-strong:          rgba(240, 242, 255, 0.75);  /* Strongest static */
+
+  /* ── Glass Background Gradients ── (tinted directional light) */
+  --glass-bg-gradient:        linear-gradient(135deg, rgba(235,238,255,0.58) 0%, rgba(230,235,255,0.45) 100%);
+  --glass-bg-gradient-card:   linear-gradient(135deg, rgba(235,238,255,0.45) 0%, rgba(230,235,255,0.35) 100%);
+  --glass-bg-gradient-heavy:  linear-gradient(135deg, rgba(240,242,255,0.72) 0%, rgba(235,238,255,0.62) 100%);
+
+  /* ── Standard Borders ── (subtle dark instead of white) */
+  --glass-border:             rgba(0, 0, 30, 0.08);       /* Standard glass border */
+  --glass-border-light:       rgba(0, 0, 30, 0.05);       /* Light glass border */
+  --glass-border-heavy:       rgba(0, 0, 30, 0.10);       /* Heavy glass border */
+  --glass-border-strong:      rgba(255, 255, 255, 0.50);  /* Keep for inner highlights */
+  --glass-border-hover:       rgba(0, 0, 30, 0.12);       /* Hover glass border */
+
+  /* ── Asymmetric Borders ── (bright top/left, dark bottom/right) */
+  --glass-border-top:         rgba(255, 255, 255, 0.70);
+  --glass-border-left:        rgba(255, 255, 255, 0.45);
+  --glass-border-bottom:      rgba(0, 0, 30, 0.08);
+  --glass-border-right:       rgba(0, 0, 30, 0.05);
+
+  /* Inner highlight insets */
+  --glass-inset:              inset 0 1px 1px rgba(255, 255, 255, 0.50);
+  --glass-inset-strong:       inset 0 1px 2px rgba(255, 255, 255, 0.70);
+
+  /* Blur + saturate filters */
+  --glass-blur:               blur(16px) saturate(160%);
+  --glass-blur-light:         blur(10px) saturate(140%);
+  --glass-blur-heavy:         blur(24px) saturate(160%);
+
+  /* ── Shadows ── (stronger indigo + contact shadow) */
+  --glass-shadow:             0 8px 32px rgba(31,38,135,0.18), 0 2px 6px rgba(0,0,30,0.06), var(--glass-inset);
+  --glass-shadow-elevated:    0 16px 48px rgba(31,38,135,0.22), 0 4px 12px rgba(0,0,30,0.08), var(--glass-inset-strong);
+  --glass-shadow-hover:       0 12px 40px rgba(31,38,135,0.20), 0 3px 10px rgba(0,0,30,0.07), var(--glass-inset-strong);
+
+  /* Button text stroke */
+  --glass-text-stroke:        0.5px rgba(255, 255, 255, 0.40);
+
+  /* Border radii */
+  --glass-radius:             16px;                       /* Cards, AI bubbles */
+  --glass-radius-sm:          10px;                       /* Small interactive elements */
+  --glass-radius-light:       12px;                       /* Tooltips, small dropdowns */
+  --glass-radius-lg:          24px;                       /* Large panels */
+  --glass-radius-heavy:       20px;                       /* Sidebar, modals */
+
+
+  /* ===========================================================================
+     INTERACTIVE STATES
+     =========================================================================== */
+
+  --color-interactive-bg:       rgba(0, 0, 0, 0.04);
+  --color-interactive-bg-hover: rgba(0, 0, 0, 0.07);
+  --color-interactive-border:   rgba(0, 0, 0, 0.12);
+
+
+  /* ===========================================================================
+     TYPOGRAPHY — Display Fonts
+     =========================================================================== */
+
+  --font-display: 'Clash Display', 'Syne', system-ui, sans-serif;
+  --font-body:    'Satoshi', 'Inter', system-ui, sans-serif;
+  /* --font-mono already exists above — kept as is */
+
+
+  /* ===========================================================================
+     MOTION — Additional
+     =========================================================================== */
+
+  --ease-smooth: cubic-bezier(0.25, 0.1, 0.25, 1);
+
+
+  /* ===========================================================================
+     LAYOUT — Additional
+     =========================================================================== */
+
+  --panel-gap:       12px;
+  --content-padding: 32px;
+
+
+  /* ===========================================================================
+     GRAIN
+     Opacity values — actual grain applied via CSS ::after pseudo-elements.
+     =========================================================================== */
+
+  --grain-opacity:            0.04;                       /* Standard — panels, glass, badges */
+  --grain-opacity-subtle:     0.025;                      /* Page background, hero areas */
+  --grain-opacity-badge:      0.05;                       /* Status badges */
+
+
+  /* ===========================================================================
+     TYPOGRAPHY
+     UI: Inter | Code/Math: JetBrains Mono
+     Both loaded via next/font — no CDN, no FOUT.
+     =========================================================================== */
+
+  /* Font stacks */
+  --font-sans:    'Satoshi', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono', ui-monospace, monospace;
+
+  /* Size scale */
+  --text-xs:      0.75rem;    /* 12px — labels, captions, debug */
+  --text-sm:      0.875rem;   /* 14px — secondary body, badges, nav */
+  --text-base:    1rem;       /* 16px — primary body, chat messages */
+  --text-lg:      1.125rem;   /* 18px — card titles, section labels */
+  --text-xl:      1.25rem;    /* 20px — page subheadings */
+  --text-2xl:     1.5rem;     /* 24px — page headings */
+  --text-3xl:     1.875rem;   /* 30px — hero headings */
+  --text-4xl:     2.25rem;    /* 36px — feature headings (rare) */
+
+  /* Line heights */
+  --leading-tight:    1.2;    /* Headings 2xl+ */
+  --leading-snug:     1.35;   /* Subheadings lg, xl */
+  --leading-normal:   1.6;    /* Body text */
+  --leading-mono:     1.5;    /* Code/math monospace */
+  --leading-label:    1.2;    /* Badge labels, small caps */
+
+  /* Letter spacing */
+  --tracking-tight:   -0.02em;  /* Large headings */
+  --tracking-snug:    -0.01em;  /* Medium headings */
+  --tracking-normal:   0em;     /* Body */
+  --tracking-wide:     0.02em;  /* Small labels/badges */
+
+
+  /* ===========================================================================
+     SPACING
+     4px base unit. Tailwind default scale is used throughout.
+     These tokens cover structural dimensions not in Tailwind defaults.
+     =========================================================================== */
+
+  --space-1:    4px;
+  --space-2:    8px;
+  --space-3:    12px;
+  --space-4:    16px;
+  --space-5:    20px;
+  --space-6:    24px;
+  --space-8:    32px;
+  --space-10:   40px;
+  --space-12:   48px;
+  --space-16:   64px;
+
+  /* Structural dimensions */
+  --sidebar-width:            240px;
+  --sidebar-collapsed:        64px;
+  --topnav-height:            56px;
+  --input-bar-height:         72px;
+  --chat-bubble-max:          80%;
+
+  /* Container max-widths */
+  --container-max:            1440px;
+  --container-content:        1200px;
+  --container-chat:           760px;
+  --container-narrow:         560px;
+
+  /* Border radii */
+  --radius-sm:      4px;     /* Subtle rounding, code blocks */
+  --radius-md:      8px;     /* Inputs, small panels */
+  --radius-lg:      12px;    /* Buttons, tooltips */
+  --radius-xl:      16px;    /* Cards, glass panels, AI bubbles */
+  --radius-2xl:     20px;    /* Sidebar, modal panels */
+  --radius-full:    9999px;  /* Pills, badges, avatars */
+
+
+  /* ===========================================================================
+     MOTION
+     Easing curves and duration scale.
+     Use tokens — never hardcode cubic-bezier or ms values in components.
+     =========================================================================== */
+
+  /* Easing curves */
+  --ease-out-quart:   cubic-bezier(0.25, 1, 0.5, 1);       /* Entrances */
+  --ease-in-quart:    cubic-bezier(0.5, 0, 0.75, 0);       /* Exits */
+  --ease-standard:    cubic-bezier(0.4, 0, 0.2, 1);        /* Standard interactions */
+  --ease-spring:      cubic-bezier(0.34, 1.56, 0.64, 1);   /* Playful bounce (rare) */
+
+  /* Duration scale */
+  --duration-micro:      100ms;    /* Color/opacity micro-interactions */
+  --duration-fast:       200ms;    /* State transitions, icon swaps */
+  --duration-moderate:   300ms;    /* Panel slides, modal entrances */
+  --duration-slow:       500ms;    /* Page transitions, streaming reveals */
+  --duration-grain:      8000ms;   /* Grain position drift (very subtle) */
+  --duration-gradient:   12000ms;  /* Background gradient shift cycle */
+  --duration-shimmer:    1500ms;   /* AI thinking shimmer sweep */
+  --duration-cursor:     900ms;    /* Streaming cursor blink cycle */
+
+
+  /* ===========================================================================
+     SHADOWS
+     =========================================================================== */
+
+  --shadow-sm:     0 2px 8px rgba(0, 0, 0, 0.20);
+  --shadow-md:     0 4px 16px rgba(0, 0, 0, 0.30);
+  --shadow-lg:     0 8px 32px rgba(0, 0, 0, 0.40);
+  --shadow-xl:     0 16px 48px rgba(0, 0, 0, 0.50);
+  --shadow-modal:  0 24px 64px rgba(0, 0, 0, 0.60);
+
+  /* Glow shadows */
+  --glow-accent:         0 0 20px rgba(123, 97, 255, 0.50);
+  --glow-accent-subtle:  0 0 12px rgba(123, 97, 255, 0.25);
+  --glow-success:        0 0 16px rgba(16, 185, 129, 0.35);
+  --glow-error:          0 0 16px rgba(239, 68, 68, 0.35);
+
+}
+
+
+/* =============================================================================
+   GLASS UTILITY CLASSES
+   Apply to container elements. Inner content must be z-index: 2+ to render
+   above the grain ::after pseudo-element (z-index: 1).
+   ============================================================================= */
+
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-radius);
+}
+
+.glass-light {
+  background: var(--glass-bg-light);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid var(--glass-border-light);
+  border-radius: var(--glass-radius-light);
+}
+
+.glass-heavy {
+  background: var(--glass-bg-heavy);
+  backdrop-filter: blur(32px) saturate(160%);
+  -webkit-backdrop-filter: blur(32px) saturate(160%);
+  border: 1px solid var(--glass-border-heavy);
+  border-radius: var(--glass-radius-heavy);
+}
+
+.glass-modal {
+  background: rgba(10, 10, 15, 0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+
+/* =============================================================================
+   GRAIN UTILITY CLASSES
+   Grain via ::after pseudo-element with SVG data URI background.
+   Parent must be position: relative. Grain is pointer-events: none.
+   ============================================================================= */
+
+.grain {
+  position: relative;
+}
+
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)' opacity='0.04'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 200px 200px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.grain-subtle {
+  position: relative;
+}
+
+.grain-subtle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23g)' opacity='0.025'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 200px 200px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+
+/* =============================================================================
+   GRADIENT TEXT UTILITY
+   Apply ONLY to headings and the MM logo wordmark.
+   Never apply to body text or multiple elements per section.
+   ============================================================================= */
+
+.gradient-text {
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.gradient-text-primary {
+  background: var(--gradient-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+
+/* =============================================================================
+   MATH BLOCK UTILITIES
+   Wrap KaTeX output in these containers.
+   Do not override KaTeX internal font stacks.
+   ============================================================================= */
+
+.math-block {
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  line-height: var(--leading-mono);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin: var(--space-4) 0;
+  overflow-x: auto;
+}
+
+.math-inline {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  vertical-align: middle;
+}
+
+/* RTL fix — prevent Hebrew/RTL page direction from mirroring KaTeX output.
+   KaTeX renders left-to-right by spec; isolate it from inherited bidi context. */
+.katex,
+.katex-display {
+  direction: ltr !important;
+  unicode-bidi: isolate;
+}
+
+
+/* =============================================================================
+   ANIMATION KEYFRAMES
+   All keyframes defined here. Never define keyframes inside component CSS.
+   ============================================================================= */
+
+/* NOTE: mm-cursor-blink keyframe lives in globals.css (single source of truth) */
+
+/* AI thinking shimmer — sweeps left to right across bubble */
+@keyframes mm-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Page/hero background gradient drift */
+@keyframes mm-gradient-shift {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Glass panel entrance — fade up */
+@keyframes mm-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Sidebar entrance — slide from left */
+@keyframes mm-sidebar-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Session history panel — slide from right */
+@keyframes mm-panel-enter-right {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Streaming token appearance — opacity only, no translate (prevents layout jitter) */
+@keyframes mm-token-appear {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Processing spinner */
+@keyframes mm-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+
+/* =============================================================================
+   ANIMATION UTILITY CLASSES
+   ============================================================================= */
+
+.animate-panel-enter {
+  animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) both;
+}
+
+.animate-sidebar-enter {
+  animation: mm-sidebar-enter var(--duration-moderate) var(--ease-out-quart) both;
+}
+
+.animate-panel-enter-right {
+  animation: mm-panel-enter-right var(--duration-moderate) var(--ease-out-quart) both;
+}
+
+.animate-cursor-blink {
+  animation: mm-cursor-blink var(--duration-cursor) step-end infinite;
+  color: var(--color-accent);
+}
+
+.animate-spin-processing {
+  animation: mm-spin 1s linear infinite;
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.0) 0%,
+    rgba(0, 0, 0, 0.04) 50%,
+    rgba(0, 0, 0, 0.0) 100%
+  );
+  background-size: 200% 100%;
+  animation: mm-shimmer var(--duration-shimmer) ease-in-out infinite;
+}
+
+.animate-token-appear {
+  display: inline;
+  animation: mm-token-appear 0.15s ease-out both;
+}
+
+
+/* =============================================================================
+   BASE RESET / DEFAULTS
+   Minimal resets that enforce MM token usage across all elements.
+   ============================================================================= */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code, pre, .mono {
+  font-family: var(--font-mono);
+}
+
+/*
+  Children of glass/grain containers render above the grain ::after overlay.
+  z-index: 2 ensures content is never obscured by the grain pseudo-element.
+*/
+.glass > *,
+.glass-light > *,
+.glass-heavy > * {
+  position: relative;
+  z-index: 2;
+}
+
+
+/* =============================================================================
+   INLINE SVG GRAIN FILTER — FRONTEND-ENG REFERENCE
+
+   Add this hidden SVG to the root layout (layout.tsx) as an inline element.
+   It defines the filter referenced by filter: url(#mm-grain) if needed.
+
+   <svg
+     aria-hidden="true"
+     style="position:absolute;width:0;height:0;overflow:hidden;"
+     xmlns="http://www.w3.org/2000/svg"
+   >
+     <defs>
+       <filter id="mm-grain" x="0%" y="0%" width="100%" height="100%"
+               color-interpolation-filters="linearRGB">
+         <feTurbulence
+           type="fractalNoise"
+           baseFrequency="0.65"
+           numOctaves="3"
+           stitchTiles="stitch"
+           result="noise"
+         />
+         <feColorMatrix
+           type="saturate"
+           values="0"
+           in="noise"
+           result="grayNoise"
+         />
+         <feBlend
+           in="SourceGraphic"
+           in2="grayNoise"
+           mode="overlay"
+         />
+       </filter>
+     </defs>
+   </svg>
+   ============================================================================= */

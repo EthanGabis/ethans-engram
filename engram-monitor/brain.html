@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engram Monitor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%231efcff'/%3E%3C/svg%3E">
+<style>
+  :root{ --w:#eef1ff; --dim:#8890b8; --dim2:#4a5078; --cyan:#1efcff; --violet:#b06bff; --amber:#ffc24d; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#010109;overflow:hidden}
+  body{font-family:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;color:var(--w)}
+  /* AsciiEffect mounts its character-grid <div> here, full screen, behind all */
+  #bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:#010109;opacity:1}
+  #bg>*{line-height:1 !important;letter-spacing:0;color:#bfe7ff;
+    text-shadow:0 0 6px rgba(40,160,255,.25); /* faint glow on the solid */}
+  #atmos{position:fixed;inset:0;z-index:1;pointer-events:none;
+    background:radial-gradient(70% 70% at 50% 45%, transparent 55%, rgba(1,1,9,.78) 100%)}
+  /* the fractal UI surfaces INSIDE the brain as you dive in (opacity driven by textReveal) */
+  #ui{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:4;opacity:0;pointer-events:none;display:none}
+  #scrim{position:fixed;inset:0;z-index:3;pointer-events:none;background:#03070d;opacity:0}
+  /* live build HUD — always on (outside AND inside the brain), bottom-right */
+  #hud{ white-space:nowrap; position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:8; pointer-events:none; text-align:left;
+    font:11px ui-monospace,Menlo,monospace; color:#c4ccdb; line-height:1.9; letter-spacing:.5px;
+    text-shadow:0 0 8px rgba(1,1,9,.92);
+    padding:10px 17px; border-radius:11px;                                 /* glass-card label = CSS twin of glassPanel() — WHITE */
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),                          /* CRT scanlines */
+      radial-gradient(130% 95% at 50% -25%, rgba(255,255,255,.18), rgba(255,255,255,.04) 55%, transparent 78%),     /* top WHITE bloom */
+      linear-gradient(180deg, rgba(14,18,26,.9), rgba(7,10,16,.95));                                                /* dark glass base */
+    border:2px solid rgba(255,255,255,.6);                                 /* thick glowing WHITE border */
+    box-shadow:0 0 10px rgba(255,255,255,.45), 0 0 28px rgba(255,255,255,.22), inset 0 0 30px rgba(255,255,255,.10) }   /* white glow + halo + inner backglow */
+  #hud b{ color:#ffffff; font-weight:700; letter-spacing:1.5px; text-shadow:0 0 9px rgba(255,255,255,.7) }   /* neon white */
+  #hud i{ color:#eef2fb; font-style:normal; text-shadow:0 0 6px rgba(255,255,255,.4) }
+  #hud .live{ color:#ffffff; text-shadow:0 0 9px rgba(255,255,255,.75) } #hud .idle{ color:#7a828f }
+  /* "ENGRAM MONITOR" title — solid white vector letters.
+     NO css 3d transform (kept the canvas un-resampled = razor sharp); glow via drop-shadow only. */
+  #title{ position:fixed; top:5vh; left:0; width:100%; z-index:5; pointer-events:none; display:block;
+    filter:drop-shadow(0 2px 8px rgba(0,0,0,.6)) }
+  /* the way in: a real button, so it works with touch and keyboard */
+  #entry{ position:fixed; bottom:104px; left:0; right:0; z-index:8; text-align:center; pointer-events:none }
+  #enter{ pointer-events:auto; cursor:pointer; font:600 14px ui-monospace,Menlo,monospace; color:#04121a; letter-spacing:.5px;
+    padding:13px 24px; border:0; border-radius:10px; background:#7ff6ff; box-shadow:0 0 26px rgba(30,252,255,.45) }
+  #enter:hover{ background:#c4fbff }
+  #enter[hidden]{ display:none }
+  button:focus-visible{ outline:2px solid #fff; outline-offset:3px }
+  #status:empty{ display:none }
+  #status{ width:fit-content; margin:0 auto 14px; padding:8px 14px; border-radius:8px; background:rgba(1,1,9,.88); max-width:min(520px,88vw); font:13px/1.55 ui-monospace,Menlo,monospace; color:#eef2fb }
+  /* ── "session start" button + briefing overlay = what the agent gets injected at session start ── */
+  #briefBtn{ position:fixed; top:16px; right:18px; z-index:8; pointer-events:auto; cursor:pointer;
+    font:11px ui-monospace,Menlo,monospace; color:#fff; letter-spacing:1px; text-transform:uppercase;
+    padding:8px 14px; border-radius:9px; text-shadow:0 0 8px rgba(255,255,255,.6);
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),
+      radial-gradient(130% 95% at 50% -25%, rgba(255,255,255,.16), rgba(255,255,255,.03) 55%, transparent 78%),
+      linear-gradient(180deg, rgba(14,18,26,.9), rgba(7,10,16,.95));
+    border:1.5px solid rgba(255,255,255,.5); box-shadow:0 0 8px rgba(255,255,255,.35), inset 0 0 18px rgba(255,255,255,.08);
+    transition:box-shadow .15s, border-color .15s }   /* NO transform transition — diveExit drives transform every frame (fly-out) */
+  #briefBtn:hover{ border-color:rgba(255,255,255,.9); box-shadow:0 0 16px rgba(255,255,255,.6), inset 0 0 22px rgba(255,255,255,.16) }
+  #briefOverlay{ position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center;
+    background:rgba(2,4,9,.62); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); pointer-events:auto }
+  #briefOverlay.on{ display:flex }
+  #briefPanel{ position:relative; width:min(760px,92vw); max-height:84vh; overflow:auto; border-radius:14px;
+    padding:20px 24px; color:#dfe6f2; font:12.5px/1.55 ui-monospace,Menlo,monospace;
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 80% at 50% -10%, rgba(255,255,255,.15), rgba(255,255,255,.03) 55%, transparent 78%),
+      linear-gradient(180deg, rgba(14,18,26,.96), rgba(7,10,16,.98));
+    border:2px solid rgba(255,255,255,.55); box-shadow:0 0 18px rgba(255,255,255,.3), 0 0 60px rgba(0,0,0,.6), inset 0 0 40px rgba(255,255,255,.06) }
+  #briefTitle{ color:#fff; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; font-size:11px; margin:0 28px 12px 0; text-shadow:0 0 9px rgba(255,255,255,.6) }
+  #briefClose{ position:absolute; top:6px; right:8px; padding:8px 10px; border:0; background:none; cursor:pointer; color:#fff; font-size:15px; opacity:.8; text-shadow:0 0 8px rgba(255,255,255,.6) }
+  #briefClose:hover{ opacity:1 }
+  #briefText{ margin:0; white-space:pre-wrap; word-break:break-word; color:#dfe6f2 }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}, "integrity": {
+  "https://unpkg.com/three@0.160.0/build/three.module.js": "sha384-61S/Nu32S3E5+n+KpCOTb2eRYps6fVKm+9Gz1QBvSePFthb46f063Aa/qe/lykFZ",
+  "https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js": "sha384-oxY9vSeh7Mrt5WmhN8xfWoDRnmoW9krEiRBY7vJKaK90jMUidM0fhbUwcblpBgTu",
+  "https://unpkg.com/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-jHGXS4+FuVOBnZkNme2ury3Ccg5DWDLYK22xX/WGdZCZsjRM4J+3n6Qc4CXx1Hjf"
+}}
+</script>
+</head>
+<body>
+<div id="bg"></div>
+<div id="atmos"></div>
+<div id="scrim"></div>
+<iframe id="ui" src="index.html" title="Memory tree"></iframe>
+<div id="entry"><p id="status" role="status">Loading the brain…</p><button id="enter">Open the memory</button></div>
+<div id="hud"></div>
+<canvas id="title"></canvas>
+<button id="briefBtn" title="The text an agent gets when a session starts">session start ◂</button>
+<div id="briefOverlay" role="dialog" aria-modal="true" aria-labelledby="briefTitle"><div id="briefPanel">
+  <button id="briefClose" aria-label="Close">✕</button>
+  <div id="briefTitle">what your agent sees · session start</div>
+  <pre id="briefText">…</pre>
+</div></div>
+
+<!-- ============ live engram fetch + tokenized text (classic script) ============ -->
+<script>
+"use strict";
+// LIVE build HUD (host page → always visible, outside AND inside the brain). Polls prod read-only.
+var _hud = document.getElementById('hud');
+// "session start" button → overlay showing the EXACT briefing an agent is injected (engram snapshot, text)
+var _briefBtn = document.getElementById('briefBtn');
+(function(){
+  var ov=document.getElementById('briefOverlay'), txt=document.getElementById('briefText'), x=document.getElementById('briefClose');
+  if(!_briefBtn||!ov) return;
+  function show(){ ov.classList.add('on'); x.focus(); txt.textContent='loading…';
+    fetch('/api/briefing').then(function(r){return r.json();}).then(function(j){ txt.textContent=(j&&j.ok&&j.text)?j.text:'(no briefing — restart `engram serve` to pick up the /api/briefing endpoint)'; })
+      .catch(function(e){ txt.textContent='error: '+e; }); }
+  function hide(){ if(ov.classList.contains('on')){ ov.classList.remove('on'); _briefBtn.focus(); } }
+  _briefBtn.addEventListener('click', function(e){ e.stopPropagation(); show(); });
+  x.addEventListener('click', function(e){ e.stopPropagation(); hide(); });
+  ov.addEventListener('click', function(e){ if(e.target===ov) hide(); });   // backdrop click closes; panel clicks don't
+  ov.addEventListener('wheel', function(e){ e.stopPropagation(); });        // scroll the briefing, never zoom the brain behind it
+  addEventListener('keydown', function(e){ if(e.key==='Escape') hide(); });
+})();
+// The way in. __enter comes from the 3D module; without WebGL or a network it never arrives,
+// and the button opens the memory tree as a plain page.
+var _status = document.getElementById('status'), _enter = document.getElementById('enter');
+var _brain = 'loading';                       // loading | ready | failed
+var _memory = 'unknown';                      // unknown | some | empty | offline
+_enter.addEventListener('click', function(){ if(window.__enter) window.__enter(); else location.href = 'index.html'; });
+window.setBrainState = function(st){ _brain = st; paintStatus(); };
+setTimeout(function(){ if(!window.__enter) window.setBrainState('failed'); }, 10000);
+function paintStatus(){
+  _enter.hidden = _memory === 'empty' || _memory === 'offline';
+  if(_memory === 'offline') _status.textContent = 'Cannot reach engram. Is `engram serve` still running?';
+  else if(_memory === 'empty') _status.textContent = 'No memories yet. Run `engram` in a terminal. It prints the setup guide.';
+  else if(_brain === 'loading') _status.textContent = 'Loading the brain…';
+  else if(_brain === 'failed') _status.textContent = 'The 3D brain did not load. The memory opens without it.';
+  else _status.textContent = '';
+}
+function hudLine(cls, parts){              // DOM nodes only: nothing from the database is parsed as HTML
+  var d = document.createElement('div'); if(cls) d.className = cls;
+  parts.forEach(function(p){ if(typeof p === 'string') d.append(p); else { var e = document.createElement(p[0]); e.textContent = p[1]; d.append(e); } });
+  return d;
+}
+async function _pollHud(){
+  try{
+    var pg = await (await fetch('/api/progress')).json();
+    var ds = await (await fetch('/api/daemon-status')).json();
+    var lines = [];
+    if(pg && pg.ok){
+      var o = pg.overall;
+      _memory = o.total > 0 ? 'some' : 'empty';
+      lines.push(hudLine('', [['b','▸ memory'], '  ', ['i', o.done.toLocaleString('en-US')], ' narrated · ', ['i', o.remaining.toLocaleString('en-US')], ' to go']));
+    }
+    if(ds && ds.ok) lines.push(ds.running ? hudLine('live', ['● daemon live · building…']) : hudLine('idle', ['○ daemon idle']));
+    _hud.replaceChildren.apply(_hud, lines);
+  }catch(e){ _memory = 'offline'; _hud.replaceChildren(hudLine('idle', ['○ no connection'])); }
+  paintStatus();
+}
+_pollHud(); setInterval(_pollHud, 3000);
+</script>
+
+<!-- ============ 3D ASCII engram — Three.js + AsciiEffect (his method) ============ -->
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const mount = document.getElementById('bg');
+const uiEl = document.getElementById('ui'), scrimEl = document.getElementById('scrim');
+// surface button removed — zoom/scroll all the way out to rise back out of the brain (engram-surface)
+addEventListener('message', e=>{ if(e.source===uiEl.contentWindow && e.data==='engram-surface'){ zTarget = 400; document.getElementById('enter').focus({preventScroll:true}); } });   // UI zoomed all the way out → fly back out of the brain (intuitive exit gesture)
+const UIZ_HI = 80, UIZ_LO = 5;   // the UI lives over camera-zoom [80 → 5]: appears tiny (≈5/80) at 80, full at 5; start size is tied to this ratio (lock requires proportionality)
+addEventListener('wheel', e=>{ if(textReveal > 0.5) return;   // OUTSIDE the brain → scroll to fly in/out (once inside, the UI iframe owns the wheel)
+  e.preventDefault(); if(e.deltaY<0 && !_burst){ if(_hovOn) expandHover(); else crazyEngram(); _burst=true; }   // scroll IN → the hover patch erupts into a whole-brain engram (or a generic burst if not hovering)
+  zTarget = Math.max(UIZ_LO, Math.min(420, zTarget * (e.deltaY>0 ? 1.18 : 0.85))); }, {passive:false});
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 1, 4000);
+camera.position.z = 320;
+
+// lights — NEUTRAL grey/white graytone (this looked great in b&w; don't harden it).
+const key  = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(2.2,1.4,1.8); scene.add(key);   // strong single key
+const fill = new THREE.DirectionalLight(0xc8d0e0, 0.5); fill.position.set(-2.2,-0.4,1.0); scene.add(fill);   // weak fill → dark shadow side (dramatic)
+const rim  = new THREE.DirectionalLight(0xaab0c0, 1.3); rim.position.set(0,1.4,-2.2); scene.add(rim);   // a touch more rim for a glowing edge
+const amb  = new THREE.AmbientLight(0x1a1d28, 0.18); scene.add(amb);   // deep darks
+// base intensities → scaled by a zoom-dim factor each frame (dimmer when zoomed in,
+// which both reads better AND lets the dark-cell cull skip most cells → much faster)
+const _lights = [[key,2.6],[fill,0.5],[rim,1.3],[amb,0.18]];   // dramatic: strong key, weak fill/ambient, glowing rim (these bases drive the dim-on-zoom)
+
+// THE BRAIN: load a REAL brain mesh; graytone-lit; a shader paints ENGRAM COLOR
+// WAVES that spread across its surface from each particle impact (jmswrnr ripple).
+const R0 = 86;
+const mind = new THREE.Group();
+scene.add(mind);
+
+// shared wave state (object-space impact dirs + expanding radius + strength)
+const MAXW = 28;
+const waveDir = Array.from({length:MAXW}, ()=> new THREE.Vector3(0,1,0));
+const waveR   = new Float32Array(MAXW);
+const waveStr = new Float32Array(MAXW);
+const waveBand= new Float32Array(MAXW);   // per-wave wavefront width (small for the hover ripple → tight little spot)
+const waves   = [];               // active {x,y,z, age, life, speed, band?}
+const brainMats = [];             // each mesh's shader uniforms
+let primaryMesh = null;
+const primaryCenter = new THREE.Vector3();
+
+function brainShader(material, center){
+  material.onBeforeCompile = (sh)=>{
+    sh.uniforms.uCenter   = { value: center.clone() };
+    sh.uniforms.uEngram   = { value: new THREE.Color(0.62, 1.0, 0.72) };  // LIGHT engram green-white
+    sh.uniforms.uBand     = { value: 0.20 };          // wider, more visible wavefront ring
+    sh.uniforms.uWaveCount= { value: 0 };
+    sh.uniforms.uWaveDir  = { value: waveDir };
+    sh.uniforms.uWaveR    = { value: waveR };
+    sh.uniforms.uWaveStr  = { value: waveStr };
+    sh.uniforms.uWaveBand = { value: waveBand };
+    sh.vertexShader = 'varying vec3 vEng;\nuniform vec3 uCenter;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n vEng = normalize(position - uCenter);');
+    sh.uniforms.uTime = { value: 0 };
+    sh.fragmentShader =
+      'varying vec3 vEng;\n#define MAXW '+MAXW+'\nuniform int uWaveCount;\nuniform vec3 uWaveDir[MAXW];\nuniform float uWaveR[MAXW];\nuniform float uWaveStr[MAXW];\nuniform float uWaveBand[MAXW];\nuniform float uBand;\nuniform vec3 uEngram;\nuniform float uTime;\n' +
+      'float _hash(vec3 p){ return fract(sin(dot(p, vec3(12.99,78.23,37.71)))*43758.5453); }\n' +
+      'float _vn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);\n' +
+      '  return mix(mix(mix(_hash(i+vec3(0.,0.,0.)),_hash(i+vec3(1.,0.,0.)),f.x),mix(_hash(i+vec3(0.,1.,0.)),_hash(i+vec3(1.,1.,0.)),f.x),f.y),\n' +
+      '             mix(mix(_hash(i+vec3(0.,0.,1.)),_hash(i+vec3(1.,0.,1.)),f.x),mix(_hash(i+vec3(0.,1.,1.)),_hash(i+vec3(1.,1.,1.)),f.x),f.y),f.z); }\n' +
+      'float _veins(vec3 p){ float s=0.0,a=0.55,f=1.0; for(int k=0;k<4;k++){ s+=a*(1.0-abs(2.0*_vn(p*f)-1.0)); f*=2.07; a*=0.55; } return s; }\n' +
+      sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float _front=0.0;
+      vec3 _d = normalize(vEng);
+      for(int i=0;i<MAXW;i++){
+        if(i>=uWaveCount) break;
+        float ad = acos(clamp(dot(_d, uWaveDir[i]), -1.0, 1.0));
+        float dr = (ad - uWaveR[i]) / max(uWaveBand[i], 0.001);   // 0 at the front (per-wave band → hover ripple stays tight)
+        _front = max(_front, uWaveStr[i] * exp(-dr*dr*0.6));
+      }
+      // SYNAPTIC VEINS: ridged fbm in surface space → branching, ASYMMETRIC strands
+      // & nodes (not a clean circle). Only ridges inside a wavefront light up, so the
+      // engram reads as neural pathways / nodes rewiring across the cortex.
+      float vein = _veins(_d*6.0 + vec3(0.0, uTime*0.04, 0.0));
+      // CYAN CORE: wider, more of the vein network glows
+      float core  = smoothstep(0.80, 0.92, vein);
+      // PURPLE FLANKS: wider band on each side, just below the core
+      float flank = smoothstep(0.52, 0.80, vein) * (1.0 - core);
+      float gate  = clamp(_front, 0.0, 1.0);              // only inside the expanding wave
+      // flanks: SUPER-SATURATED neon purple, heavily overdriven to glow
+      vec3 _purple = vec3(0.62,0.08,1.0);
+      outgoingLight = mix(outgoingLight, _purple*3.0, clamp(flank*gate,0.0,1.0));
+      // core: SUPER-SATURATED neon cyan line, heavily overdriven
+      vec3 _cyan = vec3(0.0,1.0,1.0);
+      float _coreT = clamp(core*gate, 0.0, 1.0);
+      outgoingLight = mix(outgoingLight, _cyan*3.6, _coreT);
+      #include <opaque_fragment>`);
+    brainMats.push(sh.uniforms);
+  };
+  material.needsUpdate = true;
+}
+
+// brain mesh from an interactive Three.js brain viewer: 70k verts / 82k tris,
+// HAS normals (correct shading out of the box), real cortical folds.
+// Pinned to one commit and checked against its hash before it is parsed.
+const BRAIN_URL = 'https://cdn.jsdelivr.net/gh/Justin0Brien/Brain@ebbfd022fdb0ee3cd6e5a9b83b943803b2f139a9/models/brain.glb';
+const BRAIN_SHA = 'sha384-SWKKYIgSX9uhZRbYXpQkFcC4TlcZ5TEDlyZx1179O2DWSx+KjR/nU9IjB18dhMR6';
+let brainReady = false, brainRadius = R0*1.2, brainEnterZ = 130;
+fetch(BRAIN_URL, { integrity: BRAIN_SHA }).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.arrayBuffer(); })
+  .then(buf=>new GLTFLoader().parseAsync(buf, '')).then((gltf)=>{
+  const root = gltf.scene;
+  let maxN = -1;
+  root.traverse(o=>{
+    if(o.isMesh){
+      o.geometry.computeBoundingBox();
+      if(!o.geometry.attributes.normal) o.geometry.computeVertexNormals();  // only if missing
+      const ctr = o.geometry.boundingBox.getCenter(new THREE.Vector3());
+      const mat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.78, metalness:0.0 });
+      brainShader(mat, ctr);
+      o.material = mat;
+      const n = o.geometry.attributes.position.count;
+      if(n > maxN){ maxN = n; primaryMesh = o; primaryCenter.copy(ctr); }
+    }
+  });
+  const box = new THREE.Box3().setFromObject(root);
+  const c = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  // scale by the MEDIAN axis so a long brainstem/spinal stub doesn't shrink the brain
+  const axes = [size.x, size.y, size.z].sort((a,b)=>a-b);
+  const s = (R0*2.6) / axes[1];
+  root.position.sub(c.multiplyScalar(s));
+  root.scale.setScalar(s);
+  mind.add(root);
+  // the brainstem stub drags the bbox center down → brain bulk sits too high.
+  // Move the whole brain group DOWN in screen space; the spike field follows
+  // (traces.position) so the spikes still converge on the brain. mind is NOT
+  // rotated (only its child root is), so this is a clean screen-space shift.
+  const yOff = -axes[2]*s*0.28;   // a little bit lower
+  mind.position.y = yOff;
+  traces.position.y = yOff;
+  brainRadius = R0*1.2;
+  // z where the camera crosses INTO the brain = its scaled front-surface depth.
+  // The box appears once camera.position.z drops below this (we're inside the head).
+  brainEnterZ = (size.z*s)/2 * 0.85;   // 0.85: trigger just as we pierce the front
+  brainReady = true;
+  window.setBrainState('ready');
+  // initial orientation comes from the rotation sliders (applied every frame)
+}).catch((err)=>{ console.warn('brain model did not load:', err); window.setBrainState('failed'); });
+
+const _imp = new THREE.Vector3(), _q = new THREE.Quaternion();
+// Register a wave from a WORLD-space direction (the arm's 3D ray). Rotate it into
+// the brain's local frame so the engram originates exactly where the arm struck.
+function registerImpact3D(wx, wy, wz){
+  if(!primaryMesh) return;
+  _imp.set(wx, wy, wz).normalize();
+  primaryMesh.getWorldQuaternion(_q);
+  _imp.applyQuaternion(_q.invert()).normalize();
+  waves.push({ x:_imp.x, y:_imp.y, z:_imp.z, age:0, life:3.4, speed:1.2 });
+  if(waves.length > MAXW) waves.shift();
+}
+// LOCAL hover engram: a small STEADY lit-up patch pinned under the cursor while hovering from OUTSIDE the brain.
+// Re-pinned EVERY frame from the stored world hit point, so it stays put (lit) as the brain auto-spins (no drift/glitch).
+let _hovOn=false, _hovWave=null; const _hovWorld=new THREE.Vector3();
+function updateHover(){
+  if(!_hovOn || textReveal>0.4 || !primaryMesh){ if(_hovWave){ const j=waves.indexOf(_hovWave); if(j>=0) waves.splice(j,1); _hovWave=null; } return; }   // stopped hovering → clear the lit patch
+  _imp.copy(_hovWorld); primaryMesh.worldToLocal(_imp); _imp.sub(primaryCenter).normalize();   // object-space dir from geom centre, recomputed vs the CURRENT rotation → the lit patch stays under the cursor as the brain spins
+  if(_hovWave && waves.indexOf(_hovWave)>=0){ _hovWave.x=_imp.x; _hovWave.y=_imp.y; _hovWave.z=_imp.z; }   // re-pin under the cursor — ONE steady patch, no respawn → stable, no glitch
+  else { _hovWave={ x:_imp.x, y:_imp.y, z:_imp.z, age:0, fixedR:0.015, band:0.04, str:1.0, hov:true }; waves.push(_hovWave); if(waves.length>MAXW) waves.shift(); }   // a small steady lit-up region under the cursor (2× more local)
+}
+// BRAIN-WIDE engram: spawn waves from spread directions at once so the WHOLE cortex ripples
+// (fired by a click while zoomed in, instead of the per-arm localized impacts).
+function brainWideWave(){
+  if(!primaryMesh) return;
+  _imp.set(0,0,1).normalize();                                                // ONE wave = a single pulse that sweeps the whole brain
+  waves.push({ x:_imp.x, y:_imp.y, z:_imp.z, age:0, life:1.6, speed:2.6 });   // speed↑ → shorter/snappier (dur = 1.88/speed ≈ 0.7s)
+  if(waves.length > MAXW) waves.shift();
+}
+// EXPAND the local hover patch into a WHOLE-BRAIN engram (fired on click/scroll while hovering):
+// the lit spot under the cursor erupts outward across the cortex FROM exactly that point — continuous with the hover.
+function expandHover(){
+  if(!primaryMesh) return;
+  let ox,oy,oz;
+  if(_hovWave){ ox=_hovWave.x; oy=_hovWave.y; oz=_hovWave.z; }                              // origin = the current lit patch under the cursor
+  else { _imp.copy(_hovWorld); primaryMesh.worldToLocal(_imp); _imp.sub(primaryCenter).normalize(); ox=_imp.x; oy=_imp.y; oz=_imp.z; }
+  for(const sp of [0.85,1.3,1.9,2.6]) waves.push({ x:ox, y:oy, z:oz, age:0, speed:sp });      // a few rings, varied speeds → ONE burst spreading from the hover point across the WHOLE brain
+  while(waves.length > MAXW) waves.shift();
+}
+// when zoomed in the fractal-UI iframe captures clicks, so it posts this → brain-wide wave behind it
+addEventListener('message', e=>{ if(e.source===uiEl.contentWindow && e.data==='engram-pulse') brainWideWave(); });
+// CRAZY engram: on ENTERING the brain, erupt many ripples from all over (golden-spiral
+// directions, varied speeds) so the whole cortex storms with overlapping waves.
+function crazyEngram(sx, sy){
+  if(!primaryMesh) return;
+  if(typeof sx!=='number'){ sx=0; sy=0.1; }                 // default origin (front-centre) for scroll/fallback
+  primaryMesh.getWorldQuaternion(_q); _q.invert();          // undo brain rotation → the screen point becomes a local surface dir
+  for(const sp of [0.85, 1.3, 1.9, 2.6]){                   // a few rings from the SAME click point, varied speeds → ONE burst that SPREADS outward from where you clicked
+    _imp.set(sx, sy, 0.85).normalize().applyQuaternion(_q).normalize();
+    waves.push({ x:_imp.x, y:_imp.y, z:_imp.z, age:0, life:3.4, speed:sp });
+  }
+  while(waves.length > MAXW) waves.shift();
+}
+// π ≈ full hemisphere reach. 30% ≈ 0.94 rad, 60% ≈ 1.88 rad.
+const WAVE_R20 = 0.94;                                 // full strength out to 30%
+const WAVE_R35 = 1.88;                                 // fully faded by 60%
+function updateWaves(dt){
+  for(let i=waves.length-1;i>=0;i--){
+    const w = waves[i];
+    w.age += dt;
+    if(w.hov){ w.r = w.fixedR; continue; }              // hover = a STEADY lit-up patch under the cursor (no expand, no removal → stable, no glitchy respawn)
+    w.r = w.age * w.speed;
+    if(w.r >= (w.rMax||WAVE_R35)) waves.splice(i,1);     // expanding waves: past their reach → gone
+  }
+  const n = Math.min(waves.length, MAXW);
+  for(let i=0;i<n;i++){
+    const w = waves[i];
+    waveDir[i].set(w.x, w.y, w.z);
+    waveR[i] = w.r;
+    waveBand[i] = w.band || 0.20;
+    if(w.hov){ waveStr[i] = (w.str!=null?w.str:1.0); continue; }   // steady full strength → the hovered region stays lit
+    // full strength to r20, then fade out by rMax
+    const r20=(w.r20||WAVE_R20), r35=(w.rMax||WAVE_R35), fade = 1 - (w.r - r20) / (r35 - r20);
+    waveStr[i] = Math.max(0, Math.min(1, fade));
+  }
+  for(const u of brainMats){ u.uWaveCount.value = n; u.uTime.value = t; }
+}
+
+// ENGRAM SPIKES: radial jagged rays pointing IN at the brain from all around (like
+// the reference's spikes). Each spike is a straight line of points from an outer
+// radius toward the center; brightness travels INWARD as discrete pulses, so the
+// spikes pulse and flow into the brain. Fixed to the screen (no 3D tumble).
+// EPISODIC DATA ARMS: only 1-3 alive at a time. Each is a stream of data that
+// travels inward from a screen edge, reaches the brain, fires an ENGRAM (color
+// wave), then fades. A spawner keeps the count low so each arrival reads clearly.
+const MAXARM = 3;                // max arms on screen at once
+const TRL    = 120;              // points along the arm
+const WIDE   = 4;                // parallel rows across → slimmer ribbon
+const PPS    = TRL * WIDE;       // total points per arm
+const FLASHN = 240;              // pool of points for impact-flash bursts
+const FBASE  = MAXARM * PPS;     // flash points start after the arm slots
+const NP     = FBASE + FLASHN;
+const ARMW   = 12;               // ribbon half-width in world units
+const R_IN   = R0*1.12;          // inner tip (brain surface)
+const R_OUT  = 1650;             // spawn radius (off-screen edge)
+const arms = [];                 // active arms (0..MAXARM)
+let armCooldown = 0;             // frames until next spawn allowed
+function spawnArm(){
+  // Come from a SCREEN CORNER toward the brain, always on the CAMERA-FACING side
+  // (the traces group isn't rotated; camera looks down -z, so +z faces the viewer).
+  // This keeps the impact + splash visible no matter how the brain spins.
+  const corners = [[-1,1],[1,1]];                    // TOP corners only (TL, TR)
+  const c = corners[(Math.random()*corners.length)|0];
+  const sx = c[0]*(0.7 + Math.random()*0.5);          // screen-x toward that corner
+  const sy = c[1]*(0.4 + Math.random()*0.6);          // screen-y (top half)
+  const sz = 0.65 + Math.random()*0.35;               // +z → impact on the front face
+  let dx=sx, dy=sy, dz=sz; const dl=Math.hypot(dx,dy,dz)||1; dx/=dl; dy/=dl; dz/=dl;
+  // two perpendicular vectors to d for the ribbon width + jag plane
+  let ux=0,uy=0,uz=0;
+  if(Math.abs(dy)<0.9){ ux=dz; uy=0; uz=-dx; } else { ux=1; uy=0; uz=0; }
+  let ul=Math.hypot(ux,uy,uz)||1; ux/=ul; uy/=ul; uz/=ul;
+  const vx = dy*uz-dz*uy, vy = dz*ux-dx*uz, vz = dx*uy-dy*ux;  // v = d × u
+  arms.push({
+    dx,dy,dz, ux,uy,uz, vx,vy,vz,
+    jag: 0.05 + Math.random()*0.09,
+    seed: Math.random()*100,
+    headF: 1.0,
+    speed: 0.002 + Math.random()*0.0017,     // ~3× slower
+    side: Math.random()<0.5?0:1,
+    fired: false
+  });
+}
+// brief bright IMPACT flashes at hit points {x,y screen-world, age, life}
+const flashes = [];
+const pgeo = new THREE.BufferGeometry();
+const ppos = new Float32Array(NP*3);
+const pcol = new Float32Array(NP*3);
+pgeo.setAttribute('position', new THREE.BufferAttribute(ppos, 3));
+pgeo.setAttribute('color', new THREE.BufferAttribute(pcol, 3));
+const pmat = new THREE.PointsMaterial({ size:7, sizeAttenuation:false, vertexColors:true,
+  transparent:true, opacity:1.0, depthWrite:false, blending:THREE.AdditiveBlending });
+const traces = new THREE.Points(pgeo, pmat);
+// the whirlpool lives in its OWN object, added to the SCENE (not the brain), so it
+// never inherits the brain's rotation — it stays put relative to the screen.
+scene.add(traces);
+
+// CUSTOM CANVAS ASCII renderer (replaces AsciiEffect — the DOM-table version
+// rebuilt ~120k <span>s/frame and was the lag). We render the scene to a SMALL
+// offscreen WebGL buffer, read its pixels once, then fillText only the LIT cells
+// onto a single 2D canvas. No DOM thrash, full colour, skips the black void.
+const RAMP = ' .,:;irs23xftCL5SGAEXPhHM#9&@';
+const CHARW = 4, CHARH = 6;                   // finer ASCII grid (higher resolution)
+const renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'high-performance' });
+renderer.setPixelRatio(1);
+const glCanvas = renderer.domElement;          // offscreen — never added to DOM
+const ascii = document.createElement('canvas');
+const ax = ascii.getContext('2d', { alpha:false });
+ascii.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+mount.appendChild(ascii);
+let GW=0, GH=0, CW=CHARW, CH=CHARH;             // grid dims + EFFECTIVE cell size (grows when zoomed)
+let DPR = 1, gridScale = 1;
+function buildGrid(){
+  const W = innerWidth, H = innerHeight;
+  CW = CHARW * gridScale; CH = CHARH * gridScale;   // bigger cells when zoomed → fewer of them
+  GW = Math.max(2, Math.floor(W / CW));
+  GH = Math.max(2, Math.floor(H / CH));
+  renderer.setSize(GW, GH, false);              // offscreen render at grid resolution
+  atlas.length = 0;                             // cell size changed → rebuild glyph tiles
+}
+function onResize(){
+  const W = innerWidth, H = innerHeight;
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  camera.aspect = W/H;
+  // narrow screens: widen the view so the whole brain fits
+  camera.fov = THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(Math.PI/8)*Math.max(1, 0.95/camera.aspect)));
+  camera.updateProjectionMatrix();
+  ascii.width = W*DPR; ascii.height = H*DPR;
+  ax.imageSmoothingEnabled = false;
+  buildGrid();
+  buildTitleCells();
+}
+addEventListener('resize', onResize);
+// Coarsen the grid as we zoom in: ~83k cells zoomed-out → far fewer zoomed-in.
+// Only rebuilds when the scale STEP changes (not per frame).
+function updateGridForZoom(){
+  const close = Math.max(0, Math.min(1, (320 - camera.position.z) / 200));  // 0 far → 1 close
+  const want = 1 + Math.round(close*2) * 0.25;   // gentler: 1, 1.25, 1.5 → stays high-res when zoomed
+  if(want !== gridScale){ gridScale = want; buildGrid(); }
+}
+const _px = { buf:null };                       // reused pixel buffer
+// PERF: per-cell fillText (rasterising a glyph ~100k×/frame when zoomed) is the wall.
+// Replace it with a GLYPH ATLAS: pre-render every (char × colour-bucket) tile ONCE,
+// then per cell just drawImage the cached tile — a fast bitmap blit, no glyph raster,
+// no string alloc. Colours quantized to 2 bits/channel → 64 buckets × RAMP chars.
+const CB = 4;                                    // colour buckets per channel (2-bit)
+const atlas = [];                                // [bucketIdx][charIdx] → canvas tile
+function tileFor(bucket, ci){
+  let row = atlas[bucket]; if(!row){ row = atlas[bucket] = []; }
+  let tile = row[ci];
+  if(!tile){
+    const r = ((bucket>>4)&3)*85, g=((bucket>>2)&3)*85, b=(bucket&3)*85;
+    tile = document.createElement('canvas');
+    tile.width = Math.ceil(CW*DPR); tile.height = Math.ceil(CH*DPR);
+    const tc = tile.getContext('2d');
+    tc.scale(DPR,DPR);
+    tc.font = `${CH}px ui-monospace, "SF Mono", Menlo, monospace`;
+    tc.textBaseline = 'top';
+    tc.fillStyle = 'rgb('+r+','+g+','+b+')';
+    tc.fillText(RAMP[ci], 0, 0);
+    row[ci] = tile;
+  }
+  return tile;
+}
+let textReveal = 0, _prevReveal = 0, _burst = false;   // _burst: crazy engram fired this entry (armed again on surface)
+
+window.__enter = ()=>{ zTarget = UIZ_LO; if(!_burst){ crazyEngram(); _burst = true; } };
+ascii.addEventListener('click', function(ev){
+  if(textReveal < 0.4){ zTarget = UIZ_LO; if(!_burst){ if(_hovOn) expandHover(); else crazyEngram((ev.clientX/innerWidth)*2-1, -((ev.clientY/innerHeight)*2-1)); _burst=true; } }   // dive in; the HOVER patch erupts into a whole-brain engram (or a generic burst if not hovering)
+  else brainWideWave();               // already inside → click fires a brain-wide engram wave
+});
+// LOCAL hover engram — a ripple under the cursor while hovering the brain from OUTSIDE
+const _hray=new THREE.Raycaster(), _hndc=new THREE.Vector2(); let _hoverT=0;
+ascii.addEventListener('pointermove', function(ev){
+  if(textReveal > 0.4 || !primaryMesh){ _hovOn=false; return; }     // only when OUTSIDE the brain (inside, the UI owns the pointer)
+  const now=performance.now(); if(now-_hoverT < 50) return;         // throttle only the (heavier) raycast; the ripple is re-pinned EVERY frame in updateHover → smooth under spin
+  _hoverT=now;
+  _hndc.set((ev.clientX/innerWidth)*2-1, -((ev.clientY/innerHeight)*2-1));
+  _hray.setFromCamera(_hndc, camera);
+  const hit=_hray.intersectObject(primaryMesh, true)[0];
+  if(hit){ _hovWorld.copy(hit.point); _hovOn=true; } else _hovOn=false;   // store the WORLD hit point; updateHover keeps the ripple pinned to it each frame
+});
+ascii.addEventListener('pointerleave', ()=>{ _hovOn=false; });
+function renderAscii(){
+  renderer.render(scene, camera);
+  const gl = renderer.getContext();
+  const n = GW*GH*4;
+  if(!_px.buf || _px.buf.length!==n) _px.buf = new Uint8Array(n);
+  gl.readPixels(0,0,GW,GH,gl.RGBA,gl.UNSIGNED_BYTE,_px.buf);   // one GPU→CPU read
+  const p = _px.buf, RL = RAMP.length-1;
+  ax.setTransform(1,0,0,1,0,0);
+  ax.fillStyle = '#000'; ax.fillRect(0,0,ascii.width,ascii.height);
+  const cw = CW*DPR, chh = CH*DPR;
+  const brainA = 1 - 0.55*textReveal;            // brain stays clearly visible behind the UI
+  ax.globalAlpha = brainA;
+  for(let y=0;y<GH;y++){
+    const sy = (GH-1-y)*GW*4;
+    const cy = y*chh;
+    for(let x=0;x<GW;x++){
+      const i = sy + x*4;
+      const r=p[i], g=p[i+1], b=p[i+2];
+      const lum = (r*0.299 + g*0.587 + b*0.114)/255;
+      if(lum < 0.045) continue;
+      const bucket = ((r>>6)<<4) | ((g>>6)<<2) | (b>>6);
+      ax.drawImage(tileFor(bucket, (lum*RL)|0), x*cw, cy);
+    }
+  }
+  ax.globalAlpha = 1;
+  // (the surfaced interface is now the fractal-UI iframe, not the old drawTree)
+}
+
+// ---- "ENGRAM MONITOR" title: crisp letters that fly past you as you dive in ----
+const titleCv = document.getElementById('title'), _entry = document.getElementById('entry');
+const tx = titleCv.getContext('2d');
+// Solid vector letters, drawn at the brain's DPR so they stay sharp.
+const TITLE_H = 220;
+const Z_REST = 400, Z_GONE = 180;   // title full at the brain's resting zoom (z=400) → fully gone by z=180 (UI only surfaces at z=80)
+// ── DIVE-EXIT — the "ENGRAM MONITOR" exit, EXTRACTED so any element can wear it. As the camera dollies in
+//    (z: Z_REST→Z_GONE) the element SCALES UP with the brain's magnification AND fades, locked to the dive →
+//    it flies toward you and dissolves in, instead of a flat opacity fade.
+//      diveOpacity(z) : 1 on the brain view (z≥Z_REST) → 0 once dived in (z≤Z_GONE)
+//      diveScale(z)   : 1 at rest → ~2.2 by Z_GONE (∝ brain magnification)
+//      diveExit(el,z,pre,pivot): set opacity+transform on a DOM element each frame. `pre` = the element's own
+//        base transform (e.g. 'translateX(-50%)' centering). `pivot` (viewport {x,y}, optional) = the point to
+//        magnify FROM — pass the DIVE POINT (screen centre) and the element TRANSLATES outward from it as it
+//        scales, exactly like the title, so a bottom element flies DOWN at the title's pace. Omit pivot → it
+//        just scales in place about its own centre.
+function diveOpacity(z){ return Math.max(0, Math.min(1, (z - Z_GONE)/(Z_REST - Z_GONE))); }
+function diveScale(z){ return Z_REST/Math.max(z,1); }
+function diveExit(el, z, pre, pivot){ if(!el) return 0; const op=diveOpacity(z), s=diveScale(z);
+  el.style.opacity = op.toFixed(3);
+  if(pivot){ el.style.transform = pre||'';                                                  // measure the element UNSCALED (base transform only); offsetParent is null for position:fixed so use the rect
+    const r=el.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;           // a point P under magnification s about the pivot moves by (s-1)·(P−pivot)
+    el.style.transform = (pre?pre+' ':'') + 'translate('+((s-1)*(cx-pivot.x)).toFixed(1)+'px,'+((s-1)*(cy-pivot.y)).toFixed(1)+'px) scale('+s.toFixed(4)+')'; }
+  else el.style.transform = (pre?pre+' ':'') + 'scale('+s.toFixed(4)+')';
+  return op; }
+// modern minimal sans (system SF Pro = the Apple-keynote font, razor sharp, no webfont load):
+// ENGRAM large + tight wordmark, MONITOR a quiet light label with a little air beneath.
+const SANS = '-apple-system, "SF Pro Display", system-ui, "Helvetica Neue", Arial, sans-serif';
+const HERO = { y:0.42, size:94, sp:-0.035, weight:600, family:SANS };
+const SUB  = { y:0.82, size:21, sp:0.20,   weight:400, family:SANS };
+let _titleW = 0;
+// ── local ASCII-ART patch where the cursor hovers the title: the smooth letters dissolve into small ascii glyphs ──
+let _mx=-1,_my=-1, _titleHovOn=false, _titleHovX=0, _titleHovY=0, _titleSrc=null, _titleSrcData=null;
+const GLITCH_R = 22, GCELL = 4;   // hover radius + ascii cell size (CSS px) → 2× more local, finer/smoother
+const EG = "·:+=*xoXO#%&$@<>[]{}01?/";   // varied engram glyph set (different chars, not the smooth luminance ramp)
+addEventListener('pointermove', e=>{ _mx=e.clientX; _my=e.clientY; });
+function drawSpaced(c, str, cx, cy, cfg, stroke){   // centred caps with per-word font + tracking; fill or stroke
+  c.font = `${cfg.weight} ${cfg.size}px ${cfg.family}`;
+  const adv = cfg.size*cfg.sp; let total = -adv;
+  for(const ch of str) total += c.measureText(ch).width + adv;
+  let x = cx - total/2; c.textAlign='left';
+  for(const ch of str){ const w=c.measureText(ch).width; stroke ? c.strokeText(ch,x,cy) : c.fillText(ch,x,cy); x += w + adv; }
+}
+function heroText(){
+  drawSpaced(tx,'ENGRAM', _titleW/2, TITLE_H*HERO.y, HERO, false);
+  drawSpaced(tx,'MONITOR',_titleW/2, TITLE_H*SUB.y,  SUB,  false);
+}
+function _n2(a,b){ const s=Math.sin(a*12.9898+b*78.233)*43758.5453; return s-Math.floor(s); }   // cheap blocky hash noise
+// dissolve an IRREGULAR, noisy patch under the cursor into small ascii glyphs — soft scattered edge (NO hard circle), shimmering
+function titleAsciiPatch(op){
+  if(!_titleSrcData) return;
+  const R=GLITCH_R, hx=_titleHovX, hy=_titleHovY, W=_titleW;
+  tx.font = '700 '+(GCELL+2)+'px ui-monospace, "SF Mono", Menlo, monospace'; tx.textBaseline='top'; tx.textAlign='left';   // BOLD + slightly oversized glyphs → chunkier, more visible
+  const ext=R*1.3, x0=Math.max(0,(hx-ext)|0), x1=Math.min(W,(hx+ext)|0), y0=Math.max(0,(hy-ext)|0), y1=Math.min(TITLE_H,(hy+ext)|0);
+  for(let cy=y0; cy<y1; cy+=GCELL){ for(let cx=x0; cx<x1; cx+=GCELL){
+    const dx=cx+(GCELL>>1)-hx, dy=cy+(GCELL>>1)-hy, fall=1 - Math.sqrt(dx*dx+dy*dy)/R;
+    const pres = fall + (_n2(cx*0.85, cy*0.85)-0.5)*0.5;                                  // STATIC centred hash noise → organic edge (no circle, no flicker)
+    if(pres <= 0.06) continue;                                                            // outside the patch → crisp letter stays
+    const px=(cx+(GCELL>>1))|0, py=(cy+(GCELL>>1))|0, lum=_titleSrcData[(py*W+px)*4]/255;
+    tx.clearRect(cx,cy,GCELL,GCELL);                                                      // erase the crisp letter here → dissolves into ascii
+    if(lum < 0.3) continue;
+    const cr=_n2(cx*0.53, cy*0.91);
+    tx.globalAlpha = op * Math.min(1, 0.35 + pres*2.6);                                   // brighter body, edge cells still fade → smooth dissolve into the crisp letters
+    tx.fillStyle = cr<0.38 ? '#9effb8' : (cr<0.70 ? '#00ffff' : '#9e14ff');               // ACTUAL engram colours from the brain shader: light green-white / cyan core / purple flank
+    tx.fillText(EG[(_n2(cx*1.7, cy*1.3)*EG.length)|0], cx, cy);                           // varied but FIXED engram glyph per cell
+  }}
+  tx.globalAlpha=op;
+}
+function buildTitleCells(){
+  const W = innerWidth, H = TITLE_H;
+  HERO.size = Math.min(94, W*0.2); SUB.size = Math.min(21, W*0.05);
+  _titleW = W; titleCv.style.height = H+'px';
+  titleCv.style.transformOrigin = (innerWidth/2)+'px '+(innerHeight*0.45)+'px';   // pivot at the SCREEN centre (the dive point) so the title flies outward as it zooms
+  titleCv.width = Math.round(W*DPR); titleCv.height = Math.round(H*DPR);    // brain's DPR → as sharp as the brain
+  tx.imageSmoothingEnabled = false;
+  // CSS-res letterform source (white on black) → sampled into small ascii glyphs for the hover patch
+  _titleSrc = document.createElement('canvas'); _titleSrc.width=W; _titleSrc.height=H;
+  const sxc=_titleSrc.getContext('2d'); sxc.fillStyle='#000'; sxc.fillRect(0,0,W,H); sxc.fillStyle='#fff'; sxc.textBaseline='middle';
+  drawSpaced(sxc,'ENGRAM', W/2, H*HERO.y, HERO, false);
+  drawSpaced(sxc,'MONITOR',W/2, H*SUB.y,  SUB,  false);
+  _titleSrcData = sxc.getImageData(0,0,W,H).data;
+}
+function renderTitle(ts){
+  const flick = 0.94 + 0.04*Math.sin(ts*0.013);
+  // LIVES IN THE BRAIN'S SPACE — keyed off the camera dolly (NOT textReveal/the UI). It scales with the
+  // brain's apparent magnification and is GONE by z=Z_GONE, well before the UI surfaces (z=80).
+  const z = camera.position.z;
+  const baseOp = diveOpacity(z);   // zoom fade: 1 on the brain view (z≥Z_REST) → 0 once you dive in (z≤Z_GONE)
+  if(_hud) diveExit(_hud, z, 'translateX(-50%)', {x:innerWidth/2, y:innerHeight*0.5});   // HUD wears the TITLE's exit AND flies from the SAME pivot (screen centre = dive point) → it moves DOWN at the title's pace, not swelling in place
+  { const _eop=diveExit(_entry, z, null, {x:innerWidth/2, y:innerHeight*0.5}); _entry.style.visibility = _eop>0.3 ? 'visible' : 'hidden'; }
+  if(_briefBtn){ const _bop=diveExit(_briefBtn, z, null, {x:innerWidth/2, y:innerHeight*0.5}); _briefBtn.style.visibility = _bop>0.3 ? 'visible' : 'hidden'; }   // session-start button rides the SAME dive-exit (scales + flies off past the corner from the dive point) instead of a flat fade
+  const op = baseOp * flick;
+  titleCv.style.transform = op > 0.001 ? 'scale('+diveScale(z).toFixed(4)+')' : 'none';   // scale ∝ brain magnification → locked to the brain (diveScale = the extracted curve)
+  tx.setTransform(1,0,0,1,0,0); tx.clearRect(0,0,titleCv.width,titleCv.height);
+  if(op < 0.02) return;
+  { const rect=titleCv.getBoundingClientRect();   // is the cursor over the (CSS-scaled) title? → local glitch coords in CSS px
+    _titleHovOn = op>0.15 && _mx>=rect.left && _mx<=rect.right && _my>=rect.top && _my<=rect.bottom;
+    if(_titleHovOn){ _titleHovX=(_mx-rect.left)/rect.width*_titleW; _titleHovY=(_my-rect.top)/rect.height*TITLE_H;
+      // only activate when the cursor is actually OVER the letters — not the empty title-canvas area (above the brain / below MONITOR)
+      let onText=false; const px=_titleHovX|0, py=_titleHovY|0;
+      if(_titleSrcData) for(let oy=-7;oy<=7&&!onText;oy+=7) for(let ox=-7;ox<=7;ox+=7){ const sx=px+ox, sy=py+oy;
+        if(sx>=0&&sx<_titleW&&sy>=0&&sy<TITLE_H && _titleSrcData[(sy*_titleW+sx)*4]>80){ onText=true; break; } }
+      if(!onText) _titleHovOn=false; } }
+  // solid hero letters in front — crisp vector text, drawn at DPR (calm off-white, not hot)
+  tx.setTransform(DPR,0,0,DPR,0,0); tx.imageSmoothingEnabled=false; tx.textBaseline='middle';
+  tx.globalAlpha = op; tx.fillStyle='#ffffff';                  // solid white, full opacity, flat
+  heroText();                                                    // crisp letters everywhere
+  if(_titleHovOn && _titleSrcData) titleAsciiPatch(op);          // then dissolve an IRREGULAR, noisy local patch under the cursor into ascii (no hard circle, organic + glitchy)
+  tx.globalAlpha = 1;
+}
+
+let zTarget = 400;   // resting zoom on open
+let t = 0;
+const ROT_X = 0.12, ROT_Y = -0.60;   // the brain's resting angle
+
+// Drive the 1-3 episodic data-arms. Each is a comet-trail whose HEAD travels from
+// the screen edge inward to the brain; on arrival it fires an engram wave, then the
+// trail fades out. A spawner refills so 1-3 are always flowing in.
+function flow(dt){
+  const step = dt/0.016;                              // normalize to 60fps units
+  // spawn logic: keep 1-3 arms, with a randomized gap between arrivals
+  armCooldown -= step;
+  if(arms.length < MAXARM && armCooldown <= 0){
+    spawnArm();
+    armCooldown = 20 + Math.random()*45;              // frames until next spawn (a bit more often)
+  }
+  // clear buffer (hide all slots; active arms overwrite their slice)
+  ppos.fill(0); pcol.fill(0);
+
+  for(let a=arms.length-1; a>=0; a--){
+    const s = arms[a];
+    // head travels inward; headF: 1=edge → 0=surface → negative = PENETRATING in
+    s.headF -= s.speed*step;
+    if(!s.fired && s.headF <= 0){                     // 3D head crosses the cortex surface
+      s.fired = true;
+      if(textReveal < 0.4) registerImpact3D(s.dx, s.dy, s.dz);   // arms fire the engram ONLY when not zoomed in
+      // flash scatters in the surface tangent plane (u,v) at the 3D hit point
+      flashes.push({ dx:s.dx, dy:s.dy, dz:s.dz, ux:s.ux, uy:s.uy, uz:s.uz, vx:s.vx, vy:s.vy, vz:s.vz, age:0, life:0.5 });
+    }
+    if(s.headF <= -1.0){ arms.splice(a,1); continue; } // fully absorbed → remove
+
+    // draw the comet RIBBON in 3D: TRL points along the ray d × WIDE rows across u,
+    // jag offset along v. Position = d*r + u*(width) + v*(jag). r>0 outside the brain,
+    // r<0 means it has plunged THROUGH the surface toward the center.
+    const TRAIL = 0.11;   // half-length tail
+    for(let j=0;j<TRL;j++){
+      const u = j/(TRL-1);                            // 0 head → 1 tail
+      const f = s.headF + u*TRAIL;                    // <0 = inside the brain
+      let r, sink;
+      if(f >= 0){ r = R_IN + (R_OUT - R_IN)*Math.min(1,f); sink = 1; }
+      else      { r = R_IN * (1 + f*0.9); sink = Math.max(0, 1 + f); }
+      if(r < 0) r = 0;
+      // straight arm with a static gentle kink (no animated swirl/whip)
+      const jag = (Math.sin(r*0.06 + s.seed) + 0.5*Math.sin(r*0.13 + s.seed*2.0)) * s.jag * r * 0.5;
+      const head = Math.max(0, 1 - u/0.14);
+      const tail = Math.pow(1-u, 1.3);
+      const flicker = 0.55 + 0.45*Math.sin(t*26 + u*34 + s.seed*5) * (0.7 + 0.3*Math.sin(t*9 + s.seed));  // turbulent fire shimmer (alive)
+      const width = ARMW * (0.35 + 0.65*head) * (1 - 0.5*u) * (f<0 ? sink : 1);
+      for(let w=0;w<WIDE;w++){
+        const off = (w - (WIDE-1)/2) / ((WIDE-1)/2);
+        const wd = off*width;
+        const x = s.dx*r + s.ux*wd + s.vx*jag;
+        const y = s.dy*r + s.uy*wd + s.vy*jag;
+        const z = s.dz*r + s.uz*wd + s.vz*jag;
+        const idx = (a*PPS + j*WIDE + w)*3;
+        ppos[idx]=x; ppos[idx+1]=y; ppos[idx+2]=z;
+        const edgeFade = 1 - 0.3*Math.abs(off);
+        const borderFade = 1 - 0.3*Math.max(0, Math.min(1, f));
+        const bright = tail * edgeFade * (f<0 ? sink : 1) * 1.25 * borderFade * flicker;
+        // FIRE HEATMAP in cyan/purple: faint PURPLE at the cool edges → NEON CYAN body → cool-white hot core.
+        // hue keyed to INTENSITY (like real fire); off-channels forced to 0 so additive overlap keeps the neon hue.
+        const I = bright;
+        const toC = Math.min(1, I*2.4);                  // → cyan fast: most of the flame is neon cyan
+        const toW = Math.max(0, (I-0.82)*2.6);           // → cool-white only in the hot core
+        const hR = Math.min(1, 0.6*(1-toC) + toW);       // purple R (cool) → 0 (cyan) → white R (hot)
+        const hG = Math.min(1, toC);                     // → neon cyan, held through white
+        const g = 1.8;                                   // neon glow boost (bright as possible)
+        pcol[idx]=hR*I*g; pcol[idx+1]=hG*I*g; pcol[idx+2]=I*g;   // luminance ∝ I → keeps the dots→@ fire texture
+      }
+    }
+  }
+  // IMPACT FLASHES: bright sparks bursting outward from each hit point, fading fast
+  let fp = FBASE*3;
+  const perFlash = (FLASHN / Math.max(1,flashes.length)) | 0;
+  for(let i=flashes.length-1;i>=0;i--){
+    const fl = flashes[i];
+    fl.age += dt;
+    if(fl.age >= fl.life){ flashes.splice(i,1); continue; }
+    const k = fl.age/fl.life;                          // 0..1 over 0.5s
+    const hx = fl.dx*R_IN, hy = fl.dy*R_IN, hz = fl.dz*R_IN;   // 3D hit point on the surface
+    // tight ring: pops to a small radius fast, fades out quickly
+    const radius = R_IN * 0.12 * Math.sqrt(k);          // small, quick expansion
+    const bright = (1-k) * 0.5;                         // bright at hit → gone by 0.5s
+    const RINGN = Math.min(perFlash, 18);               // a small clean ring, not a cloud
+    for(let s=0; s<RINGN && fp < NP*3; s++){
+      const a = (s/RINGN)*Math.PI*2;                    // even ring of points
+      const ca = Math.cos(a)*radius, sa = Math.sin(a)*radius;
+      ppos[fp]   = hx + fl.ux*ca + fl.vx*sa;
+      ppos[fp+1] = hy + fl.uy*ca + fl.vy*sa;
+      ppos[fp+2] = hz + fl.uz*ca + fl.vz*sa;
+      pcol[fp]   = bright*0.2;                           // cyan
+      pcol[fp+1] = bright;
+      pcol[fp+2] = bright;
+      fp += 3;
+    }
+  }
+  pgeo.attributes.position.needsUpdate = true;
+  pgeo.attributes.color.needsUpdate = true;
+}
+
+// Full-rate now — the canvas renderer is cheap (one small WebGL pass + one
+// pixel read + fillText on the lit cells only). dt-based so motion is fps-stable.
+let lastFrame = 0;
+let _bf=0, _wasInside=false;
+function animate(ts){
+  requestAnimationFrame(animate);
+  let dt = lastFrame ? (ts - lastFrame)/1000 : 0.016;
+  if(dt > 0.05) dt = 0.05;                            // clamp after tab-away
+  lastFrame = ts;
+  t += dt;
+  mind.rotation.set(ROT_X, ROT_Y, 0);
+  flow(dt);
+  updateHover();                                      // re-pin the local hover ripple under the cursor against the brain's spin
+  updateWaves(dt);
+  camera.position.z += (zTarget - camera.position.z) * (1 - Math.pow(0.91, dt/0.016));   // faster zoom-in (UI zoom stays locked — it's coupled to camera position, not time)
+  window.__az = UIZ_LO / camera.position.z;   // brain's APPARENT scale (perspective ∝ 1/z), =1 at the deepest → the UI sets V.z = fzTarget·__az to be the SAME zoom as the brain, frame-for-frame
+  updateGridForZoom();                                // coarsen grid when zoomed → fewer cells
+  // DIM the brain as we zoom in (z 320 = full, z 120 = close → ~0.35×). Dimmer
+  // brain ⇒ more cells fall under the dark-cull ⇒ far fewer fillText calls ⇒ smooth.
+  const dim = Math.max(0.3, Math.min(1, (camera.position.z - 90) / 230));
+  for(const [L,base] of _lights) L.intensity = base * dim;
+  // UI SURFACE: box appears exactly when the camera crosses INTO the brain
+  // (z < brainEnterZ), then stays + grows as you keep diving deeper inside.
+  let surf = Math.max(0, Math.min(1, (UIZ_HI - camera.position.z) / (UIZ_HI - UIZ_LO)));   // UI reveal over camera-zoom [80 → 8]
+  if(surf >= textReveal) textReveal += (surf - textReveal) * 0.18;
+  else textReveal = surf;
+  if(textReveal < 0.01){ textReveal = 0; _burst = false; }   // fully surfaced → re-arm the crazy engram for the next entry
+  if(_prevReveal < 0.005 && textReveal >= 0.005){ const u=document.getElementById('ui'); if(u&&u.contentWindow) u.contentWindow.postMessage('engram-enter','*'); }   // dive BEGINS (every entry) → tell the UI to (re)start its coupled zoom-in before it's visible
+  if(_prevReveal < 0.4 && textReveal >= 0.4 && !_burst){ crazyEngram(); _burst=true; }   // fallback burst (once per entry) if click/scroll somehow didn't fire it
+  _prevReveal = textReveal; window.__rev = textReveal;   // expose dive progress → the UI couples its zoom-in to it for perfect coordination
+  // surface the fractal-UI iframe as we dive into the brain
+  uiEl.style.opacity = Math.min(1, textReveal*3);   // sharp ramp → UI is fully there almost the instant you break the brain's surface
+  uiEl.style.display = textReveal < 0.01 ? 'none' : 'block';
+  const inside = textReveal > 0.5;
+  uiEl.style.pointerEvents = inside ? 'auto' : 'none';
+  if(inside && !_wasInside) uiEl.contentWindow.focus();     // arrow keys go to the tree
+  _wasInside = inside;
+  scrimEl.style.opacity = textReveal * 0.28;       // lighter veil — keep the brain showing through
+  // throttle the (expensive: render + readPixels) brain to ~20fps once deep in the UI — it's dimmed
+  // behind anyway — so the GPU is free for smooth UI scroll. Full rate during the dive itself.
+  _bf++; if(textReveal<=0.97 || _bf%3===0) renderAscii();   // full-rate through the whole dive; only throttle once fully settled inside
+  renderTitle(ts);                                   // ENGRAM MONITOR headline (fades out as you dive in)
+}
+onResize();                                  // size the grid + render target before first frame
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"happy-path-session","timestamp":"2026-04-01T10:00:00.000Z"}
+{"type":"message","id":"u1","timestamp":"2026-04-01T10:00:01.000Z","message":{"role":"user","content":"hello there"}}
+{"type":"message","id":"a1","timestamp":"2026-04-01T10:00:02.000Z","message":{"role":"assistant","provider":"openai","model":"gpt-5.4","content":[{"type":"text","text":"hi, how can I help?"}]}}
+{"type":"message","id":"u2","timestamp":"2026-04-01T10:00:03.000Z","message":{"role":"user","content":[{"type":"text","text":"what time is it?"}]}}
+{"type":"message","id":"a2","timestamp":"2026-04-01T10:00:04.000Z","message":{"role":"assistant","provider":"openai","model":"gpt-5.4","content":[{"type":"text","text":"I can check for you."}]}}
+{"type":"message","id":"u3","timestamp":"2026-04-01T10:00:05.000Z","message":{"role":"user","content":"thanks"}}
+{"type":"message","id":"a3","timestamp":"2026-04-01T10:00:06.000Z","message":{"role":"assistant","provider":"openai","model":"gpt-5.4","content":[{"type":"text","text":"you're welcome"}]}}

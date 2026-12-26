@@ -1,0 +1,30 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 250' font-family='Helvetica Neue, Arial, sans-serif' font-size='12' fill='#191919'><title>Engram pipeline</title><defs><marker id='a' viewBox='0 0 8 8' refX='7' refY='4' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0L8 4L0 8z' fill='#666'/></marker></defs>
+<rect x='1' y='92' width='122' height='66' rx='5' fill='#fff' stroke='#191919'/><text x='62' y='112' text-anchor='middle' font-weight='bold'>Sources</text>
+<text x='62' y='130' text-anchor='middle' fill='#666' font-size='11'>agent sessions,</text>
+<text x='62' y='145' text-anchor='middle' fill='#666' font-size='11'>git, email, calendar</text>
+<rect x='149' y='92' width='122' height='66' rx='5' fill='#fff' stroke='#191919'/><text x='210' y='112' text-anchor='middle' font-weight='bold'>Raw events</text>
+<text x='210' y='130' text-anchor='middle' fill='#666' font-size='11'>append-only</text>
+<text x='210' y='145' text-anchor='middle' fill='#666' font-size='11'>SQLite table</text>
+<path d='M124 125H147' stroke='#666' marker-end='url(#a)'/>
+<rect x='297' y='92' width='122' height='66' rx='5' fill='#fff' stroke='#191919'/><text x='358' y='112' text-anchor='middle' font-weight='bold'>Atoms</text>
+<text x='358' y='130' text-anchor='middle' fill='#666' font-size='11'>cut by</text>
+<text x='358' y='145' text-anchor='middle' fill='#666' font-size='11'>per-source rules</text>
+<path d='M272 125H295' stroke='#666' marker-end='url(#a)'/>
+<rect x='445' y='92' width='122' height='66' rx='5' fill='#fff' stroke='#191919'/><text x='506' y='112' text-anchor='middle' font-weight='bold'>Clusters</text>
+<text x='506' y='130' text-anchor='middle' fill='#666' font-size='11'>cut by a</text>
+<text x='506' y='145' text-anchor='middle' fill='#666' font-size='11'>dynamic program</text>
+<path d='M420 125H443' stroke='#666' marker-end='url(#a)'/>
+<rect x='593' y='92' width='122' height='66' rx='5' fill='#fff' stroke='#191919'/><text x='654' y='112' text-anchor='middle' font-weight='bold'>Days, weeks</text>
+<text x='654' y='130' text-anchor='middle' fill='#666' font-size='11'>fixed calendar</text>
+<text x='654' y='145' text-anchor='middle' fill='#666' font-size='11'>units</text>
+<path d='M568 125H591' stroke='#666' marker-end='url(#a)'/>
+<rect x='297' y='8' width='418' height='34' rx='5' fill='#e9f2fd' stroke='#257de0'/><text x='506' y='29' text-anchor='middle'><tspan font-weight='bold'>Local model</tspan> writes a short summary for each node, bottom-up</text>
+<path d='M358 42V90' stroke='#257de0' stroke-dasharray='4 3' marker-end='url(#a)'/>
+<path d='M506 42V90' stroke='#257de0' stroke-dasharray='4 3' marker-end='url(#a)'/>
+<path d='M654 42V90' stroke='#257de0' stroke-dasharray='4 3' marker-end='url(#a)'/>
+<rect x='149' y='206' width='566' height='36' rx='5' fill='#fff' stroke='#191919'/><text x='432' y='228' text-anchor='middle'><tspan font-weight='bold'>Agent</tspan> reads by date, searches for places, opens the verbatim record, writes notes</text>
+<path d='M210 158V204' stroke='#666' marker-end='url(#a)'/>
+<path d='M358 158V204' stroke='#666' marker-end='url(#a)'/>
+<path d='M506 158V204' stroke='#666' marker-end='url(#a)'/>
+<path d='M654 158V204' stroke='#666' marker-end='url(#a)'/>
+</svg>

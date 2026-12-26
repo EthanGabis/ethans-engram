@@ -1,0 +1,11 @@
+{
+  "agent:assistant:main": {
+    "sessionId": "assistant-agent-session",
+    "chatType": "direct",
+    "lastChannel": "webchat",
+    "origin": {
+      "provider": "webchat",
+      "chatType": "direct"
+    }
+  }
+}
