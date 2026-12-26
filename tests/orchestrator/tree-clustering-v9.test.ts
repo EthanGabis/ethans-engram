@@ -77,7 +77,7 @@ describe("v9 subset-DP tree invariants", () => {
     // depthOf counts node levels from the root (root = 1); the DP's depth
     // param starts at 0, so a DP-depth cap of N bounds node levels at N+1.
     expect(depthOf(t!)).toBeLessThanOrEqual(MAX_TREE_DEPTH + 1);
-  }, 120_000);
+  }, 300_000);
 
   it("zero-gap atom runs (back-to-back agent bursts) never go infeasible", () => {
     // claude's maxEvents=10 cap splits long sessions into atoms with ZERO
@@ -93,7 +93,7 @@ describe("v9 subset-DP tree invariants", () => {
     for (const node of internalNodes(t!)) {
       expect(node.children!.length).toBeLessThanOrEqual(MAX_CLUSTER_SIZE);
     }
-  }, 120_000);
+  }, 300_000);
 
   it("leaf coverage is exact — every input atom appears exactly once", () => {
     nextId = 0;

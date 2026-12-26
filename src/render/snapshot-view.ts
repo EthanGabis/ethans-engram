@@ -9,14 +9,14 @@
 import type { Database } from "bun:sqlite";
 import { lookup, legoCoordToDate } from "./tree-coord";
 import { redact } from "./redact";
+import { getTZ } from "../clock";
 
-const TZ = "Asia/Jerusalem";
 const trim = (s: string | null, n = 92) => {
   const t = (s ?? "").replace(/\s+/g, " ").trim();
   return t.length > n ? t.slice(0, n) + "…" : t;
 };
 export function dateCoordOfTs(ts: number): string {
-  const p = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(ts * 1000));
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: getTZ(), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(ts * 1000));
   const g = (t: string) => p.find((x) => x.type === t)?.value ?? "";
   return `${Number(g("day"))}.${Number(g("month"))}.${g("year")}`;
 }
