@@ -130,29 +130,47 @@ export function dateStrOf(ts: number): string {
   return fmtLocal(ts).slice(0, 10);
 }
 
-/** Unix seconds for local midnight of `dateStr` (YYYY-MM-DD) in TZ.
- *  DST-safe via Intl probe + verify-and-nudge pattern: probe UTC midnight
- *  of the requested date, compute the local TZ offset, subtract, then
- *  verify the resulting ts produces the SAME date string. If off-by-one
- *  (DST edge), nudge ±86400 to correct. */
+// Each stored event needs several offsets, and a new formatter costs more than the format itself.
+let offsetFormat: { tz: string; format: Intl.DateTimeFormat } | null = null;
+
+/** Seconds to add to `ts` to get the local wall clock, read as if it were UTC. */
+function localOffsetSec(ts: number): number {
+  const tz = getTZ();
+  if (offsetFormat?.tz !== tz) {
+    offsetFormat = {
+      tz,
+      format: new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz, hourCycle: "h23",
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+      }),
+    };
+  }
+  const parts = offsetFormat.format.formatToParts(new Date(ts * 1000));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second")) / 1000 - ts;
+}
+
+/** `days` calendar days after a YYYY-MM-DD date. */
+function addDays(dateStr: string, days: number): string {
+  return new Date(Date.parse(`${dateStr}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Unix seconds of the first second of a local YYYY-MM-DD date. Around a clock change there are two
+ *  candidates, one for the offset before the change and one for the offset after it. The answer is
+ *  the first one that is on the date. Where midnight itself is skipped, that is 01:00. */
 export function tsAtLocalMidnight(dateStr: string): number {
-  const [y, mo, d] = dateStr.split("-").map(Number);
-  const probeMs = Date.UTC(y!, mo! - 1, d!, 0, 0, 0);
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: getTZ(),
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
-  });
-  const parts = fmt.formatToParts(new Date(probeMs));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "0";
-  const localOffsetMs =
-    parseInt(get("hour"), 10) * 3600000 +
-    parseInt(get("minute"), 10) * 60000 +
-    parseInt(get("second"), 10) * 1000;
-  const midnight = Math.round((probeMs - localOffsetMs) / 1000);
-  const verify = dateStrOf(midnight);
-  if (verify === dateStr) return midnight;
-  return verify < dateStr ? midnight + 86400 : midnight - 86400;
+  const utcMidnight = Date.parse(`${dateStr}T00:00:00Z`) / 1000;
+  const before = utcMidnight - localOffsetSec(utcMidnight - 86400);
+  const after = utcMidnight - localOffsetSec(utcMidnight + 86400);
+  const first = Math.min(before, after);
+  return dateStrOf(first) === dateStr ? first : Math.max(before, after);
+}
+
+/** The window [start, end) of `days` local days. A day has 23 or 25 hours when the clock changes,
+ *  so the end is the next local midnight and not start + 24 hours. */
+export function localDayRange(dateStr: string, days = 1): { start: number; end: number } {
+  return { start: tsAtLocalMidnight(dateStr), end: tsAtLocalMidnight(addDays(dateStr, days)) };
 }
 
 /**

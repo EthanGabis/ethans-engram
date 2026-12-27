@@ -6,7 +6,7 @@
 // Two atoms can start in the same second; the disambiguator then appends `~2`, `~3`, etc.
 
 import type { Database } from "bun:sqlite";
-import { dateStrOf, getTZ, sundayDateOf, tsAtLocalMidnight } from "../clock";
+import { dateStrOf, getTZ, localDayRange, sundayDateOf } from "../clock";
 
 export type Grain = "atom" | "session" | "day" | "week";
 
@@ -105,14 +105,8 @@ export function parseCoord(coord: string): ParsedCoord | null {
 export function coordToTsRange(coord: string): { start: number; end: number } | null {
   const parsed = parseCoord(coord);
   if (!parsed) return null;
-  if (parsed.grain === "day") {
-    const start = tsAtLocalMidnight(parsed.body);
-    return { start, end: start + 86400 };
-  }
-  if (parsed.grain === "week") {
-    const start = tsAtLocalMidnight(parsed.body);
-    return { start, end: start + 7 * 86400 };
-  }
+  if (parsed.grain === "day") return localDayRange(parsed.body);
+  if (parsed.grain === "week") return localDayRange(parsed.body, 7);
   return null;
 }
 

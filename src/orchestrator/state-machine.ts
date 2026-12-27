@@ -15,7 +15,7 @@ import type { Database } from "bun:sqlite";
 import type { Event } from "../types";
 import { ATOM_RULES, readScopePath } from "../grouper/atom-rules";
 import { INACTIVITY_SEC } from "../grouper/session";
-import { dateStrOf, sundayDateOf, tsAtLocalMidnight } from "../clock";
+import { dateStrOf, localDayRange, sundayDateOf, tsAtLocalMidnight } from "../clock";
 import { serializeCoord, disambiguate, type Grain } from "./coord";
 import { createPending, deleteLego, existsLego } from "./lego";
 
@@ -197,27 +197,26 @@ export function onEventInserted(db: Database, event: Event): string[] {
   if (atomCoord) affected.push(atomCoord);
 
   // 2. Day — calendar-aligned (local midnight to local midnight)
-  const dayMidnight = tsAtLocalMidnight(dateStrOf(event.ts));
-  const dayCoord = serializeCoord("day", dayMidnight);
+  const day = localDayRange(dateStrOf(event.ts));
+  const dayCoord = serializeCoord("day", day.start);
   ensurePlaceholder(db, {
     coord: dayCoord,
     grain: "day",
-    start_ts: dayMidnight,
-    end_ts: dayMidnight + 86400,
+    start_ts: day.start,
+    end_ts: day.end,
   });
   affected.push(dayCoord);
   // NOTE: the day is NOT dirtied per-event. It re-narrates via propagateUpward
   // when a child ATOM completes (markContainerDirty flips the open day dirty).
 
   // 5. Week — Sunday-of-week to next Sunday
-  const weekSundayDate = sundayDateOf(event.ts);
-  const weekMidnight = tsAtLocalMidnight(weekSundayDate);
-  const weekCoord = serializeCoord("week", weekMidnight);
+  const week = localDayRange(sundayDateOf(event.ts), 7);
+  const weekCoord = serializeCoord("week", week.start);
   ensurePlaceholder(db, {
     coord: weekCoord,
     grain: "week",
-    start_ts: weekMidnight,
-    end_ts: weekMidnight + 7 * 86400,
+    start_ts: week.start,
+    end_ts: week.end,
   });
   affected.push(weekCoord);
   // NOTE: the week is NOT dirtied per-event. It re-narrates via propagateUpward
