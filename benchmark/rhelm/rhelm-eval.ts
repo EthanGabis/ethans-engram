@@ -17,10 +17,9 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
-// Provenance rules: repo derived not hardcoded; models pinned to DATED
-// snapshots (alias drift is unverifiable retroactively); every run gets its OWN output dir that
-// FAILS if it exists (append-only history — the trace-overwrite bug that cost runs 1-2 their
-// transcripts can never recur); run-meta.json + per-row provenance stamp what produced each row.
+// Provenance: the repo path is derived, models are pinned to dated snapshots, and every run gets
+// its own output dir. The run fails if that dir exists, so no run can overwrite another's
+// transcripts. run-meta.json and a field on each row record what produced it.
 const REPO = process.env.RHELM_REPO ?? join(import.meta.dir, "..", "..");
 const CHAR = process.env.RHELM_CHAR ?? "David_R._Ellis";
 // Reader/judge split: the reader model is the experiment variable; the judge stays pinned gpt-4o
@@ -31,7 +30,7 @@ const N = Number(process.env.N ?? 9999);
 const START = Number(process.env.START ?? 0);
 const CONC = Number(process.env.CONCURRENCY ?? 2);
 const MAX_TURNS = Number(process.env.MAX_TURNS ?? 6);
-const ENGRAM_CAP = Number(process.env.ENGRAM_CAP ?? 40000); // chars of engram output served per tool call (see CAP AUDIT 2026-07-04: 40000 ≈ 10k tok/result keeps >22% context headroom even at 3.5 chars/tok; 48000 dips under 15% there)
+const ENGRAM_CAP = Number(process.env.ENGRAM_CAP ?? 40000); // chars of engram output per tool call: about 10k tokens, which leaves room for six turns
 const KEY = process.env.OPENAI_API_KEY ?? "";
 const RUN_ID = process.env.RHELM_RUN ?? `run-${CHAR}-${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}`;
 const OUT = process.env.RHELM_OUT ?? join(REPO, "benchmark", "rhelm", "runs", RUN_ID);
@@ -87,9 +86,8 @@ Provide your evaluation in the following JSON format:
 Only respond with valid JSON, no other text.`;
 
 const SKILL = readFileSync(process.env.RHELM_SKILL ?? join(REPO, "SKILL.md"), "utf8");
-// Read-only serving: everything below the WRITE-ACCESS marker is write-back doctrine the reader
-// can't use (write verbs are disabled here) — pure context pollution. If the marker is absent,
-// split()[0] is the whole file, so this degrades to serving the full SKILL with no special casing.
+// Serve only the part above the WRITE-ACCESS marker: the reader has no write verbs. Without the marker
+// split()[0] is the whole file.
 const SKILL_SERVED = SKILL.split("<!-- WRITE-ACCESS ONLY BELOW")[0]!.trimEnd();
 function readerSys(questionDate: string): string {
   return `You answer questions that ${CHAR.replace(/_/g, " ")} asks about their own life, using ONLY their personal engram memory (conversations with an assistant, emails, and documents). You reach it through the \`engram\` tool: pass an engram command (everything AFTER the word "engram") and receive its output.
@@ -112,9 +110,8 @@ const TOOL = {
   parameters: { type: "object", properties: { command: { type: "string", description: "the engram command, e.g. 7.1.2024 30k  |  find \"topic\"  |  find \"topic\" 1.2024  |  7.1.2024.9.3" } }, required: ["command"] },
 };
 
-// ALLOWLIST, not blocklist (2026-07-04 incident: the reader parroted a question's own word as a
-// destructive CLI verb missing from the old blocklist, and the CLI renamed the index DB away
-// mid-run). Only read verbs and tree addresses pass; everything else is refused by default.
+// An allowlist, not a blocklist: the reader can copy a word from the question into a command, and
+// an unlisted verb could change the index. Only read verbs and tree addresses pass.
 const READ_VERBS = new Set(["find", "search", "today", "yesterday", "this-week", "last-week", "week", "day", "session", "sessions", "prev", "next", "subject", "subjects", "raw", "events", "list", "snapshot", "stats", "coverage", "status", "skill", "help"]);
 const ADDR_RE = /^(W\.)?\d{1,2}\.\d{1,2}\.\d{4}(\.\w+)*$|^\d{1,2}\.\d{4}$/; // day/week/coord/month addresses
 function parseCmd(cmd: string): string[] { return (String(cmd).match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((t) => t.replace(/^["']|["']$/g, "")); }
@@ -185,7 +182,7 @@ async function reader(question: string, questionDate: string, cutoffTs: number) 
 
 async function judge(question: string, expected: string, predicted: string) {
   const p = JUDGE_PROMPT.replace("{question}", question).replace("{expected}", expected).replace("{predicted}", predicted);
-  // temperature 0 = deterministic-as-possible grading (MT-Bench norm); reader stays API-default (§A3)
+  // temperature 0 makes the grading as repeatable as possible; the reader keeps the API default
   const resp = await callOpenAI({ model: JUDGE_MODEL, input: p, max_output_tokens: 800, temperature: 0 });
   if (resp.__err) return { acc: 0, overall: 0, raw: "api-error " + resp.__err, tok: { in: 0, out: 0 }, model: "" };
   const txt = outText(resp); const u = usageOf(resp);
@@ -198,7 +195,7 @@ async function judge(question: string, expected: string, predicted: string) {
 const qaAll = readFileSync(QA_PATH, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const qa = qaAll.slice(START, START + N);
 
-// ---- provenance: run-meta.json (DD §A2 — lm-eval-harness/HELM norm: version-pin INTO the artifact) ----
+// ---- provenance: run-meta.json pins the versions inside the artifact ----
 const sha = (b: string | Uint8Array) => createHash("sha256").update(b).digest("hex");
 const git = (args: string[]) => spawnSync("git", args, { cwd: REPO, encoding: "utf8" }).stdout.trim();
 const dbPath = SANDBOX_ENV.ENGRAM_DB; const dbStat = statSync(dbPath);
@@ -228,10 +225,9 @@ async function runOne(q: any) {
   const qdate = String(q.question_date ?? "9999-12-31");
   const cutoffTs = (() => { const m = qdate.match(/(\d{4})-(\d{2})-(\d{2})/); return m ? Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!) / 1000 : 9e15; })();
   let r = await reader(q.question, qdate, cutoffTs);
-  // QUESTION-LEVEL RETRY (2026-06-30): an (api-error) is infra rate-limit noise, NOT an engram
-  // miss. The per-call backoff rides out short bursts; this rides out a sustained TPM window by
-  // re-running the WHOLE question after a cooldown, so every question lands a real score (158/158,
-  // no drops). Up to 6× with a 20s cooldown — after which a persistent error is a genuine outage.
+  // Question-level retry: an (api-error) is rate-limit noise, not a wrong answer. The per-call backoff
+  // rides out short bursts; this rides out a longer one by running the whole question again after a
+  // cooldown. After 6 tries a persistent error counts as an outage.
   for (let qt = 0; qt < 6 && /^\(api-error\)/.test(r.answer); qt++) { await Bun.sleep(20000); r = await reader(q.question, qdate, cutoffTs); }
   const err = /^\(api-error\)/.test(r.answer);  // ~never after the retry loop above; still excluded if it persists
   const j = err ? { acc: 0, overall: 0, raw: "(skipped — api error)", tok: { in: 0, out: 0 } } : await judge(q.question, String(q.answer ?? ""), r.answer);
@@ -240,9 +236,8 @@ async function runOne(q: any) {
   else { (agg[col] ??= { n: 0, acc: 0, overall: 0 }); agg[col].n++; agg[col].acc += j.acc; agg[col].overall += j.overall; done++; }
   console.log(`${err ? "⚠ ERR" : j.acc ? "✅" : "❌"} [${col}] ${String(q.id).slice(0, 16)}${err ? "  rate-limit — NOT counted" : ` gold="${String(q.answer).slice(0, 34)}" → "${r.answer.slice(0, 44)}" | ${r.turns}t`}`);
   let md = `\n## ${q.id} [${col}/${qtype}]  acc=${j.acc} overall=${j.overall}\n**Q (asof ${qdate}):** ${q.question}\n\n**Gold:** ${q.answer}\n\n**Answer:** ${r.answer}\n\n**Judge:** ${j.raw}\n\n**Trace (${r.turns}t):**\n`;
-  // log the FULL reader-view per command (t.result is already capped via capServe in reader()).
-  // The old `.slice(0, 700)` truncated the LOG only — it misled a failure-analysis pass into reading
-  // a cut-off note as "engram truncated storage" when the reader had actually seen the whole thing.
+  // Log everything the reader saw (t.result is already capped by capServe in reader()). A shorter log
+  // would look like truncated storage in a failure analysis.
   for (const t of r.trace) md += `- \`${t.cmd}\` →\n  > ${String(t.result).replace(/\n/g, "\n  > ")}\n`;
   appendFileSync(TRACE_MD, md);
   appendFileSync(RESULTS, JSON.stringify({ id: q.id, qtype, col, gold: q.answer, answer: r.answer, acc: j.acc, overall: j.overall, turns: r.turns, err, run_id: RUN_ID, ts: new Date().toISOString(), qdate, reader_model: (r as any).model || "", judge_model: (j as any).model || "" }) + "\n");

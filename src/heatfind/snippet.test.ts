@@ -1,4 +1,4 @@
-// answer-on-the-map: query-anchored snippets under ★/☆/hottest rows (sized by benchmark/rhelm/mine-v8.py + probe-v8-content.py).
+// Snippets around the matching passage under ★/☆ and the hottest rows.
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { buildIndex } from "./build-index.ts";

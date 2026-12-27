@@ -76,7 +76,7 @@ if (agentDirs.length === 0) {
 
 /**
  * Load sessions.json for an agent, indexed by sessionId.
- * Defensive: on missing/malformed file returns empty map and logs one line.
+ * On a missing or malformed file returns empty map and logs one line.
  */
 function loadSessionMeta(agentDir: string): Map<string, OpenClawSessionMeta> {
   const map = new Map<string, OpenClawSessionMeta>();

@@ -1,22 +1,12 @@
-// Live-watch "narrating" signal (catchup day-by-day, R5, 2026-06-03).
+// Tells the live web UI which lego the model is narrating now.
 //
-// Publishes an out-of-band pointer to the `system_state` table telling the live
-// web UI WHICH lego the local model is narrating RIGHT NOW. This is the only
-// piece of the star-forming lifecycle (created → narrating → done) that lives
-// nowhere else in the DB: "created" is a pending/dirty lego row, "done" is
-// state='done' + updated_ts, but "narrating" is purely transient and must be
-// published WHILE the LLM call is in flight.
+// "Created" and "done" can be read from the lego rows. "Narrating" exists only while the model call
+// runs, so it is published separately, in `system_state` under the key "narrating".
 //
-// Design (the lightest touch):
-//   - NOT a new `legos.state` value — no schema change, no migration, no
-//     touching the state-transition sites, and a crash can't strand a node in a
-//     bogus state.
-//   - The signal lives in `system_state` under key "narrating" as a JSON ARRAY
-//     (so >1 concurrent narration is representable; today it is length 0 or 1).
-//   - Each entry: { coord, grain, ts } where `ts` = unix seconds at start. The
-//     UI drops any entry older than ~30s, so a crash that skips `clear()`
-//     self-heals (webui-api.ts:169-196 already does this).
-//   - This module is the only WRITE side; the UI is the only read side.
+//   - It is not a `legos.state` value, so a crash cannot leave a lego in a wrong state.
+//   - The value is a JSON array of { coord, grain, ts }, where `ts` is the start in unix seconds.
+//     The UI ignores entries older than about 30 s, so a missed `clear()` corrects itself.
+//   - Only this module writes it, and only the UI reads it.
 
 import type { Database } from "bun:sqlite";
 import { setState } from "../db";

@@ -1,26 +1,13 @@
-// Shared text helpers for verb-table renderers. Extracted from verb-table.ts
-// so per-connector renderers (src/connectors/<source>/render.ts) can import
-// them without inlining duplicates. The import from a connector's render.ts
-// to verb-table.ts is type-only (`import type { Renderer }`) and erased at
-// compile time — there is no value-level cycle, so this module sits cleanly
-// at the bottom of the render layer.
+// Shared text helpers for the renderers in src/connectors/<source>/render.ts.
 
 import type { UserIdentity } from "../types";
 
 /**
- * Resolve the journal-keeper's display name from the user identity.
+ * The user's display name: `user.primary.name` (trimmed), else the part of `user.primary.email`
+ * before the @, else `null`.
  *
- * Returns `user.primary.name` (trimmed) if set, else the local-part of
- * `user.primary.email`, else `null` when no identity is available.
- *
- * Used by connector renderers to produce ACTIVE-shape prose with the
- * journal-keeper explicitly named (e.g., "Ethan sent email to Dana:
- * '...'"). When this returns null, callers should fall back to PASSIVE
- * / venue-as-subject prose since there's no actor name to use.
- *
- * Lifted from the local userName() helper that previously lived in
- * src/connectors/gmail/render.ts. Phase 2b refactors gmail and adds
- * the other 5 connector renderers to use this helper.
+ * Renderers use it to name the user ("Alice sent email to Dana: '...'"). On null they use a
+ * sentence without the user as the subject.
  */
 export function resolveJournalKeeper(user?: UserIdentity): string | null {
   if (!user) return null;
@@ -54,9 +41,8 @@ export function clean(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
-// Per-type truncation budgets. Longer than initial MVP because attention drift,
-// not context size, is the bottleneck — we narrate short windows (ticks), so a
-// few hundred chars per row is fine.
+// Length limits per event type. The model loses details in long rows, even when the context is large
+// enough, so a few hundred characters per row.
 export const USER_CHARS = 320;
 export const AGENT_CHARS = 460;
 

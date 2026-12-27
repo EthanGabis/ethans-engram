@@ -1,33 +1,17 @@
-// Prior-sibling context for the ATOM grain (Phase 3, 2026-06-02).
+// The previous moment as context for an atom.
 //
-// WHY: a continuation atom is born vague — "set up tasks for the fix", "ok do
-// it", "fix them" — because, read in isolation, its back-references ("the fix",
-// "it", "them") point at nothing. Feeding the model the PREVIOUS moment's
-// one-line headline lets it resolve those references. Validated 2026-06-02:
-// with the prior headline as CONTEXT, "setting up tasks for the fix" resolved
-// to the concrete fix it continued. The BASE prompt's CONTEXT guardrail
-// constrains the model to use it ONLY to resolve references — never to narrate
-// the prior as if it happened here.
+// Read alone, a continuation is vague: "ok do it", "fix them". The headline of the previous moment
+// tells the model what "it" is. The base prompt allows the context only for that, not as an event to
+// narrate.
 //
-// SCOPE — ATOMS ONLY. Clusters and days are self-contained aggregators; feeding
-// them prior context bleeds the previous arc into the current one (proven: a
-// cluster opened with its predecessor's arc + fabricated an aggregate count).
-// So this is wired only into the atom narrator; container narrators pass "".
+// Only for atoms. A cluster or a day that sees earlier events writes them into its own summary, so the
+// other narrators pass "".
 //
-// "Previous" is keyed on source + scope_key — i.e. the previous moment in the
-// SAME conversation/session (a Claude session UUID, a Gmail thread id, …),
-// NOT merely the previous atom in wall-clock time. This is tighter than the
-// read-harness's per-cluster scope and avoids cross-thread bleed (a Gmail
-// atom never inherits a Claude atom's headline).
+// "Previous" means the previous moment with the same source and scope_key (one Claude session, one
+// Gmail thread), not the previous one on the clock. An email never gets a headline from a coding session.
 //
-// RECENCY BOUND — a whole day's Claude work is ONE scope_key, and it can contain
-// multi-hour idle gaps (observed: a 10h morning→afternoon gap inside one
-// session). A prior moment 10h ago is not "what just happened right before
-// this", and labelling it so misleads the model. So the prior is used only when
-// the idle gap (this.start_ts − prior.end_ts) is within PRIOR_CONTEXT_MAX_GAP_SEC.
-// 6h is generous enough to never cut a real intra-session continuation (the
-// largest real gap observed mid-session was ~1h47m) while cleanly resetting at
-// a genuine session break.
+// One session can have a gap of many hours, and what happened ten hours ago does not explain "it". The
+// prior is used only when the gap (this.start_ts − prior.end_ts) is within PRIOR_CONTEXT_MAX_GAP_SEC.
 
 import type { Database } from "bun:sqlite";
 

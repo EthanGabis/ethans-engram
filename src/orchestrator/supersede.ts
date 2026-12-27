@@ -1,31 +1,18 @@
-// Tombstone + atom-remake for events whose source line was EDITED AWAY.
+// Tombstones and atom rebuilds for messages that were edited away.
 //
-// The invariant (locked 2026-06-10): engram mirrors the source's CANONICAL
-// state — "I edited a message → that message's atom gets remade with the
-// edit." A Claude transcript line that fell off the live branch (escape-edit,
-// see src/connectors/claude/canonical.ts) may already exist in raw_events
-// (ingested before the edit happened). This module converges the DB:
+// The memory mirrors the current state of its source. A Claude transcript line that is no longer on
+// the live branch (see src/connectors/claude/canonical.ts) can already be in raw_events. For it:
 //
-//   1. TOMBSTONE — `raw_events.superseded = 1`. NOT deletion (raw_events is
-//      append-only by contract; the tombstone keeps the audit trail) and NOT
-//      `active = 0` (active is narration VOICE — grouper/atom.ts maps it to
-//      passive; a superseded event must not narrate AT ALL).
-//   2. REMAKE — the atom covering a tombstoned event is deleted and re-formed
-//      from its remaining live events via onEventInserted (idempotent pending
-//      placeholders; closeReadyWindows flips them dirty on the next tick since
-//      their gap boundary is long past). An atom whose only event died is
-//      simply deleted.
-//   3. DIRTY UP — markContainerDirty on each affected day; the normal cascade
-//      re-narrates day (which recomputes the DP cluster tree and sweeps stale
-//      clusters) and then week.
+//   1. Tombstone: `raw_events.superseded = 1`. Not a delete, because raw_events is append-only, and
+//      not `active = 0`, because that only changes the voice of the narration.
+//   2. Rebuild: the atom that covers the event is deleted and formed again from its live events with
+//      onEventInserted. The next tick marks it dirty. An atom without other events is only deleted.
+//   3. Mark each affected day dirty. The normal cascade then narrates the day and the week.
 //
-// Convergence: whether the dead event was ingested before or after the edit,
-// the end state is identical to a fresh read of the transcript. Re-running on
-// already-tombstoned ids is a no-op.
+// The result is the same whether the event was stored before or after the edit, and a second run
+// changes nothing.
 //
-// Read-path exclusion lives at the event-read chokepoints (rehydrate,
-// recreate-grain, narrator-wrapper event fetch, display/search) via
-// `superseded IS NOT 1` filters — see NOT_SUPERSEDED_SQL in src/db.
+// Every reader of events excludes these rows with `superseded IS NOT 1` (NOT_SUPERSEDED_SQL).
 
 import type { Database } from "bun:sqlite";
 import type { Event } from "../types";
@@ -69,9 +56,8 @@ export function supersedeEvents(
   if (naturalIds.length === 0) return result;
 
   db.transaction(() => {
-    // Phase 1 — tombstone every live row first, collecting raw_events ids.
-    // (All tombstones land before any remake so an atom holding TWO dead
-    // events is re-formed once, from genuinely-live events only.)
+    // Tombstone every row first, so an atom with two dead events is rebuilt once, from live events
+    // only.
     const deadIds: number[] = [];
     const selectRow = db.prepare(
       `SELECT id FROM raw_events
@@ -90,7 +76,7 @@ export function supersedeEvents(
     }
     if (deadIds.length === 0) return;
 
-    // Phase 2 — find the atoms covering the tombstoned events (unique).
+    // Find the atoms that cover the tombstoned events.
     const coveringAtom = db.prepare(
       `SELECT l.coord, l.stats
        FROM legos l, json_each(json_extract(l.stats, '$.event_ids')) ev
@@ -103,7 +89,7 @@ export function supersedeEvents(
       if (atom) atoms.set(atom.coord, atom);
     }
 
-    // Phase 3 — remake each affected atom from its remaining LIVE events.
+    // Rebuild each affected atom from its live events.
     const liveEventRow = db.prepare(
       `SELECT id, ts, source, type, payload, active FROM raw_events
        WHERE id = ? AND (superseded IS NULL OR superseded = 0)`,

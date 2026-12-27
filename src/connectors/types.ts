@@ -41,13 +41,8 @@ export type ConnectFn = (opts: ConnectOpts) => Promise<ConnectResult>;
 export type DisconnectFn = (opts: DisconnectOpts) => Promise<ConnectResult>;
 
 /**
- * Auth function — called from `engram auth <source>` to interactively set up
- * (or verify) source credentials. Returns `{ ok, path?, error? }`. Each
- * source defines its own opts shape internally; the dispatcher passes opts
- * through opaquely.
- *
- * Introduced in Phase 1.5 (gmail) — first auth-bearing connector. Calendar
- * (Phase 1.6) populates this field too.
+ * Called by `engram auth <source>` to set up or verify credentials. Returns
+ * `{ ok, path?, error? }`. Each source defines its own opts; the dispatcher passes them through.
  */
 export type AuthFn = (opts?: unknown) => Promise<{
   ok: boolean;
@@ -56,20 +51,15 @@ export type AuthFn = (opts?: unknown) => Promise<{
 }>;
 
 /**
- * Colocated Connector contract — replaces the legacy interface at
- * src/cli/commands/connect/types.ts as connectors migrate one-by-one.
+ * What a source must provide.
  *
- * `render` is mandatory: registering a colocated connector without a renderer
- * is a compile error.
+ * `render` is required, so a source without a renderer does not compile.
  *
- * Optional fields:
- *   - `disconnect`: not every connector supports clean teardown
- *   - `normalize`: codex doesn't have an ingestor yet, but its renderer must
- *     exist before its adapter ships
- *   - `adapterPath`: path the daemon's spawn loop hands to bun for the
- *     adapter binary (relative to repo root or absolute). Phase 2.2 removes
- *     the stubs at scripts/adapters/<source>.ts and switches the daemon to
- *     read this field instead.
+ * Optional:
+ *   - `disconnect`: not every source can be removed cleanly
+ *   - `normalize`: Codex has none, because its events are not imported
+ *   - `adapterPath`: the adapter file that the daemon runs with bun (relative to the repo root
+ *     or absolute)
  */
 export interface Connector {
   id: SourceName;
@@ -84,7 +74,7 @@ export interface Connector {
   /** Adapter may emit `_meta:superseded` NDJSON ({uuids}) reporting source
    *  lines that were EDITED AWAY (fell off the live branch). The daemon then
    *  tombstones already-ingested copies + remakes their atoms (see
-   *  src/orchestrator/supersede.ts). Claude = true. Defensive opt-in:
+   *  src/orchestrator/supersede.ts). Claude = true. Opt-in:
    *  a superseded signal mutates derived state. */
   emitsSuperseded?: boolean;
 }

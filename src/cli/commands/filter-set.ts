@@ -1,11 +1,9 @@
 // engram filter-set gmail <sender-email> <hide|show>
 //
-// The per-sender apply primitive for the --full scan-checkpoint review. Unlike
-// `filter-decide` (which only resolves drift candidates and whose `no` writes a
-// DISMISSAL), this writes/removes an exact gmail sender_email filter rule. No
-// cascade — the catchup --resume re-narrates the whole window under the final
-// rules. (For an immediate single-sender re-narration outside catchup, use
-// filter-decide.)
+// Hides or shows one sender in the review of a `--full` catchup. It writes or removes an exact gmail
+// sender_email rule. `filter-decide` instead resolves drift candidates, and its `no` writes a
+// dismissal. No cascade here, because the catchup narrates the whole window under the final rules;
+// outside a catchup, use filter-decide.
 
 import { addFilterRules, removeFilterRule, ruleKey, type FilterRule } from "../../config";
 import { invalidateFilterRuleCache } from "../../events/predicates";

@@ -36,13 +36,7 @@ export interface SourceStatus {
 // Per-source detectors
 // ---------------------------------------------------------------------------
 
-// detectClaude lives in src/connectors/claude/detect.ts (Phase 1.1).
-// detectCodex lives in src/connectors/codex/detect.ts (Phase 1.2).
-// detectGit lives in src/connectors/git/detect.ts (Phase 1.3).
-// detectOpenclaw lives in src/connectors/openclaw/detect.ts (Phase 1.4).
-// detectGmail lives in src/connectors/gmail/detect.ts (Phase 1.5).
-// detectCalendar lives in src/connectors/calendar/detect.ts (Phase 1.6).
-// All re-exported above; wired into `detectors` map below via connectorMap.
+// Each detector lives in src/connectors/<source>/detect.ts.
 
 const colocatedDetectors: Record<string, (home: string, db: Database, cfg: EngramConfig) => SourceStatus> =
   Object.fromEntries(Object.entries(connectorMap).map(([id, c]) => [id, c.detect]));

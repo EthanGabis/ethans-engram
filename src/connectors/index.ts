@@ -1,7 +1,4 @@
-// Central registry of colocated connectors. Each Phase 1.x migration adds
-// one entry here; Phase 2 deletes the legacy registries in
-// src/cli/commands/connect.ts, src/cli/commands/connect/detectors.ts, and
-// src/render/timeline.ts once all connectors live in this folder.
+// The registry of connectors. Everything that needs "all sources" reads it.
 
 import { claudeConnector } from "./claude";
 import { codexConnector } from "./codex";

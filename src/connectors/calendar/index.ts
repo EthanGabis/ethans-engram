@@ -1,9 +1,4 @@
-// Colocated Calendar connector. Everything calendar-specific (adapter,
-// normalizer, detector, connect/disconnect, renderer, auth handler) now
-// lives under this folder.
-//
-// Phase 1.6 of the connector-colocation refactor — second auth-bearing
-// migration after gmail (Phase 1.5).
+// Calendar connector: adapter, normalizer, detector, connect/disconnect, renderer and auth.
 
 import { calendarIngestor } from "./normalize";
 import { calendarRenderer } from "./render";
@@ -17,8 +12,7 @@ import type { AuthFn, Connector } from "../types";
 const authAdapter: AuthFn = (opts?: unknown) =>
   runAuthCalendar(opts as CalendarAuthOpts | undefined);
 
-// Path to the adapter binary, relative to repo root. The daemon resolves this
-// via connectorMap[source].adapterPath (Phase 2.2 removed the legacy stubs).
+// Path to the adapter, relative to the repo root. The daemon runs it.
 const ADAPTER_PATH = "src/connectors/calendar/adapter.ts";
 
 export const calendarConnector: Connector = {

@@ -4,31 +4,22 @@
 // `uuid` + `parentUuid`. When the user ESCAPE-EDITS a message, Claude Code
 // forks the tree: the edited message attaches to the same parent and the
 // pre-edit branch is abandoned IN PLACE (its lines stay in the file forever).
-// Reading the file linearly therefore ingests messages that were edited away —
-// including messages the user typed and discarded without ever delivering
-// (observed: atom A-2026-06-10T00:19:51 narrated "checked if the fix worked",
-// a message that never reached the assistant; 380/2313 typed messages across
-// 49 sessions were escape-edit casualties).
+// Reading the file line by line would therefore store messages that were edited away, and
+// messages that the user typed but never sent.
 //
-// THE CANONICITY RULE (validated against ground truth — a session whose
-// delivered messages were exactly known; 7/7 classified correctly):
+// The rule:
 //
-//   Split the file into COMPACTION SEGMENTS (each compaction starts a new
-//   root: a line whose parentUuid is null or absent from the file). Within
-//   each segment, the canonical lines are exactly the ANCESTORS OF THE
-//   SEGMENT'S LAST LINE. Everything else in the segment is an abandoned
-//   branch.
+//   Split the file into compaction segments. Each compaction starts a new root: a line whose
+//   parentUuid is null or not in the file. In each segment, the live lines are the ancestors of
+//   the segment's last line. Every other line in the segment is an abandoned branch.
 //
-// Why this exact rule (two tempting alternatives are WRONG):
-//   - "walk back from the file's last line" breaks on compaction — every
-//     pre-compact segment becomes unreachable and looks abandoned (measured
-//     bogus 54% abandonment).
-//   - "at each fork the LAST-written sibling wins" breaks on stray late
-//     system/hook lines attached to old parents while the conversation
-//     continued through the EARLIER child (measured bogus 74%).
-//   The per-segment tail walk-back works because the file is APPEND-ONLY:
-//   the last line written in a segment is, by construction, where the
-//   conversation actually stood when the segment ended.
+// Two simpler rules are wrong:
+//   - "Walk back from the file's last line" stops at a compaction, so every earlier segment
+//     looks abandoned.
+//   - "At each fork, the sibling written last wins" fails when a late system or hook line attaches
+//     to an old parent while the conversation continues in the earlier child.
+//   The rule above works because the file is append-only: the last line of a segment is where
+//   the conversation stood when the segment ended.
 //
 // Sidechain lines (`isSidechain: true` — subagent conversations) are never
 // classified: they live on separate conversation planes (and in current

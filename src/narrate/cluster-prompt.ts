@@ -1,31 +1,13 @@
 import { buildGrainPrompt } from "./base-prompt";
 
-// CLUSTER grain note — unified narrator for any cluster depth.
+// The prompt for a cluster at any depth. Its children are atoms or smaller clusters; both are
+// already summarized, so the task is the same: group the items that belong together and keep the
+// names, numbers and paths.
 //
-// Used for ALL clusters regardless of depth:
-//   - Leaf cluster: children are atoms.
-//   - Super-cluster: children are leaf clusters.
-//   - Super-super-cluster: children are super-clusters.
-//
-// Same compression task at every level — find the arc(s) across the items,
-// combine adjacent items that form one coherent move, preserve specific
-// identifiers. The shape of the children doesn't matter; they're all
-// already-narrated bundles of activity.
-//
-// THREADS CONTRACT (2026-06-10): the cluster returns {"threads":["<one
-// sentence per thread.>", …],"cite"} — structure moved INTO the JSON schema
-// because the model obeys format-space rules near-perfectly but treats
-// style-space rules ("periods, not semicolons") as suggestions under coverage
-// pressure (proven on the 4 worst wall sessions of the June-9 trace: the
-// periods rule, stated 3×, was ignored; the JSON shape never was). The
-// TECHNIQUE block teaches group-then-write with NO thread-count prior (one
-// thread and twelve threads are both normal — the items decide; Ethan,
-// 2026-06-10). validateSchema normalizes threads → the canonical summary
-// (joined with a space) so everything downstream is unchanged.
-//
-// Based on the prior SESSION_NOTE (2026-05-23, v1.5 combination-as-coverage),
-// adapted to be grain-agnostic and reinforced with PRESERVE SPECIFIC
-// IDENTIFIERS from day-prompt.ts.
+// The model returns {"threads":["<one sentence per thread.>", …],"cite"}. The structure is in the
+// JSON shape because the model follows a format much more reliably than a style rule such as
+// "periods, not semicolons". The prompt gives no number of threads: one and twelve are both
+// normal. validateSchema joins the threads into the summary, so later code sees one string.
 const CLUSTER_NOTE = `You are naming a CLUSTER — a coherent block of activity. The items below are
 its already-narrated children, and they are PRESERVED IN FULL beneath your
 output — so you do NOT repeat them, walk them, or list their steps. A reader

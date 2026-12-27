@@ -14,30 +14,15 @@ import type { Event } from "../types";
 import { isActiveEvent } from "../events/predicates";
 import { splitTicks, type Tick } from "./tick";
 
-export const INACTIVITY_SEC = 45 * 60; // 45 minutes of silence closes a session (was 15 — spec-aligned 2026-05-22)
+export const INACTIVITY_SEC = 45 * 60; // 45 minutes of silence closes a session
 
 /**
- * Hard upper bound on session DURATION (start to most-recent event), in
- * seconds. When extending a pending session would push its duration past
- * this cap, the new event creates a fresh session instead — and the prior
- * session sits unextended until INACTIVITY_SEC closes it naturally.
+ * Upper bound on the length of a session, in seconds. An event that would make a pending session
+ * longer starts a new one.
  *
- * Why this exists: without a cap, a 5-hour continuous coding push becomes
- * a single session with 30+ atom-bearing ticks. The session narrator's
- * input timeline grows to 20K+ tokens, the model fails to compress, and
- * it produces 8K+ token verbose enumerations that either truncate
- * mid-JSON or read as unusable walls of text.
- *
- * 2 hours is the empirically-chosen sweet spot:
- *   - Long enough to capture coherent multi-hour focused work
- *   - Short enough to keep the timeline under ~10K tokens
- *   - Aligns with human working-block patterns (most people take a real
- *     break within 2 hours)
- *
- * Only used by the orchestrator's ensureSessionForEvent
- * (src/orchestrator/state-machine.ts). The legacy session detector
- * (closedSessions in this file) does NOT apply this cap — it uses pure
- * inactivity clustering. That's fine; the legacy path is being retired.
+ * Without it, five hours of continuous work become one session whose timeline is too long for the
+ * model: the output is cut off in the middle of the JSON or lists every item. Two hours keep the
+ * timeline under about 10K tokens.
  */
 export const MAX_SESSION_SEC = 2 * 3600; // 2 hours hard cap on session duration
 

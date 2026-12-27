@@ -26,41 +26,26 @@ import { computeDayTree, type AtomInput, type DPTree } from "./tree-clustering";
 import type { NarratingSignal } from "./narrating-signal";
 
 // ---------------------------------------------------------------------------
-// Fractal-clusters feature flag (spec 2026-05-27).
+// How a day is narrated:
+//   1. Compute the cluster tree over the day's atoms.
+//   2. Walk it bottom-up. A cluster whose set of atoms (fingerprint) is unchanged keeps its text;
+//      any other cluster is narrated and stored as done.
+//   3. Delete clusters in the day's window that are no longer in the tree.
+//   4. If the fingerprint of the day's children is unchanged, keep the day's text.
+//   5. Otherwise narrate the day from its direct children.
 //
-// When `ENGRAM_FRACTAL_CLUSTERS=1`, day-grain narration runs a recursive
-// handler that:
-//   1. Computes the DP tree over the day's atoms (time-window query).
-//   2. Walks the tree bottom-up. For each cluster: compares atom-set
-//      fingerprint to any existing cluster lego at the same coord. Match →
-//      reuse content (no LLM call). Mismatch → narrate the cluster, upsert
-//      the lego with state='done'.
-//   3. After the walk, sweeps stale clusters in the day's window (orphan
-//      cleanup — replaces reconcile-clusters' old cleanup pass).
-//   4. Computes the day's child fingerprint; if it matches the stored value,
-//      skips re-narration and returns existing content.
-//   5. Otherwise narrates the day from completed direct children.
-//
-// Single-pass: no convergence dance, no orphan parent_coord refs. Each
-// cluster's upsert is one SQL write; fingerprint reuse keeps re-drains cheap.
-//
-// When the flag is OFF, narrateNonAtom falls through to the original
-// buildTimelineForGrain + productionNarrate path for every grain.
+// One pass is enough, and the fingerprints make a repeated drain cheap. A week goes through
+// buildTimelineForGrain and the shared narrator.
 // ---------------------------------------------------------------------------
 
 const MIN_TIMELINE_CHARS = 50;
 
 // ---------------------------------------------------------------------------
-// Progress events (catchup day-by-day, 2026-06-03).
-//
-// Emitted by the day handler (item_done / cluster_done) and the drain loop
-// (day_start / day_done) so a live consumer (the web UI NDJSON sink) can watch
-// each cluster build atom-by-atom in chronological order. The stream per day:
+// Progress events, from the day handler (item_done / cluster_done) and the drain loop
+// (day_start / day_done), in order of time:
 //   day_start → item_done(c₁ atoms, asc) → cluster_done(c₁) →
 //   item_done(c₂ atoms) → cluster_done(c₂) → … → day_done → (next day) → weeks
-// All emission is OPTIONAL — `onProgress` is undefined unless wired (and it is
-// only wired for catchup behind ENGRAM_PROGRESS_NDJSON). No behavior change
-// when absent.
+// Sent only when `onProgress` is set, which catchup does with ENGRAM_PROGRESS_NDJSON.
 // ---------------------------------------------------------------------------
 
 export type GrainEvent =
@@ -91,25 +76,17 @@ export interface NarratorWrapperOpts {
    *  pending atom near local midnight is never narrated+closed early by the day
    *  close (which would split a later straggler into a new next-day atom). */
   narrateLeaves?: boolean;
-  /** Optional live-watch signal (R5, 2026-06-03). Publishes the coord currently
-   *  narrating to system_state['narrating'] for the brain-view UI. The wrapper
-   *  calls `set(coord, grain)` immediately before EACH physical narration (atom,
-   *  cluster, day, week) and `clear()` in a `finally`. Undefined → no-op, which
-   *  is the LIVE/test default (only catchup wires it via the daemon). */
+  /**
+   * Publishes the coord that is being narrated, for the web UI. `set(coord, grain)` is called
+   * before each model call and `clear()` in a `finally`. Only catchup sets it.
+   */
   signal?: NarratingSignal;
 }
 
 /** Build a NarrateFn the orchestrator can use. */
 export function createNarratorWrapper(opts: NarratorWrapperOpts = {}): NarrateFn {
-  // The journal-keeper identity (markdown USER block) is hydrated ONCE per
-  // wrapper+db, not per node. A wrapper instance narrates a whole drain backlog
-  // against one db, so we lazily resolve `loadUserMarkdown(db)` on the first
-  // container narration and reuse it. `req.userContext` (threaded by the
-  // orchestrate entry / drainer) takes precedence when present so explicit
-  // overrides still win; otherwise we load from identity. This is the fix for
-  // the bug where the 3 container narrate sites hardcoded `userContext:
-  // undefined`, so "Ethan Gabis" never reached the day/cluster/week USER block
-  // even though the atom path already got identity via `opts.user`.
+  // The user's identity block is loaded once per wrapper and DB, at the first container
+  // narration, because a wrapper narrates a whole backlog. `req.userContext` wins when present.
   let cachedUserContext: string | undefined;
   let userContextLoaded = false;
   const resolveUserContext = (db: Database, req: NarrateRequest): string | undefined => {
@@ -262,7 +239,7 @@ async function narrateNonAtom(
     return { ok: true, content: "", summary: "", abandoned: true, elapsedMs: Date.now() - t0 };
   }
 
-  // Legacy path — unchanged (week grain only).
+  // Weeks only.
   const renderCtx: RenderContext = {
     user: identity,
   };
@@ -315,24 +292,16 @@ async function narrateNonAtom(
 }
 
 // ---------------------------------------------------------------------------
-// Recursive day-grain handler (FRACTAL_CLUSTERS=1).
+// Recursive day handler: clusters bottom-up, then the day, in one pass.
 //
-// Single-pass narration of an entire day's cluster tree:
-//   atoms (already narrated) → bottom-up walk → cluster narrations →
-//   day narration. No multi-pass convergence; no orphan parent_coord refs.
-//
-// Fingerprint reuse: each cluster's `stats.atom_fingerprint` is the sha1
-// of its sorted atom coords (first 16 hex chars). The day's
-// `stats.child_fingerprint` is the sha1 of its sorted child
-// `coord:atom_fingerprint` pairs. Matching fingerprint → skip the LLM call
-// for that lego (the content is already correct).
+// `stats.atom_fingerprint` of a cluster is the sha1 of its sorted atom coords (16 hex chars), and
+// `stats.child_fingerprint` of the day is the sha1 of its sorted `coord:atom_fingerprint` pairs.
+// An unchanged fingerprint means the text is still right, so the model is not called.
 // ---------------------------------------------------------------------------
 
-// Transient-fault belt for multi-hour catchups (2026-07-02): narrateAtom's
-// internal MAX_RETRIES covers validator misses (parse/schema/cite) only — a
-// TRANSPORT error (Ollama timeout/reset under GPU load) surfaced as !ok once
-// and permanently failed the atom mid-walk (17 atoms on a 3h run, retry_count
-// 0). Three spaced attempts before the caller may markFailed; still serial.
+// narrateAtom retries bad output itself, but not a failed request (an Ollama timeout or reset
+// under load). Without these three tries with a pause, one such error would mark the atom as
+// failed for good.
 async function narrateAtomRetrying(
   db: Database,
   lego: LegoRow,
@@ -359,21 +328,13 @@ async function narrateDayRecursive(
 ): Promise<NarrateResponse> {
   const t0 = Date.now();
 
-  // 1. Pull atoms for this day's window (time-based; invariant under reshape).
-  //    Catchup day-by-day (2026-06-03): when narrateLeaves is TRUE (catchup),
-  //    the day handler runs BEFORE its atoms are narrated, so we build the tree
-  //    from every atom that WILL be narrated (any non-'failed' state). A
-  //    'failed' atom is a real error the walk can't fix — excluding it keeps
-  //    cluster boundaries identical to a clean run.
+  // 1. The atoms of this day, by time.
+  //    With narrateLeaves (catchup) the atoms are not narrated yet, so take every atom that is
+  //    not failed. A failed atom cannot be repaired here.
   //
-  //    When narrateLeaves is FALSE (LIVE), use the ORIGINAL state='done' query:
-  //    a still-pending atom (e.g. a gap-atom whose last event landed within
-  //    gap_sec of local midnight while the day already closed) is NOT in the
-  //    tree at all. The walk therefore never narrates+closes it early — leaving
-  //    it for the atom-grain drain phase, and letting a later straggler within
-  //    its gap window EXTEND the same atom rather than split into a next-day
-  //    atom. This fully restores pre-patch LIVE behavior (premise: LIVE
-  //    unchanged).
+  //    Without it (live) take only done atoms. An atom that ended shortly before midnight can
+  //    still be open: a late event may extend it. If the day walk narrated it now, that event
+  //    would start a second atom on the next day.
   const atomStateClause = narrateLeaves ? "state != 'failed'" : "state = 'done'";
   const atomRows = db.query(
     `SELECT coord, start_ts, end_ts FROM legos
@@ -395,15 +356,9 @@ async function narrateDayRecursive(
     return { ok: true, content: "", summary: "", elapsedMs: Date.now() - t0 };
   }
 
-  // 3. Bottom-up recursive walk over the day's DIRECT CHILDREN.
-  //    The day-root itself is NOT a cluster — it's the day lego. Walking
-  //    `tree` directly (the root) would compute `clusterCoord = serializeCoord('session', tree.startTs)`
-  //    and reparent every top-level child under that phantom cluster.
-  //    Bug observed 2026-05-28: D-22 had 5 real top-level clusters but
-  //    they all got parent_coord = S-(day's first atom time), leaving the
-  //    day with 1 direct child and a 1-sentence day narration that
-  //    collapsed multiple distinct arcs. Fix: iterate tree.children with
-  //    parentCoord = dayLego.coord directly.
+  // 3. Walk the day's direct children bottom-up. The root of the tree is the day itself, not a
+  //    cluster: walking it as one would put a phantom cluster between the day and its children,
+  //    and the day would be narrated from a single item.
   const visited = new Set<string>();
   if (tree.kind === "internal") {
     for (const child of tree.children ?? []) {
@@ -466,12 +421,9 @@ async function narrateDayRecursive(
   //    but day's own stats are what we need for the fingerprint check).
   const freshDay = getLegoByCoord(db, dayLego.coord) ?? dayLego;
 
-  // 6. Build day items from direct children (clusters + loose atoms parented
-  //    to day, time-ordered). Gate on state='done' ONLY (Task 2.1 anti-drop):
-  //    a done child with EMPTY content (a terse atom, a deterministic render
-  //    that yields nothing, a born-vague turn) must STILL appear as a
-  //    structural #N row — dropping it silently erases that thread from the
-  //    day narration. The old `content != ''` filter caused exactly that.
+  // 6. The day's items: its direct children (clusters and loose atoms) in order of time. The only
+  //    test is state='done'. A done child with empty text still gets its #N row; without it the
+  //    day would lose that thread without notice.
   const directChildren = db.query(
     `SELECT coord, grain, start_ts, end_ts, content, summary, stats
      FROM legos
@@ -572,15 +524,9 @@ async function walkCluster(
   signal?: NarratingSignal,
 ): Promise<void> {
   if (node.kind === "leaf") {
-    // Singleton atom inlined at this parent. Catchup day-by-day (2026-06-03):
-    // when narrateLeaves (catchup) and the atom is not already done, narrate it
-    // here (co-located with its cluster, in global start_ts order), THEN set
-    // parent_coord. When narrateLeaves is FALSE (LIVE), do NOT narrate in the
-    // walk — the tree was built from state='done' atoms only, so a leaf here is
-    // already done; just re-parent it (the ORIGINAL LIVE behavior: tree from
-    // done atoms; re-parent done atoms only; never narrate in the walk). This
-    // is what keeps a pending near-midnight atom from being closed early and a
-    // later straggler from splitting into a separate next-day atom.
+    // A single atom directly under this parent. In catchup it is narrated here if it is not done.
+    // In live use the tree has only done atoms, so only the parent changes. That keeps an atom
+    // near midnight open for late events.
     if (node.atomCoord) {
       const lego = getLegoByCoord(db, node.atomCoord);
       // IDEMPOTENT: skip atoms already done (live narrated them; a re-run
@@ -641,11 +587,9 @@ async function walkCluster(
     await walkCluster(db, child, clusterCoord, identity, userContext, visited, onProgress, narrateLeaves, signal);
   }
 
-  // Children persisted — fetch THIS cluster's direct children. Gate on
-  // state='done' ONLY (Task 2.1 anti-drop): a done child with an EMPTY summary
-  // must STILL appear as a structural #N row, otherwise the cluster narration
-  // silently loses that thread. The old `summary != ''` filter dropped it.
-  // `summary` is therefore now nullable here — the body-builder uses `?? ""`.
+  // Children are stored, so fetch the direct children of this cluster. The only test is
+  // state='done': a child with an empty summary still gets its #N row. `summary` can therefore
+  // be empty here.
   const childRows = db.query(
     `SELECT coord, summary, start_ts, end_ts FROM legos
      WHERE parent_coord = ? AND state='done'
@@ -683,9 +627,8 @@ async function walkCluster(
     return;
   }
 
-  // No fingerprint match — build items and narrate. `?? ""` because the gate
-  // above (Task 2.1) no longer filters empty/NULL summaries, so a done child
-  // may now carry an empty summary; it still gets its #N structural row.
+  // No fingerprint match: build the items and narrate. `?? ""` because a done child can have an
+  // empty summary.
   const items = childRows.map((c, i) =>
     `#${i + 1} ${fmtLocalHM(c.start_ts)}-${fmtLocalHM(c.end_ts)} — ${c.summary ?? ""}`
   ).join("\n");
@@ -716,15 +659,10 @@ async function walkCluster(
   }
 
   if (!response.ok) {
-    // Narration failed (call error/timeout, or output unrecoverable even by
-    // parseStrictJson's extractEnvelope salvage). Don't persist a broken cluster —
-    // but DON'T strand its children either: re-parent them to the GRANDPARENT
-    // (mirroring the two abandon paths above). Without this, the children keep
-    // parent_coord = this never-persisted coord and narrateDayRecursive's orphan
-    // safety-net (step 4b) sweeps them to the DAY ROOT — the ">11 direct children"
-    // tree corruption (observed twice: ש"ח JSON break on D-2026-06-03, whitespace
-    // output degeneration on D-2026-06-09). visited.delete so a stale lego at this
-    // coord from a prior run is cleaned up rather than kept as a phantom.
+    // The narration failed. Do not store a broken cluster, but do not lose its children either:
+    // give them to the grandparent, like the two abandon paths above. They would otherwise point at
+    // a coord that does not exist, and step 4b would move them to the day itself, which can put more
+    // than 11 children there. visited.delete lets the cleanup remove an older cluster at this coord.
     db.prepare(
       `UPDATE legos SET parent_coord = ?, updated_ts = strftime('%s','now')
        WHERE parent_coord = ?`,

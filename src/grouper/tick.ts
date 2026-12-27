@@ -1,13 +1,5 @@
-// Tick grouper. Deterministic, bounded narration units.
-//
-// The tick is the atomic narration unit. Every event lands in a 15-minute window
-// aligned to the unix epoch. No matter how long a session runs, each tick is
-// always bounded in size — the narrator never sees more than ~15 min of
-// messages in one call.
-//
-// Session legos roll up from tick summaries (not from raw events). So a 4-hour
-// "session" that would have been 362 messages becomes ~16 tick narrations
-// followed by one rollup narration of those 16 summaries.
+// Groups events into 15-minute windows aligned to the unix epoch. Ticks are not stored as legos;
+// splitSessions() uses them to find the gaps between sessions and to align session boundaries.
 
 import type { Event } from "../types";
 

@@ -1,6 +1,4 @@
-// JSON-mode Ollama client for atom narration. Hermes 4.3 36B as primary.
-// Decision 8.x: temp 0, num_ctx 16384, num_predict 4096, keep_alive 10m,
-// repeat_penalty 1.1, repeat_last_n 512, per-atom timeout 600s.
+// JSON-mode Ollama client for the narration of every grain.
 
 import * as http from "node:http";
 import { appendFileSync } from "node:fs";
@@ -8,26 +6,15 @@ import { URL } from "node:url";
 import { ATOM_DEFAULT_MODEL } from "./model";
 
 const DEFAULT_HOST = process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434";
-// 1800s (30 min) per call. We use node:http instead of Bun's fetch because
-// Bun's fetch has a hardcoded 5-min request ceiling (bun#16682) that can't
-// be overridden via fetch options, env vars, or AbortController (which only
-// shortens the limit). The 5-min ceiling manifested as Ollama "500 | 5m0s"
-// GIN log entries — misleading because Ollama itself has no inference
-// deadline; the client (Bun fetch) was disconnecting at 5min and Ollama
-// logged the cancelled request. node:http has no default request timeout,
-// so our AbortController-driven timeoutMs is the actual ceiling. Large
-// session prompts (e.g. S-21707, 334 atoms ≈ 25K tokens) legitimately need
-// 8-12 min to complete on M4 Pro with Qwen3-30B-A3B.
+// 30 minutes per call: a session prompt of about 25K tokens can take 8 to 12 minutes on a laptop.
+// node:http is used because Bun's fetch ends every request after 5 minutes (bun#16682) and has no
+// option to change that. Ollama then logs a misleading "500 | 5m0s" for the cancelled request.
 const DEFAULT_TIMEOUT_MS = 1_800_000;
-// ATOM_DEFAULT_MODEL already handles ENGRAM_ATOM_MODEL → ENGRAM_MODEL →
-// config.json → QWEN_LOCKED. Don't double-check env here.
+// ATOM_DEFAULT_MODEL already applies the env variables and the config (see model.ts).
 const RESOLVED_MODEL = ATOM_DEFAULT_MODEL;
-// Default context window. Lowered from 262144 on 2026-05-24 — that ceiling
-// forced ollama to allocate KV cache for the full window upfront, pushing
-// the model into CPU-spill on M4 Pro (measured: 41% CPU / 59% GPU →
-// 2.9 tok/s vs expected 30-50 tok/s). 32768 covers every observed grain
-// (atom ~5K, day ~6-10K, session up to ~30K for dense days) with headroom
-// and fits 100% GPU for qwen3:30b-a3b-instruct-2507-q4_K_M on 64GB unified.
+// Default context window. Ollama reserves memory for the whole window at once: 262144 pushed part
+// of the model onto the CPU and made it many times slower. 32768 is enough for every grain and
+// fits on the GPU of a machine with 64 GB.
 const DEFAULT_NUM_CTX = 32768;
 
 export interface AtomCallOpts {
@@ -65,16 +52,12 @@ export type AtomCallOutcome =
   | { ok: false; failure: AtomCallTimeout | AtomCallNetworkError };
 
 // =============================================================================
-// QWEN3.6 PROMPT EXPERIMENT (env-gated, 2026-06-11) — ENGRAM_QWEN36_PROMPTS=1
+// Prompt changes for qwen3.6
 // =============================================================================
-// The final tuned prompt config for the qwen3.6:35b-a3b A/B (7 replay rounds). Applied at this chokepoint
-// so the prompt FILES stay untouched and the locked model's behavior is
-// byte-identical when the env is unset. Three in-place edits (actor-parens
-// alignment; cluster TECHNIQUE actor requirement; cluster example actor) plus
-// per-grain end-positioned rule blocks (qwen3.6 obeys by recency and has a
-// small instruction budget — integrated-only placement was proven weaker).
-// Anchors are matched softly: a missed anchor warns once and skips, never
-// throws (a prompt-file edit must not crash production narration).
+// Applied here, so the prompt files stay the same for every model. Three edits in place (actor
+// names in parentheses; two in the cluster prompt) and a block of rules at the end of each grain's
+// prompt, because qwen3.6 follows the last instructions best. A missing anchor text logs one warning
+// and is skipped: an edit of a prompt file must not stop narration.
 
 const Q36_ENVELOPE = `
 
@@ -163,8 +146,8 @@ export function applyQwen36PromptPatch(system: string, grain?: string): string {
     "B3-actor-parens",
   );
   if (grain === "session") {
-    // C1 — every thread sentence names its actor (TECHNIQUE position binds;
-    // an appended bullet alone was proven not to)
+    // Every thread sentence has to name its actor. The rule stands here because the model ignored it
+    // as an extra bullet at the end.
     system = q36Replace(
       system,
       "(2) For EACH thread write ONE complete sentence: its key anchor (a file,\n" +
@@ -201,34 +184,24 @@ export async function callOllamaForAtom(
   user: string,
   opts: AtomCallOpts = {},
 ): Promise<AtomCallOutcome> {
-  // QWEN3.6 experiment gate — the tuned prompts FOLLOW the model: they apply
-  // whenever the effective model is a qwen3.6 variant (config.json "model" or
-  // env override), or when forced via ENGRAM_QWEN36_PROMPTS=1. Reverting the
-  // model in config reverts the prompts with it; the locked model is
-  // byte-identical either way.
+  // The prompt changes follow the model: they apply to every qwen3.6 variant, or to any model with
+  // ENGRAM_QWEN36_PROMPTS=1. Another model gets the unchanged prompts.
   const effectiveModel = opts.model ?? RESOLVED_MODEL;
   if (process.env.ENGRAM_QWEN36_PROMPTS === "1" || effectiveModel.startsWith("qwen3.6")) {
     system = applyQwen36PromptPatch(system, opts.traceCtx?.grain);
   }
-  // Hebrew gershayim normalization — the single point every grain's narration
-  // funnels through. A Hebrew acronym (ש"ח, ארה"ב, צה"ל …) is typed with an ASCII
-  // double-quote, which is a JSON string delimiter — so the model stops generating
-  // at the token (the summary truncates) and/or emits unparseable JSON. No
-  // downstream fix recovers it (proven: soft `format:"json"` AND strict schema-
-  // constrained decoding both still truncate). Swapping the ASCII `"` — raw, or the
-  // `\"` that atom-render's clean() escapes it to — for the real gershayim ״ (U+05F4)
-  // before the model sees it lets the summary complete. Only `[hebrew]"[hebrew]` is
-  // touched, so a real quotation mark around a Hebrew phrase ("שלום") is left alone.
-  // raw_events is untouched; this rewrites the model's INPUT only.
+  // Hebrew acronyms (ש"ח, ארה"ב, צה"ל) are typed with an ASCII double quote, which is also the JSON string
+  // delimiter: the model stops at the token or returns JSON that does not parse. Neither `format:"json"`
+  // nor a strict schema prevents it. So replace the quote (raw, or escaped as `\"` by atom-render's
+  // clean()) with the real gershayim ״ (U+05F4) in the prompt of every grain. Only
+  // `[hebrew]"[hebrew]` matches, so a quotation mark around a Hebrew phrase stays. The stored events do
+  // not change.
   user = user.replace(/([א-ת])\\?"([א-ת])/g, "$1״$2");
   const host = opts.host ?? DEFAULT_HOST;
   const model = opts.model ?? RESOLVED_MODEL;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  // Bumped 4096 → 8192 (2026-05-25): atoms with heavy markdown source
-  // (multi-day analysis agent_said events, narration audits, etc.) were
-  // hitting the 4096 token ceiling mid-JSON, producing truncated output
-  // that failed parseStrictJson. 8192 covers ~99% of atoms; bumping further
-  // would risk encouraging the model to fill the space rather than be terse.
+  // 4096 tokens cut long outputs off in the middle of the JSON. More than 8192 would invite the
+  // model to write more than it needs.
   const numPredict = opts.numPredict ?? 8192;
   const numCtx = opts.numCtx ?? DEFAULT_NUM_CTX;
 
@@ -249,11 +222,9 @@ export async function callOllamaForAtom(
     ],
     options: {
       temperature: 0,
-      // num_ctx default 32768 (was 262144 — too large, forced CPU spillover
-      // on M4 Pro because ollama allocates the full KV cache upfront, not
-      // by actual usage). 32K covers all observed grain sizes with headroom
-      // (atom ~5K, day ~6-10K, session up to ~30K). Override per-call via
-      // opts.numCtx if a session legitimately exceeds 32K.
+      // Ollama allocates the cache for the whole window at once, and 262144 pushed the model partly to
+      // the CPU. 32K is enough for every grain (atom ~5K, day ~10K, session up to ~30K). A caller can
+      // raise it with opts.numCtx.
       num_ctx: numCtx,
       num_predict: numPredict,
       repeat_penalty: 1.1,

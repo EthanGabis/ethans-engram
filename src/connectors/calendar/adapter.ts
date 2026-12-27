@@ -1,12 +1,7 @@
 #!/usr/bin/env bun
-// Calendar adapter. Fetches a private iCal URL from creds (or — deprecated —
-// from config.sources.calendar.ical_url), parses VEVENT entries via the
-// shared ingestor, emits event_scheduled NDJSON on stdout.
-//
-// Pre-Phase-1.6 layout: this file lived at scripts/adapters/calendar.ts and
-// did its own inline iCal parsing. Phase 1.6 moved the file into the
-// colocated calendar connector and extracted the per-event normalize into
-// `./normalize.ts`. The legacy path now contains a stub that delegates here.
+// Calendar adapter. Fetches a private iCal URL from the creds file (or from the deprecated
+// config.sources.calendar.ical_url), parses the VEVENT entries with ./normalize.ts and prints
+// event_scheduled NDJSON on stdout.
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,9 +10,7 @@ import { loadConfig } from "../../config";
 import { calendarIngestor } from "./normalize";
 import type { Event } from "../../types";
 
-// Re-export so tests that import { parseIcal } from "../../scripts/adapters/calendar"
-// keep working via the legacy stub's `export *` — Phase 2.2 removes the stub
-// outright and tests will need to import from this file directly.
+// Re-exported for the tests.
 export { parseIcal } from "./normalize";
 
 // ---------------------------------------------------------------------------
@@ -53,7 +46,7 @@ function resolveIcalUrl(): string | undefined {
     }
   }
 
-  // Fallback: legacy config key (deprecated — run `engram auth calendar` to migrate)
+  // Fallback: the deprecated config key (run `engram auth calendar` to migrate)
   const cfg = loadConfig();
   const icalUrl = cfg.sources?.calendar?.ical_url;
   if (icalUrl) {
@@ -65,8 +58,7 @@ function resolveIcalUrl(): string | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// Public entry point — also called in-process by the stub at the legacy
-// scripts/adapters/calendar.ts path.
+// Public entry point, also called in-process by the tests.
 // ---------------------------------------------------------------------------
 
 export interface RunCalendarAdapterOpts {
@@ -101,7 +93,7 @@ export async function runCalendarAdapter(
 
   let text: string;
   try {
-    // I8: 30s fetch timeout — prevents hung daemon tick on slow/unresponsive iCal server
+    // 30s timeout, so a slow iCal server cannot block the daemon
     const res = await fetch(icalUrl, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) {
       process.stderr.write(`calendar adapter: HTTP ${res.status} fetching iCal URL\n`);

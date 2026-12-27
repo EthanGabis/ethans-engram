@@ -72,7 +72,7 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
 
   await updateConfig("sources.gmail.connected", true);
 
-  // Phase 6: auto-seed user identity from gmail creds (best-effort)
+  // Seed the user identity from the Gmail creds (best effort)
   try {
     const credsPath = process.env.ENGRAM_GMAIL_CREDS ?? join(homedir(), ".engram", "gmail.creds.json");
     if (existsSync(credsPath)) {
@@ -113,11 +113,8 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
           if (!safeToWrite) {
             try {
               const existing = readFileSync(userMdPath, "utf-8");
-              // Recognize all auto-rendered prefixes (current and legacy grandfathered).
-              // "# Journal-keeper:" — current compact shape (post-voice-lock)
-              // "# About the journal-keeper" — prior auto-rendered shape
-              // "# You" — legacy shape from before third-person voice lock
-              // Hand-rolled user.md files starting with anything else are preserved.
+              // Overwrite only files that engram rendered; these are the headings it has used. A
+              // user.md that starts with anything else was written by hand and stays.
               const isAutoShape =
                 existing.trimStart().startsWith("# About the journal-keeper") ||
                 existing.trimStart().startsWith("# Journal-keeper:") ||

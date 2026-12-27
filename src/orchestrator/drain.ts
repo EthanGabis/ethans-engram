@@ -1,14 +1,11 @@
 // Drainer — the orchestrator's narration loop.
 //
-// Iterates dirty legos in strict grain order (atom → session → day →
-// week) within one pass. Multiple passes run until backlog is empty, all
-// budgets exhausted, or no progress is made.
+// Narrates dirty legos in grain order (atom → day → week). Passes repeat until nothing is dirty
+// or MAX_DRAIN_PASSES is reached.
 //
-// CRITICAL: serial within each grain. The for-of-await pattern below is
-// load-bearing — do NOT use Promise.all here. The empty-days bug's structural
-// fix depends on each lego's narration completing before the next starts, so
-// propagateUpward sees consistent state. Optimizing for parallel narration
-// breaks this invariant and re-introduces the bug class.
+// One lego at a time: do not use Promise.all here. A day reads the summaries of its children, and
+// propagateUpward marks it dirty when a child is done, so a child must be finished before its
+// parent starts. Parallel narration produces empty days.
 
 import type { Database } from "bun:sqlite";
 import type { Grain } from "./coord";
@@ -94,22 +91,16 @@ export const DEFAULT_BUDGETS: GrainBudgets = {
   week: 100,
 };
 
-/** Max retries before transitioning dirty → failed. Spec default = 10. */
+/** Max retries before dirty → failed. */
 export const MAX_RETRIES = 10;
 
-/** Max drain-loop iterations before bailing. Spec default = 25. */
+/** Max drain-loop passes. */
 export const MAX_DRAIN_PASSES = 25;
 
-// Sessions are NOT drainer-managed — the day-grain handler narrates them
-// recursively in one pass (see narrator-wrapper.ts::walkCluster). Cluster
-// legos are direct-written as state='done' inside the day handler, bypassing
-// the drainer. Dropping 'session' from GRAIN_ORDER prevents the multi-pass
-// convergence dance where the day narrates first with sparse input, sessions
-// narrate next, then the day re-narrates. Single-pass: cleaner, faster, no
-// orphans. Tick was removed entirely in Phase 9 of the V7 migration.
-// DrainableGrain narrows Grain to the subset the drainer actually iterates.
-// Sessions are direct-written by the day handler (state='done' from the
-// outset, bypassing drain). Tick remains in coord.ts:Grain until Phase 13.
+// The grains that the drain loop narrates. Sessions are missing on purpose: the day handler
+// narrates its clusters itself, bottom-up in one pass, and stores them as done
+// (narrator-wrapper.ts walkCluster). As a separate grain, the day would be narrated twice: once
+// before its sessions and once after.
 type DrainableGrain = "atom" | "day" | "week";
 const GRAIN_ORDER: DrainableGrain[] = ["atom", "day", "week"];
 
@@ -118,11 +109,11 @@ export interface DrainOptions {
   log?: (msg: string) => void;
   identity?: unknown;
   userContext?: string;
-  /** Catchup day-by-day (2026-06-03). When true, the drain loop runs the
-   *  chronological per-day branch: getDirtyDayWindows ASC → narrateOne(day)
-   *  (whose day handler narrates that day's atoms cluster-by-cluster) → weeks
-   *  last. Default false → the original grain-batched loop (LIVE — atoms drain
-   *  promptly for prompt latency). Catchup sets true; live omits it. */
+  /**
+   * Catchup sets this: work through the days in order of time (getDirtyDayWindows), where the day
+   * handler also narrates that day's atoms, and narrate the weeks last. The default, for live use,
+   * goes grain by grain, so new atoms are narrated soon.
+   */
   dayPartitioned?: boolean;
   /** Optional progress sink — receives day_start/day_done from this loop and,
    *  threaded into the narrator wrapper, item_done/cluster_done from the day
@@ -176,16 +167,12 @@ export async function drainDirty(
     log(`[drain] pass ${pass} — ${countDirty(db)} dirty legos`);
 
     if (opts.dayPartitioned) {
-      // ---- CATCHUP: chronological, one day at a time, cluster-by-cluster ----
-      // getDirtyDayWindows is ORDER BY start_ts ASC (HARD contract). One
-      // narrateOne(day) call runs narrateDayRecursive, which narrates that
-      // day's not-yet-done atoms cluster-by-cluster, then the clusters, then
-      // the day. No atom-grain phase exists here — an in-window atom is
-      // narrated in exactly one place (the day walk).
+      // ---- catchup: one day at a time, in order of time ----
+      // getDirtyDayWindows sorts by start_ts ASC, and this loop depends on it. narrateOne(day) runs
+      // narrateDayRecursive, which narrates the day's atoms, then its clusters, then the day. There is
+      // no separate atom phase, so each atom is narrated in one place only.
       const dayWindows = getDirtyDayWindows(db);
-      // Visible plain-log marker (R4, 2026-06-03) so the day-partitioned path
-      // is observable WITHOUT ENGRAM_PROGRESS_NDJSON. Distinguishes catchup's
-      // chronological drain from the grain-batched `[drain]   <grain>:` lines.
+      // Logged so that a plain log also shows which of the two loops runs.
       log(`[drain] day-partitioned: ${dayWindows.length} days`);
       for (const dw of dayWindows) {
         const dayLego = getLegoByCoord(db, dw.coord);
@@ -224,9 +211,8 @@ export async function drainDirty(
         }
       }
     } else {
-      // ---- LIVE: original grain-batched loop — atoms drain promptly. UNCHANGED. ----
-      // STRICT SERIAL ORDER per grain. DO NOT parallelize — this is the
-      // structural fix for the empty-days bug. See drain.ts header comment.
+      // ---- live: grain by grain ----
+      // One at a time, see the header.
       for (const grain of GRAIN_ORDER) {
         const budget = budgets[grain];
         const dirtyLegos = getDirtyLegos(db, grain, budget);
@@ -253,13 +239,8 @@ export async function drainDirty(
 }
 
 // ---------------------------------------------------------------------------
-// applyOutcome — shared success/retry/failed/abandoned handling for one lego.
-//
-// Extracted (2026-06-03) from the inline drain block so the live grain-batched
-// branch and the catchup day-partitioned branch handle outcomes identically.
-// Mutates `result`, runs propagateUpward on success (on the lego as passed —
-// for a day it dirties the week, for an atom in the live branch it dirties the
-// day), and emits a day_done progress event on a day-grain success.
+// applyOutcome — success, retry, failure and abandoned handling, shared by both loops.
+// Updates `result`, marks the parent dirty on success, and reports day_done for a day.
 // ---------------------------------------------------------------------------
 
 function applyOutcome(
@@ -287,7 +268,7 @@ function applyOutcome(
   } else if (outcome.kind === "abandoned") {
     // Lego was deleted (no content worth narrating). Do NOT propagate — the
     // parent's child-fetch SQL will simply not see this row. Track the
-    // deletion for observability + the prod sanity check.
+    // deletion so that the caller can report it.
     result.abandoned.push({ coord: lego.coord, grain, reason: outcome.reason });
     log(`[drain]     abandoned ${lego.coord} (${outcome.reason})`);
   } else if (outcome.kind === "skip") {
@@ -408,11 +389,7 @@ function childGrainOf(grain: Grain): Grain | null {
     case "session": return "atom";   // cluster legos roll up atom children directly
     case "day":     return "session";
     case "week":    return "day";
-    // "tick" remains in the Grain union until Phase 13 narrows it. The
-    // drainer never sees tick legos under V7 (closeReadyWindows no longer
-    // creates them and isSingletonTick is gone), so this branch is dead
-    // code; return null defensively to satisfy exhaustiveness without
-    // claiming a parent relationship.
+    // "tick" is in the Grain union but no tick lego exists, so there is no child grain to return.
     default:        return null;
   }
 }

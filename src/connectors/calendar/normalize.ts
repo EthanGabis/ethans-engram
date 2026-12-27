@@ -7,10 +7,7 @@
 // Subjects:
 //   - each ATTENDEE → person · participant
 //
-// Dumb-system: no parsing heuristics, no importance classification — just a
-// faithful translation of source fields. Extracted from
-// scripts/adapters/calendar.ts as part of the connector-colocation refactor
-// (Phase 1.6).
+// No heuristics and no importance classification, only a direct translation of the source fields.
 
 import { parseICS } from "node-ical";
 import type { Event, IngestContext, Ingestor, Subject } from "../../types";

@@ -1,15 +1,11 @@
 // src/orchestrator/catchup-scan.ts
 //
-// Gmail spam scoring for the `--full` catchup review. Scores the STORED gmail
-// events for the rebuild window (scanGmailFromDb — NOT the live IMAP scan) and
-// returns a review: the senders engram PROPOSES to hide (score>=50) plus the
-// borderline ones (20-49) the user may want to add.
+// Gmail spam scoring for the `--full` catchup review. Scores the stored gmail events of the window
+// (scanGmailFromDb, no IMAP) and returns the senders that engram proposes to hide (score>=50) plus
+// the borderline ones (20-49) that the user may want to add.
 //
-// The `--full` catchup is ONE continuous process: it emits this review inline on
-// stdout, waits for the agent's approval (accept / unhide / add), applies the
-// final hide set, then continues narrating — no second command, no marker.
-//
-// Lives outside daemon.ts on purpose.
+// The daemon prints this review, waits for the approval and applies the final hide set, all in one
+// process.
 
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";

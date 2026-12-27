@@ -65,13 +65,11 @@ function normalizeModel(model: string | undefined | null): string | null {
 /**
  * Resolve a cwd path to the enclosing project root.
  *
- * Strategy (dumb-system, no heuristics):
- *   1. Walk up from cwd looking for concrete project markers (.git, package.json, etc).
- *      The basename of the first directory that contains one is the project id.
- *   2. Fallback: regex on /Projects/<X>[/<Y>] for cwds whose filesystem has moved
- *      since the transcript was recorded.
+ *   1. Walk up from cwd to the first directory with a project marker (.git, package.json, ...).
+ *      Its basename is the project id.
+ *   2. Otherwise match /Projects/<X>[/<Y>] in the path, for a directory that no longer exists.
  *
- * Cached per cwd to avoid stat-storming during ingestion.
+ * The result is cached per cwd, so that an import does not check the same directories again.
  */
 const PROJECT_MARKERS = [".git", "package.json", "pyproject.toml", "Cargo.toml", "go.mod", "deno.json"];
 const projectCache = new Map<string, string | null>();
@@ -193,16 +191,12 @@ export const claudeIngestor: Ingestor = {
       const ts = Math.floor(new Date(line.timestamp).getTime() / 1000);
       if (!Number.isFinite(ts)) continue;
 
-      // Drop hook/system-injected turns generically (Task 1.1, 2026-06-04): the
-      // transcript marks them isMeta:true (a typed turn has it undefined). This
-      // is the clean general hook drop for FUTURE ingests; the load-bearing drop
-      // for EXISTING raw_events is affectsNarration (isMeta isn't persisted).
+      // Drop turns that a hook or the system injected; the transcript marks them isMeta:true.
+      // isMeta is not stored on the event, so affectsNarration also detects them by content.
       if (line.isMeta === true) continue;
 
-      // Canonical-branch gate (escape-edit fix, 2026-06-10): when the caller
-      // supplies the transcript's live-branch uuid set (computeCanonicalUuids),
-      // skip abandoned-branch lines — messages the user edited away or typed
-      // and discarded. Sidechain lines are always in the set (pass-through).
+      // Skip lines that are not on the transcript's live branch (computeCanonicalUuids): messages
+      // that the user edited away or never sent. Sidechain lines are always in the set.
       if (
         ctx?.canonicalUuids &&
         typeof line.uuid === "string" &&
@@ -216,9 +210,8 @@ export const claudeIngestor: Ingestor = {
         // Skip runtime-wrapping turns that Claude Code emits as fake user messages
         // (skill loaders, slash-command expansions, hook output reminders).
         if (isSystemInjected(text)) continue;
-        // Drop machine/protocol noise by CONTENT (hooks, interrupts, subagent
-        // protocol + spec briefs) so re-fetches don't re-store them. The same
-        // detection gates EXISTING events in affectsNarration. See claude-noise.ts.
+        // Drop machine noise by content (hooks, interrupts, subagent protocol). The same check in
+        // affectsNarration covers events that are already stored. See claude-noise.ts.
         if (isMachineNoise(text)) continue;
         events.push({
           ts,

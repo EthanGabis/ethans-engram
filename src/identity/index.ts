@@ -22,7 +22,7 @@ interface AliasNotePayload {
  * Aliases ordered by ts ASC; on duplicate (same kind+value), earliest wins.
  */
 export function getUserIdentity(db: Database): UserIdentity | null {
-  // Phase 1→2 bridge: config interface doesn't have user.primary yet; cast to any.
+  // The config type has no user.primary, so cast.
   const cfg = (() => {
     try { return loadConfig() as any; } catch { return null; }
   })();

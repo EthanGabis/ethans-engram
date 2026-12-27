@@ -1,43 +1,18 @@
-// Recreate one grain (and its parents) from raw_events under current rules.
+// Rebuild one grain and its parents from raw_events under the current rules.
 //
-// The MISSING PRIMITIVE between mark-dirty (content-only invalidation) and
-// full-rehydrate (cold start). Used when a structural rule changes the
-// SHAPE of a grain — e.g., MAX_SESSION_SEC tightens, ATOM_RULES revises
-// gap_sec, INACTIVITY_SEC adjusts. Existing legos at that grain have stale
-// boundaries; they need to be wiped and reconstructed from raw_events under
-// the new rules.
+// Needed when a rule changes the boundaries of a grain (MAX_SESSION_SEC, ATOM_RULES gap_sec,
+// INACTIVITY_SEC). Marking a lego dirty only narrates it again with the same start_ts and end_ts. A
+// full rehydrate rebuilds every grain and narrates atoms again that did not change.
 //
-// Why mark-dirty isn't enough: dirty just re-narrates content, keeping the
-// same start_ts/end_ts. A 5-hour mega-session marked dirty re-narrates its
-// same 5-hour window — the cap rule never gets re-applied.
+// Steps:
+//   1. Delete the legos of the grain and of all its parents in the window.
+//   2. Call onEventInserted for each raw event in the window.
+//   3. Atoms that were not deleted are not created again, because onEventInserted finds the
+//      event.id in their event_ids.
+//   4. The next drain narrates the new placeholders; the caller runs orchestrate().
 //
-// Why full-rehydrate is too heavy: walks every grain for every event, even
-// the ones whose boundaries didn't change. Burns ~90 min of LLM time
-// re-narrating atoms that should have been preserved (this is exactly the
-// 2026-05-26 90-minute lesson).
-//
-// What recreateGrain does:
-//   1. Wipe legos at the target grain AND all parents in the window
-//      (parents must regenerate because their children just changed)
-//   2. Walk raw_events in the window, calling onEventInserted for each
-//   3. The rehydrate-idempotency fix (state-machine.ts) ensures atoms at
-//      lower grains that weren't wiped are NOT re-created — onEventInserted
-//      sees the event.id already in an atom's event_ids and skips creation
-//   4. The wiped grain (+ parents) get recreated under current rules
-//
-// KNOWN LIMITATION (2026-05-26): onEventInserted is designed for live
-// ingest, so it unconditionally marks days/weeks dirty as it walks
-// events — even when those grains' BOUNDARIES haven't changed (the cap
-// affects day boundaries, not atoms). This means recreateGrain currently
-// triggers MORE re-narration than strictly necessary. The cleaner fix is
-// to export per-grain ensure functions (ensureAtomForEvent,
-// ensureDayForEvent, etc.) and have recreateGrain call only the target's
-// ensure function. Tracked as a follow-up; for now the over-eager
-// re-narration is the safer side of the tradeoff (correctness > speed).
-//
-// After recreateGrain, the orchestrator's drain picks up the new pending
-// placeholders and narrates them. No separate trigger needed — the caller
-// runs orchestrate() afterwards.
+// Known limitation: onEventInserted also marks days and weeks dirty whose boundaries did not change,
+// so more is narrated than needed.
 
 import type { Database } from "bun:sqlite";
 import { NOT_SUPERSEDED_SQL } from "../events/predicates";
@@ -78,9 +53,8 @@ function grainAndAbove(grain: Grain): Grain[] {
  * Wipe legos at `grain` (plus parents) in the given window, then re-walk
  * raw_events to reconstruct them under current rules. Returns counts.
  *
- * Atom/tick legos NOT at or above the target grain are preserved — the
- * idempotency check in onEventInserted ensures they aren't duplicated when
- * raw_events are re-walked.
+ * Atoms below the target grain are kept: the idempotency check in onEventInserted does not add them
+ * again when raw_events are walked.
  *
  * Example: applying MAX_SESSION_SEC cap to existing data.
  *   recreateGrain(db, 'session', { since: weekStart, until: now });

@@ -3,11 +3,9 @@
 // lowest common ancestor (LCA). Stored in its own table (no legos schema
 // change); edges are stable lego coords so they survive reclustering.
 //
-// Notes are LIGHTWEIGHT cross-links: the write path does NOT trigger a
-// re-narration (that costs an LLM pass). They surface on future reads via the
-// 📝/notesAt machinery and are FINDABLE through the notes_fts mirror that
-// insertNote populates. `markDirtyUp` survives for any caller that explicitly
-// WANTS a re-narration, but `engram note` no longer calls it.
+// A note does not cause a new narration, because that costs a model call. Later reads show it
+// through notesAt, and search finds it through the notes_fts mirror. A caller that does want a
+// new narration can use `markDirtyUp`.
 
 import type { Database } from "bun:sqlite";
 import { sanitizeFtsQuery } from "./index";
@@ -38,14 +36,10 @@ export function ensureNotesTable(db: Database): void {
   ensureNotesFts(db);
 }
 
-// FTS5 mirror of the notes table so `engram find` can surface notes alongside
-// legos + raw events. Like `notes` itself, this is created lazily (NOT in
-// schema.sql) — only the WRITE path (ensureNotesTable, via insertNote) ever
-// creates it; read paths stay side-effect-free and guard on existence. The
-// `content='notes'` external-content table keeps `rowid` aligned with the
-// note id, so an FTS hit maps straight back to the note row. We backfill once
-// (any unindexed note rows) rather than wire DB triggers, because the notes
-// table is hand-written by insertNote and pre-FTS rows may already exist.
+// FTS5 mirror of the notes table, so `engram find` can return notes. Created on the first write,
+// like `notes`; reads check that it exists. `content='notes'` keeps `rowid` equal to the note id.
+// Rows without an index entry are added here instead of in triggers, because the table can hold
+// notes from before the mirror existed.
 function ensureNotesFts(db: Database): void {
   db.run(`
     CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(

@@ -18,11 +18,9 @@ import { legoToDateCoord, legoCoordToDate, lookup } from "../render/tree-coord.t
 import { headlineOf, buildFocusTree, buildMonthRoots, frontierFill, renderFrontier, type FrontierNode } from "../render/tree-view.ts";
 import { redact } from "../render/redact.ts";
 
-// Week density is BUDGET-DRIVEN (2026-08-08, replacing a fixed 8-week display cap that
-// anchored an 8-item checklist on a 645-mention relationship): hottest weeks are added
-// while the rendered map fits the budget; display stays chronological. Default keeps the
-// map compact; heavy topics earn depth with the same zoom dial as every read:
-//   map "Lukas Weber" 12k
+// The number of weeks depends on the budget: the hottest weeks are added while the map fits,
+// and shown in date order. The default keeps the map short; a larger budget shows more weeks:
+//   map "Anna Weber" 12k
 const DEFAULT_MAP_BUDGET = 2500;
 const MAP_WEEKS_GUARD = 40; // pathology bound only — budget is the real limiter
 const SNIP_CAP = 160;       // per-line snippet cap — map lines stay lines
@@ -96,8 +94,7 @@ export async function renderMap(db: Database, query: string, opts: MapOpts = {})
     if (!shown.has(w)) { shown.add(w); mapTok += WEEK_BLOCK_TOK; }
   }
   const weeksChrono = [...shown].sort();
-  // The map teaches its own zoom (⚑-hint doctrine: the instruction arrives in-context, as a
-  // ready-to-run example, at the moment it's needed): the hottest shown weeks carry a zoom line.
+  // Show how to zoom, as a command that is ready to run, next to the hottest weeks.
   const zoomWorthy = new Set([...shown].sort((a, b) => (combined.get(a) ?? 1) - (combined.get(b) ?? 1)).slice(0, 3));
 
   // Month strip across the corpus span of scored nodes — the topic's silhouette.
@@ -195,13 +192,11 @@ function monthStripOf(h: HeatComputation, mark?: { start: number; end: number })
   return strip.join("").trimEnd();
 }
 
-// ── the windowed map: `map "<topic>" 8.2024` — the regular viewer, heat-steered ──
-// Ethan's shape (2026-08-08, replacing a bespoke day-rows draft): the windowed map IS the
-// tree view the agent already reads — same skeleton, same addresses, same ▣ record tier —
-// with the topic's heat doing two jobs: (1) steering the frontier budget (hot subtrees
-// expand first, hot atoms inline their records first) and (2) painting glyphs on the rows.
-// One mechanism, new meaning. Non-negotiable extra: THE STORY CONTINUES tail — a past
-// window without the thread's after-window terminus is the false-"still open" machine.
+// ── the windowed map: `map "<topic>" 8.2024` ──
+// The normal tree view for a period (same addresses, same record tier), steered by the topic: hot
+// subtrees expand first, hot atoms show their records first, and the rows carry heat marks. It ends
+// with a note when the topic continues after the window, because without it a reader would call a
+// matter open that was closed later.
 
 export type MapWindowSpec = { kind: "month" | "week" | "day"; label: string; start: number; end: number; year: number; month?: number; addr: string };
 
@@ -309,10 +304,8 @@ export async function renderMapWindow(db: Database, query: string, win: MapWindo
     mark: n.grain === "atom" ? (h.exact.has(n.coord) ? "★" : h.floor.has(n.coord) ? "☆" : undefined) : undefined,
   }));
 
-  // ⚑ HOTTEST DAY — the zoom NAVIGATES; the day's full ▣ records TESTIFY. Acid11 Reyes
-  // died exactly here: the lane zoomed the right month and never read its hottest day
-  // whole — the gate line sat deep in an attachment no serve inlined. The ⚑ pattern is
-  // the one teaching channel measured to be followed; name the day + the ready command.
+  // Name the hottest day and the command that opens it. The map only leads to the day; the
+  // evidence is in the full records of that day, and readers often stop at the month.
   if (win.kind !== "day" && !coldWin) {
     let hotDay: FrontierNode | undefined = undefined;
     let hotP = 2, hotTs = 0;

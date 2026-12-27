@@ -1,13 +1,12 @@
 #!/usr/bin/env bun
-// rhelm-genconfig.ts — generate the PER-CHARACTER engram config files (rhelm-config-<CHAR>.json).
+// Writes one engram config per character (rhelm-config-<CHAR>.json).
 //
-// The shared rhelm-config.json hardcodes Ellis's identity; rhelm-narrate.ts writes each char's
-// user.md FROM the config and rhelm-eval.ts points ENGRAM_CONFIG at it — so running character #2
-// against the shared file narrates AS ELLIS (the Yu-Xiaowei contamination class).
-// This generates one config per character: name = dir name (underscores→spaces), email = the
-// costume's MODAL address (same derivation the ingest uses, so identities always agree),
-// user_actor = first name after any title, lowercased. `sources:{}` + `meta.connected_migration_v1`
-// are kept VERBATIM — that exact shape blocks the connected-migration/live-gmail-fetch foot-gun.
+// rhelm-narrate.ts writes user.md from the config and rhelm-eval.ts sets ENGRAM_CONFIG to it, so a
+// shared file would narrate every character under one identity.
+// name = directory name with spaces, email = the most frequent address in the data (the import derives
+// it the same way), user_actor = first name without a title, in lower case. Keep `sources:{}` and
+// `meta.connected_migration_v1` as they are: together they stop the migration that would connect and
+// fetch a live Gmail account.
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { readdirSync, writeFileSync } from "node:fs";

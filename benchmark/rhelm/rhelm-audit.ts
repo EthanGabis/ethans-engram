@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
-// rhelm-audit.ts — ingest-fidelity gate BEFORE narration (free, no LLM). Re-costumes the character
-// deterministically and reconciles: costume events == raw_events == atom-covered (zero silent
-// drops), per-source coverage, and VERBATIM full-text (incl the longest note section → proves
-// section-chunking kept full content at ingest).
+// rhelm-audit.ts — checks the import before narration (free, no model). Converts the character again
+// and compares: converted events == raw_events == events covered by atoms, the counts per source, and
+// the full text, including the longest note section.
 import { Database } from "bun:sqlite";
 import { costumeCharacter } from "./rhelm-costume";
 import { join } from "node:path";

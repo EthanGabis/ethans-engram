@@ -1,24 +1,14 @@
-// Orchestrator schema — canonical source for the new-DB schema.
+// Orchestrator schema for a new DB, used by tests/orchestrator/test-helpers.ts and
+// scripts/bootstrap-new-db.ts.
 //
-// Both `tests/orchestrator/test-helpers.ts` and `scripts/bootstrap-new-db.ts`
-// use this so test schema and production schema can never drift.
-//
-// New DB has:
-//   - raw_events / event_subjects (copied from old DB at bootstrap)
-//   - legos with v6 additions: gap_sec + scope_key columns, CHECK constraints,
-//     retry_count column, 4 partial indexes
-//   - system_state (copied from old DB at bootstrap, preserves watermarks)
+//   - raw_events, event_subjects, system_state: copied from the old DB at bootstrap
+//   - legos: with gap_sec, scope_key, retry_count, parent_coord, CHECK constraints and partial indexes
 
 import type { Database } from "bun:sqlite";
 
-// SCHEMA NOTE: raw_events / event_subjects / lego_subjects / system_state
-// match PRODUCTION exactly (verified by inspecting prod DB via PRAGMA table_info).
-// Earlier drafts of this schema invented columns ("subjects" on raw_events,
-// "kind/id/role" instead of "subject_kind/subject_id/subject_role") that
-// didn't match prod — caught at integration time.
-//
-// Only `legos` is REDESIGNED with v6 additions: CHECK constraints on state
-// + grain, plus new columns `gap_sec`, `scope_key`, `retry_count`.
+// raw_events, event_subjects, lego_subjects and system_state must have the same columns as in
+// src/db/schema.sql, because bootstrap copies their rows. `legos` is stricter here: it has CHECK
+// constraints on state and grain.
 
 export const V7_SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -95,16 +85,12 @@ CREATE TABLE IF NOT EXISTS system_state (
 );
 `;
 
-/** Apply the v7 schema to a fresh database. Idempotent — safe to call on
- *  a DB that already has the schema applied. */
+/** Apply the schema. Idempotent. */
 export function applyV7Schema(db: Database): void {
   db.exec(V7_SCHEMA);
 }
 
-// Backward-compatibility aliases for callers still referencing the v6 names.
-// The schema content is the v7 superset (adds parent_coord); v6 callers get
-// the newer columns transparently, which is safe because schema is idempotent
-// and the new column is nullable.
+// Aliases for callers that use the older name.
 export const V6_SCHEMA = V7_SCHEMA;
 export function applyV6Schema(db: Database): void {
   applyV7Schema(db);

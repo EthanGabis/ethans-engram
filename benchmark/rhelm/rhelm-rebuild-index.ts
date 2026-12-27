@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
-// rhelm-rebuild-index.ts — rebuild a RHELM character's heatfind vector index WITH content-embedding.
-// The daemon builds vectors via drain-vectors.ts (summary ONLY); build-index.ts embeds atom
-// summary+content (the proven IE 18→55 lever). This copies the live DB (VACUUM INTO — a clean
-// snapshot, never touches the original the baseline run is using) then rebuilds the copy's index.
+// Rebuilds a character's vector index with the atoms' content in it. The daemon embeds only the
+// summary (drain-vectors.ts); build-index.ts embeds summary and content. It works on a copy of the
+// database (VACUUM INTO), so a run that uses the original is not disturbed.
 //
 //   RHELM_SRC=~/.engram-rag-pilot/rhelm-David_R._Ellis.db \
 //   RHELM_DB=~/.engram-rag-pilot/rhelm-David_R._Ellis-ce.db \

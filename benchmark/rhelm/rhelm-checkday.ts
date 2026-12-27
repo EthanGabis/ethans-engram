@@ -12,9 +12,8 @@ db.close();
 if (r) {
   console.log("DAY_DONE " + r.coord);
   console.log("SUMMARY: " + String(r.summary ?? "").replace(/\s+/g, " ").slice(0, 420));
-  // contamination scan: in a 10-character run the realistic leak is ANOTHER persona's identity
-  // (a stale user.md / wrong config), so flag every persona surname except this char's own —
-  // plus the historic "Xiaowei" LifeBench leftover.
+  // The narrator can mix up the characters when it reads the config of another one. Flag every other
+  // character's surname, and "Xiaowei", a name from a different dataset.
   const SURNAMES: Record<string, string> = {
     "David_R._Ellis": "Ellis", "David_Reyes": "Reyes", "Dr._Alastair_McEwan": "McEwan",
     "Dr._Elena_Markovic": "Markovic", "Dr._Elias_Romero": "Romero", "Dr._Marcus_Ellison": "Ellison",

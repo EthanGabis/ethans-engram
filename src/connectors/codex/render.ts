@@ -1,13 +1,5 @@
-// Codex timeline renderer. Turns a codex-source event into a single
-// timeline row body (used by src/render/timeline.ts's renderRow).
-//
-// Extracted from src/render/timeline.ts as part of the connector-colocation
-// refactor (Phase 1.2). Shared text helpers live in src/render/text-utils.ts.
-//
-// Codex's adapter and normalizer haven't shipped yet, but the renderer-
-// mandatory contract requires this stub to exist BEFORE the adapter lands —
-// a missing renderer would throw at first event instead of silently falling
-// back to default key-dumping.
+// Timeline renderer for Codex events. They are not imported, but the Connector type requires a
+// renderer, and without one a Codex event would show as raw JSON.
 
 import type { Event } from "../../types";
 import type { Renderer } from "../../render/timeline";

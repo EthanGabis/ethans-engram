@@ -1,12 +1,6 @@
 // Gmail auth handler — invoked by `engram auth gmail`. Prompts for IMAP host
 // / port / app password, smoke-tests an IMAP login, and persists creds to
 // $ENGRAM_GMAIL_CREDS (default ~/.engram/gmail.creds.json, mode 0600).
-//
-// Extracted from src/cli/commands/auth.ts as part of the connector-colocation
-// refactor (Phase 1.5). This is the first auth-bearing connector — the
-// `Connector.auth?` field on the colocated interface was introduced in this
-// phase. Kept here so `engram auth gmail` lives alongside gmail's other
-// per-source files (adapter, normalize, connect, detect, render).
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";

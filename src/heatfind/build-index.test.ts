@@ -56,7 +56,7 @@ test("ENGRAM_CHUNK_MAX splits an atom's content into coord#idx vectors; unset = 
   };
   const off = mk();
   await buildIndex(off, { embed: mockEmbed, dayOf, batch: 8 });
-  expect([...loadAllVectors(off).keys()].sort()).toEqual(["A", "B"]); // pre-chunk: one vector each
+  expect([...loadAllVectors(off).keys()].sort()).toEqual(["A", "B"]); // no chunks: one vector each
 
   const on = mk();
   process.env.ENGRAM_CHUNK_MAX = "80";

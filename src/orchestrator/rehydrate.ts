@@ -75,10 +75,8 @@ export function rehydrate(db: Database, opts: RehydrateOptions = {}): RehydrateR
           references: row.references_json ? JSON.parse(row.references_json) : undefined,
           active: row.active === null ? undefined : !!row.active,
         };
-        // Respect the same affectsNarration gate the live insertEvent path uses
-        // (src/db/index.ts:632). Without this, rehydrate would create lego
-        // placeholders for muted/filtered chats — those would later narrate
-        // to empty content. See feedback on 2026-05-25 for the full root cause.
+        // The same affectsNarration check as insertEvent. Without it, hidden senders would get
+        // placeholders that are then narrated from nothing.
         if (affectsNarration(event)) {
           const affected = onEventInserted(db, event);
           for (const coord of affected) legosCreatedSet.add(coord);

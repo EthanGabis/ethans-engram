@@ -18,11 +18,11 @@ const labelOf = (s: string | null, _max = 0): string => (s ?? "").replace(/\s+/g
 const glyphOf = (grain: string) => (grain === "atom" ? "·" : "▸");
 const full = (s: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
 
-/** A tree LINE = the node's first sentence only, whitespace-collapsed, ≤80 chars.
- *  The frontier renderer shows one of these per revealed node (not the full summary).
- *  Abbreviation periods (Dr./Ms./Prof./e.g.…) are NOT sentence ends — without the
- *  guard, a summary starting "Dr. Elias Romero…" headlines as just "Dr." (seen live
- *  on the map view, 2026-08-08). */
+/**
+ * One line of the tree: the node's first sentence, whitespace collapsed, ≤80 characters. The
+ * period of an abbreviation (Dr., Ms., Prof., e.g.) does not end a sentence; otherwise a summary
+ * that starts with "Dr. Anna Weber…" would show only "Dr.".
+ */
 export function headlineOf(s: string | null): string {
   if (!s) return "";
   const flat = (s.split(/\n/)[0] ?? "").replace(/\s+/g, " ").trim();
@@ -205,11 +205,9 @@ export function frontierFill(roots: FrontierNode[], budget: number, cmp?: (a: Fr
     }
   }
 
-  // RECORD tier (2026-08-08): after summary upgrades, leftover budget upgrades revealed
-  // ATOMS to their ▣ record layer — the verbatim content the narration was written FROM,
-  // inlined under the atom's row. This is what makes "records testify" affordable: before
-  // this, a 30k day read served ZERO record text (measured: the Aug-18 gate line never
-  // appeared) and testimony cost one blind leaf-visit per record.
+  // Record tier: after the summaries, the rest of the budget goes to the full text of the atoms that
+  // are shown. A large read then contains the evidence, and the reader does not have to open every
+  // atom.
   const records = new Set<string>();
   for (const n of cands) {
     if (n.grain !== "atom" || !revealed.has(n.coord)) continue;
@@ -246,9 +244,10 @@ export function renderFrontier(roots: FrontierNode[], fill: FrontierFill, out: s
   for (const root of roots) line(root, "");
 }
 
-/** The weeks of a calendar month as depth-1 FrontierNode roots (each with its day
- *  subtree one level deeper) — the month view's skeleton, extracted so the windowed
- *  map can render the SAME structure heat-steered. Returns null when no week overlaps. */
+/**
+ * The weeks of a calendar month as root nodes, each with its days one level deeper. The month view
+ * and the windowed map both use it. Returns null when no week overlaps.
+ */
 export function buildMonthRoots(db: Database, year: number, month: number): FrontierNode[] | null {
   const start = Math.floor(Date.UTC(year, month - 1, 1) / 1000);
   const end = Math.floor(Date.UTC(month === 12 ? year + 1 : year, month % 12, 1) / 1000);
@@ -311,11 +310,8 @@ export function renderTreeView(db: Database, coord: string, budget: number = 250
   const out: string[] = [];
   out.push(`you are here:  ${breadcrumb(coord)}`, "");
 
-  // LEAF: a node with no children → show its verbatim content, no tree.
-  // RECORD HEADER (2026-08-08): this is the memory's strongest layer — the deterministic
-  // verbatim render the narration was written FROM. The header sells that weight to the
-  // reader: summaries above navigate; THIS testifies. Detectors below and the fallback
-  // wrapper key on RECORD_HEADER — keep them in sync.
+  // A leaf: show its full content. The header says that this is the record itself, not a summary.
+  // Detectors below and the fallback wrapper look for RECORD_HEADER, so keep them in sync.
   if (r.children.length === 0) {
     out.push(RECORD_HEADER, r.node.content || r.node.summary || "(empty)", ...notesHere(db, r.node.coord));
     return redact(out.join("\n"));
@@ -324,10 +320,9 @@ export function renderTreeView(db: Database, coord: string, budget: number = 250
   // CONTAINER: the focus's full content is its roll-up SUMMARY (not raw content).
   out.push(`full content:`, "");
   out.push(full(r.node.summary));
-  // acid25 (the Beacon lesson, thrice-billed): a narrated summary can smooth an arc into
-  // a completion that never completed ("resent the full text"). The caution rides
-  // DIRECTLY under the paragraph that carries the authority, and speaks to statuses —
-  // the bottom footer already covers details/counts.
+  // A summary can turn an attempt into a finished act ("resent the full text"). The warning stands
+  // directly under the summary and speaks about the status of things; the footer covers details
+  // and counts.
   out.push(`(a summary can smooth an arc — completions, deliveries, and statuses ship from the ▣ records below, never from this paragraph)`);
 
   out.push(...notesHere(db, r.node.coord));
@@ -338,9 +333,8 @@ export function renderTreeView(db: Database, coord: string, budget: number = 250
   const fill = frontierFill(roots, budget);
   renderFrontier(roots, fill, out);
 
-  // SUMMARY footer (2026-06-30): this node is a roll-up, not a leaf — its summary smooths away
-  // specifics and omits granular events, so for verbatim detail or an exact count the agent must
-  // DRILL a child, never answer those from the summary. (The leaf/atom path shows the ▣ ON THE RECORD layer.)
+  // Footer of a summary: it leaves out details and small events, so for an exact quote or a count
+  // the agent must open a child.
   out.push("", `⬇ this is a ${r.node.grain} SUMMARY (roll-up) — for a verbatim detail or a "how many" count, drill one of the child addresses listed above; don't read those off this summary.`);
 
   return redact(out.join("\n"));
@@ -524,9 +518,8 @@ export function renderTreeViewWithFallback(
       body.startsWith("not found:") ||
       (body.includes(RECORD_HEADER) && body.includes("(empty)"));
     if (bodyDegenerate) continue;
-    // A far-off "nearest available" almost always means the agent typed the wrong date (often the
-    // wrong YEAR). Make the redirect LOUD and put it BEFORE the content so the agent re-checks
-    // instead of silently reading — and answering from — a totally different period (2026-06-30).
+    // A far-off "nearest" node usually means a wrong date, often a wrong year. Say so before the
+    // content, so the agent does not answer from another period.
     const gapDays = reqTs != null ? Math.abs(reqTs - fb.start_ts) / 86400 : 0;
     if (gapDays > 10) {
       return `⚠ NEAREST-AVAILABLE IS ${Math.round(gapDays)} DAYS OFF — you asked for ${dottedCoord}, but the closest narrated memory is ${fbDotted}. That gap usually means a wrong date (check the YEAR). Do NOT answer from the content below until you confirm the date; re-read the date you actually meant.\n\n(nearest available — you asked for ${dottedCoord})\n\n${body}`;

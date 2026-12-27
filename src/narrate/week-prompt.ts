@@ -47,8 +47,7 @@ export function buildWeekUserPrompt(opts: {
   items: string;     // numbered chronological day summaries
   context?: string;  // CONTEXT block (optional)
 }): string {
-  // USER → ITEMS → CONTEXT (CONTEXT placed AFTER items for recency bias;
-  // mirrors buildTickUserPrompt and buildSessionUserPrompt).
+  // CONTEXT comes after the items: the model gives more weight to what it reads last.
   const userBlock = opts.user ? `USER:\n${opts.user}\n\n` : "";
   const ctxBlock = opts.context ? `\n\nCONTEXT:\n${opts.context}` : "";
   return `${userBlock}ITEMS:\n${opts.items}${ctxBlock}`;

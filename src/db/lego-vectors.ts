@@ -1,12 +1,11 @@
-// src/db/lego-vectors.ts — auxiliary store for heatfind's per-lego embedding + baseline fingerprint.
+// Side table with the embedding and baseline of each lego, for heatfind.
 //
-// LAZY-created (NOT in schema.sql), like the `notes` table: only the WRITE path (the index-build / drain) ever creates it, so a
-// plain read never mutates prod's schema. Columns: coord PK (FK-style to legos.coord), vec (doc-mode float32[dim] BLOB), qvec
-// (query-mode float32[dim] BLOB — needed only by the DRAIN to calibrate new nodes against existing memory, NEVER loaded at query
-// time), base (the serialized Baseline fingerprint = top-M + μ/σ/n), dim, src_hash (summary hash → detect stale vectors).
+// Created on the first write, not in schema.sql, so a read never changes the DB. Columns: coord,
+// vec (document-mode float32 BLOB), qvec (query-mode float32 BLOB), base (the serialized
+// Baseline), dim, src_hash (hash of the summary, to detect stale vectors).
 //
-// Storage is LINEAR (~M floats/node) and a single-row upsert per lego (fits the narration/drain loop). QUERY-time loads vec+base
-// ONLY (loadAllVectors) — the qvec saving the reviewer asked for; the drain loads qvec separately (loadQvecs), rarely.
+// One row per lego. A query loads only vec and base (loadAllVectors). The drain also needs qvec,
+// to calibrate new nodes against existing memory, and loads it separately (loadQvecs).
 
 import type { Database } from "bun:sqlite";
 import { serializeBaseline, deserializeBaseline, type Baseline } from "../heatfind/baseline.ts";

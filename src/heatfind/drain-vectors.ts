@@ -1,14 +1,14 @@
-// src/heatfind/drain-vectors.ts — CONTINUOUS, incremental maintenance of the heatfind index (no full rebuild).
+// src/heatfind/drain-vectors.ts — keeps the heatfind index up to date without a full rebuild.
 //
-// Each call embeds only the legos whose vector is MISSING or STALE (staleOrMissing — a write-path-agnostic scan that catches
-// self-persisted atoms, drainer day/week legos, and walkCluster sessions alike, in live AND catchup). For each such node it:
-//   1. builds its OWN baseline against existing memory (cos(qvec_m, doc_n), same-day excluded), and
-//   2. FOLDS it into existing nodes' baselines via streaming insert(),
-// then upserts the new node + every touched existing node. The work list is small (a few new legos), so this is cheap even at
-// scale — O(|new| × |corpus|) dot products, no N². Embedding is OUT of the narration transaction (an Ollama hiccup can't break it).
+// Each call embeds only the legos whose vector is missing or stale (staleOrMissing, a scan that does not depend
+// on which code wrote the lego). For each such node it:
+//   1. builds its own baseline against existing memory (cos(qvec_m, doc_n), same day excluded), and
+//   2. adds it to the baselines of the existing nodes with insert(),
+// then stores the new node and every baseline that changed. The cost is O(new × all) dot products. Embedding
+// runs outside the narration transaction, so an Ollama error cannot break it.
 //
-// KNOWN LIMITATION (reviewer L2): a CHANGED summary rebuilds its own baseline + folds in its new contribution, but its OLD
-// contribution lingers in others' sketches (top-M can't remove) until a periodic full build-index. Acceptable for a min-p heatmap.
+// Known limitation: when a summary changes, its old contribution stays in the other nodes' baselines, because a
+// top-M sketch cannot remove a value. A full index build corrects it.
 
 import type { Database } from "bun:sqlite";
 import { embed as realEmbed } from "./embed.ts";

@@ -17,8 +17,7 @@ import { NOTE_TYPES } from "../events/predicates";
 export type AutoLogKind = "lego_read" | "search" | "coverage" | "stats" | "other";
 
 // Verbs that must NOT auto-log as reads (writes, daemon ops, setup verbs).
-// Mirrors the historical AUTOLOG_EXEMPT in src/cli/index.ts. Single source
-// of truth so the CLI and the kind-coverage CI guard stay in sync.
+// The CLI and the kind-coverage test both read this list.
 export const AUTOLOG_EXEMPT: ReadonlySet<string> = new Set<string>([
   "note", "skill", "config", "init", "help", "stats", "coverage", "status",
   "ingest", "adapter", "narrate", "snapshot",
@@ -86,21 +85,15 @@ export const KIND_BY_CMD: Readonly<Record<string, AutoLogKind>> = {
 };
 
 /**
- * Classify a `cmd` token into an autolog kind. Pattern matches four layers:
+ * The autolog kind of a `cmd` token:
  *
- *   1. Exact match in KIND_BY_CMD (verb names like "today", "search", etc).
- *   2. Legacy coord-shaped tokens (`D-YYYY-MM-DD`, `W-YYYY-MM-DD`, `S-<ts>`)
- *      → "lego_read". When the logged cmd is the user's input
- *      coord ("D-2026-04-26") rather than the verb name ("lego"), this
- *      branch keeps autoref capture working without enumerating every coord.
- *   3. N-day / N-week shorthands (`3d`, `2w`) → "lego_read", same reasoning.
- *   4. Dotted date-coords (`8.6.2026`, `8.6.2026.1.2`, `W.8.6.2026`)
- *      → "lego_read". The new tree interface uses this form; without this
- *      branch `engram note` auto-link fails after a dotted-coord read
- *      (getLastReadContext's kind='lego_read' filter would drop them).
+ *   1. A verb name in KIND_BY_CMD ("today", "search", ...).
+ *   2. A coord (`D-YYYY-MM-DD`, `W-YYYY-MM-DD`, `S-...`) → "lego_read".
+ *   3. An N-day / N-week shorthand (`3d`, `2w`) → "lego_read".
+ *   4. A date address (`8.6.2026`, `8.6.2026.1.2`, `W.8.6.2026`) → "lego_read".
  *
- * Anything else falls to "other" — written but excluded from the
- * `kind='lego_read'` filter in getLastReadContext.
+ * Anything else is "other". getLastReadContext uses only "lego_read" rows, so a coord form that is
+ * missing here would break the automatic links of `engram note`.
  */
 export function classifyKind(cmd: string): AutoLogKind {
   if (KIND_BY_CMD[cmd]) return KIND_BY_CMD[cmd];

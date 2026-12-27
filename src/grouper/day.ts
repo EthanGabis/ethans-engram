@@ -1,8 +1,7 @@
-// Day grouper. Groups items (sessions or anything with end_ts) by local
-// calendar day in Israel time. Day coord is "D-YYYY-MM-DD".
+// Day grouper. Groups items (sessions or anything with end_ts) by calendar day in the configured
+// time zone. Day coord is "D-YYYY-MM-DD".
 //
-// Same narrator function handles days — the timeline rows are child session
-// summaries. A day is "closed" once `now` has advanced to the next local day.
+// A day is closed once `now` is in a later local day.
 
 import { dateStrOf, tsAtLocalMidnight } from "../clock";
 

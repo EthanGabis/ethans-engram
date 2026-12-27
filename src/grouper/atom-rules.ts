@@ -2,7 +2,7 @@
 // in src/grouper/atom.ts. Adding a new source = one new entry here. No new
 // code path required.
 //
-// Locked decision: atom detection is CENTRALIZED.
+// Atom detection is centralized:
 // Connectors stay pure ingestors and do NOT participate in atom detection.
 
 import type { AtomRule } from "../types";
@@ -18,10 +18,8 @@ export const ATOM_RULES: Record<string, AtomRule> = {
   git:      { kind: 'atomic' },
   calendar: { kind: 'atomic' },
   agent:    { kind: 'atomic' },
-  // Life-modalities (additive; never present in production data — rules never fire on
-  // prod). Burst sources are gap-scoped by the local-date `day` key (stamped in
-  // lb-costume) to keep the atom count tractable; sms scopes per conversation;
-  // calendar/health = one event per atom.
+  // Phone data, which only the benchmark import (lb-costume) produces. Burst sources are split per local
+  // date by the `day` key; sms is split per conversation; calendar and health make one atom per event.
   sms:      { kind: 'gap',    scopePath: 'payload.chat_id', gapSec: 900,   maxEvents: 15 },
   call:     { kind: 'gap',    scopePath: 'payload.day',     gapSec: 3600,  maxEvents: 8 },
   note:     { kind: 'gap',    scopePath: 'payload.day',     gapSec: 14400, maxEvents: 6 },

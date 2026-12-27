@@ -60,5 +60,5 @@ test("indexed() throwing (corrupt/locked lego_vectors) degrades to keyword, neve
     heat: async () => { throw new Error("should not run heatfind"); },
     keyword: (_d, q, l) => `KEYWORD:${q}:${l}`,
   });
-  expect(out).toBe("KEYWORD:q:5"); // the old keyword find never touched lego_vectors → must still work
+  expect(out).toBe("KEYWORD:q:5"); // keyword find does not read lego_vectors, so it must still work
 });

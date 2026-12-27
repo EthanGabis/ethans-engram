@@ -1,47 +1,26 @@
-// DP-based recursive tree clustering for the atom → day pipeline.
+// Clusters the atoms of a day into a tree with a dynamic program. Pure: no DB, no model, no log.
 //
-// v9 SUBSET-DP (2026-06-10), evolved from the v8 prototype port (locked
-// 2026-05-27). The algorithm here is pure: no DB access, no LLM, no logging.
+// The boundaries of a range come from its largest gaps, and the program may use any subset of them.
+// Splitting exactly at the largest gaps would force small clusters: a burst of 2-4 atoms between the
+// two biggest gaps of a day could only become a cluster of its own. Here it can be merged across a
+// gap or left as single atoms.
 //
-// v8 → v9: v8 placed split boundaries at EXACTLY the top K-1 gaps, which made
-// small clusters STRUCTURALLY FORCED (an isolated 2-4-atom burst flanked by
-// the day's biggest gaps could only become a sub-5 cluster — no cost value
-// could steer around it because every alternative K paid the same penalty;
-// measured: 38% of prod clusters were sub-5, with a 94-100%-verbatim-copy
-// collapse class concentrated in them). v9 widens the SEARCH instead:
-// boundaries come from a top-M candidate set and the DP chooses any subset of
-// ≤ MAX_CLUSTER_SIZE-1 of them — skipping a large gap (merging across it) and
-// splitting at a small intra-burst gap (inlining its atoms as singletons) are
-// both now inside the cost function's reach. Measured on all 51 prod days:
-// sub-5 clusters 38% → 0, total clusters 879 → 527 (−40%), max depth 5 → 4, identical
-// leaf coverage, time-incoherence (internal gap >1h) 0.2% → 2%.
+// Known cost: in live use the whole day is optimized again when atoms arrive, so clusters change
+// during the day and some are narrated more than once. A catchup sees the full day and is not affected.
 //
-// KNOWN COST (measured, accepted 2026-06-10): LIVE-mode churn. The global
-// optimizer re-packs the day as atoms stream in (root slot competition), so
-// step-to-step cluster-fingerprint reuse drops (~75-92% → ~37-75%) ≈ 1.5-2×
-// more live cluster re-narrations on heavy dev days, until crystallization
-// (freeze quiet clusters mid-day, repack at day close) lands. Batch/--full
-// runs are unaffected. An ε-stability tilt was tested and falsified — the
-// churn is inherent to size-targeting + full recompute, not tie-flipping.
+// Rules:
+//   1. At most 11 children per cluster.
+//   2. Each cluster costs a model call, so use few.
+//   3. Prefer to split at the largest gaps.
+//   4. A cluster with fewer than 10 children pays a small penalty, and one with fewer than
+//      MIN_CLUSTER_SIZE a very large but finite one. An infinite penalty would leave some days
+//      without any valid tree.
 //
-// Tree-shape rules:
-//   1. ≤11 children per cluster (HARD CAP — infeasible above).
-//   2. Each cluster is EXPENSIVE — minimize total cluster count.
-//   3. Splits prefer the largest activity gaps in the range (candidate set).
-//   4. Clusters with <10 children pay a gentle undersize penalty; clusters
-//      with <MIN_CLUSTER_SIZE children pay a HUGE (finite) penalty — chosen
-//      only when no alternative exists, so a tree always exists (a hard
-//      Infinity below MIN cascades to whole-day infeasibility via the
-//      candidate structure; proven 2026-06-10).
-//
-// The day root (depth 0) is EXEMPT from cluster cost + cohesion penalty,
-// because the calendar day always exists — it is not a "chosen" wrapper.
-// The hard cap (≤11) still applies via `clusterCost` returning Infinity.
+// The day itself (depth 0) pays no cluster cost and no cohesion penalty, because it always exists. The
+// limit of 11 children applies to it too.
 
-// ─── LOCKED CONSTANTS (v9, 2026-06-10; v8 base 2026-05-27) ──────────────
-// Do not tune these without rerunning the measurement harness — v8 values
-// were chosen against the May 13–24 archive; v9 additions were validated
-// against all 51 prod days (see the v9 note above for the numbers).
+// ─── constants ──────────────────────────────────────────────────────────
+// Chosen by inspection of real days, not learned. A change alters the tree of every day.
 
 export const LAYER_COST = 100;
 export const UNDERSIZE_FACTOR = 5;
@@ -49,26 +28,27 @@ export const MAX_CLUSTER_SIZE = 11;
 export const BOUNDARY_REWARD_CAP_SEC = 3600;
 export const COHESION_THRESHOLD_SEC = 600;
 export const COHESION_PENALTY_SCALE = 30;
-/** v9: clusters below this child-count pay UNDERSIZE_HUGE per missing child. */
+/** Clusters below this child count pay UNDERSIZE_HUGE per missing child. */
 export const MIN_CLUSTER_SIZE = 5;
-/** v9: finite-but-dominant penalty per child below MIN_CLUSTER_SIZE (depth ≥ 1).
- *  Must dwarf every legitimate cost signal (cohesion maxes ~150) but stay
- *  finite — Infinity below MIN makes ordinary days entirely infeasible. */
+/**
+ * Penalty per child below MIN_CLUSTER_SIZE (depth ≥ 1). Larger than every other cost (cohesion
+ * stays below about 150) but finite, so an ordinary day always has a valid tree.
+ */
 export const UNDERSIZE_HUGE = 10_000;
-/** v9: number of candidate gap positions per range the subset-DP chooses from. */
+/** Number of candidate gaps per range. */
 export const CANDIDATE_GAPS = 16;
-/** v9: exploration depth cap. Cost-optimal trees are depth ≤ ~6; the wider
- *  search would otherwise explore degenerate strip-one-atom chains hundreds
- *  of frames deep (stack overflow). Pruned branches return Infinity. (Since
- *  the f[0][1] fix every recursion is on a STRICT subrange, so termination is
- *  structural — the cap is belt-and-suspenders.) */
+/**
+ * Depth limit of the search. The best trees have a depth of about 6 at most; without the limit the
+ * search follows chains that remove one atom per level and overflows the stack. A branch that is
+ * cut returns Infinity.
+ */
 export const MAX_TREE_DEPTH = 12;
-/** v9: memo/decay depth clamp. Cost depends on depth ONLY through (a) the
- *  0-vs-≥1 root exemption and (b) depthDecay's 1/(d+1)² reward scaling, which
- *  is < 0.05 of a gap reward by depth 4 — cost-irrelevant against LAYER_COST.
- *  Clamping lets the memo SHARE a range's solution across depths instead of
- *  re-solving it per depth (tie-degenerate inputs — zero-gap agent bursts —
- *  re-reached ranges at many depths and went quadratic; review 2026-06-10). */
+/**
+ * Depth is clamped to this value in the memo key. It affects the cost only through the exemption
+ * of the root and the factor 1/(d+1)² on the split reward, which hardly matters from depth 4 on.
+ * Clamping lets the depths share solutions; otherwise a range with many equal gaps is solved again
+ * at every depth.
+ */
 export const DEPTH_CLAMP = 4;
 
 // ─── PUBLIC TYPES ───────────────────────────────────────────────────────
@@ -87,8 +67,7 @@ export interface DPTree {
   size: number;
   /** Present on internal nodes; undefined/absent on leaves. */
   children?: DPTree[];
-  /** Present on leaves; carries the originating atom's coord for downstream
-   *  reconciliation (Phase 2). Absent on internal nodes. */
+  /** The atom's coord. Only on leaves. */
   atomCoord?: string;
 }
 
@@ -99,8 +78,7 @@ export interface OptResult {
   clusterCount: number;
   /** Sum of (decayed) boundary rewards at every split chosen. */
   boundaryRewardSum: number;
-  /** Sum of `clusterCost(K_i)` across every chosen cluster (incl. depth-0
-   *  rawCC pre-exemption is NOT added — only what was actually paid). */
+  /** Sum of the cluster costs that were paid. The exempt root is not included. */
   clusterCostSum: number;
 }
 
@@ -118,9 +96,8 @@ export function clusterCost(numChildren: number, depth: number = 1): number {
   if (numChildren > MAX_CLUSTER_SIZE) return Infinity;
   const base = LAYER_COST;
   const undersize = Math.max(0, 10 - numChildren) * UNDERSIZE_FACTOR;
-  // v9: dominant-but-finite penalty for sub-MIN clusters. Per missing child,
-  // so a forced small cluster still prefers 4 children over 2. The day root
-  // (depth 0) is exempt — a 3-atom day legitimately sits flat under its root.
+  // Per missing child, so a cluster that must be small still prefers 4 children over 2. The day
+  // (depth 0) is exempt: a day with 3 atoms simply has 3 children.
   const huge =
     depth >= 1 && numChildren < MIN_CLUSTER_SIZE
       ? (MIN_CLUSTER_SIZE - numChildren) * UNDERSIZE_HUGE
@@ -200,32 +177,19 @@ function buildLeaf(atoms: AtomInput[], i: number, j: number): DPTree {
   return leaf;
 }
 
-// ─── DP TREE SEARCH ─────────────────────────────────────────────────────
+// ─── search ─────────────────────────────────────────────────────────────
 //
-// `bestParent(i, j, depth, memo)`: cheapest organization of atoms[i..j] under
-// a SINGLE parent cluster. The parent's own cost IS included in the result.
+// `bestParent(i, j, depth, memo)`: the cheapest way to put atoms[i..j] under one parent cluster,
+// including the parent's own cost.
 //
-// Search: try every K ∈ [2 .. min(N, MAX_CLUSTER_SIZE)] as the number of
-// direct children. v9 SUBSET-DP: boundary CANDIDATES per range = the top
-// CANDIDATE_GAPS gaps UNION ~MAX_CLUSTER_SIZE evenly-spaced positions (the
-// even positions guarantee a balanced K-way split is always reachable, so a
-// tie-heavy uniform-gap range can never cascade to infeasibility — the
-// "cliff" found in review 2026-06-10). The DP (f/choice tables) chooses any
-// subset of ≤ MAX_CLUSTER_SIZE-1 boundaries: skipping a gap = merging across
-// it; choosing a micro-gap = inlining atoms as singletons. Each segment with
-// size 1 becomes a singleton leaf child (no wrapping cost); each segment with
-// size ≥ 2 recurses into `bestParent` at depth+1 (the cap applies at every
-// level).
+// It tries every K ∈ [2 .. min(N, MAX_CLUSTER_SIZE)] as the number of children. The candidate
+// boundaries are the top CANDIDATE_GAPS gaps; a second pass adds evenly spaced positions, so a range
+// of equal gaps can always be split in a balanced way. The program (tables f and choice) picks at most
+// MAX_CLUSTER_SIZE-1 of them. A segment of one atom becomes a leaf; a longer one recurses at depth+1.
 //
-// K=1 for n≥2 is never materialized: the k=1 DP row is only filled for
-// t ≥ 1 (a strict sub-range) — the t=0,k=1 cell would be `bestParent(i,j)`
-// on the SAME range one depth deeper (infinite descent; also pure waste,
-// since no transition ever reads f[0][1]).
+// K=1 is never computed for a full range: it would be the same range one level deeper, without end.
 //
-// Day root (depth=0) is EXEMPT from cluster cost + cohesion (parentCC=0,
-// cohesion=0, selfClusterCount=0). The MAX_CLUSTER_SIZE cap still applies
-// because `clusterCost` returns Infinity above it — the day root just isn't
-// charged for the cluster it does pick.
+// The root (depth 0) pays no cluster cost and no cohesion penalty.
 
 export function bestParent(
   atoms: AtomInput[],
@@ -234,8 +198,7 @@ export function bestParent(
   depth: number,
   memo: DPMemo,
 ): OptResult {
-  // v9 exploration cap — see MAX_TREE_DEPTH. Pruned, not a quality bound:
-  // cost-optimal trees sit at depth ≤ ~6.
+  // Cut the search here, see MAX_TREE_DEPTH.
   if (depth > MAX_TREE_DEPTH) {
     return { cost: Infinity, tree: buildLeaf(atoms, i, j), clusterCount: Infinity, boundaryRewardSum: 0, clusterCostSum: 0 };
   }
@@ -273,15 +236,9 @@ export function bestParent(
     return res;
   }
 
-  // n ≥ 2 — v9 SUBSET-DP: boundaries are CHOSEN from a candidate set (not
-  // forced to be exactly the top K-1). Candidates = the top-CANDIDATE_GAPS
-  // gaps UNION evenly-spaced positions. The even positions are the
-  // feasibility floor: on tie-heavy ranges (uniform/zero gaps) the top-gap
-  // list degenerates to the first CANDIDATE_GAPS indices, each level could
-  // peel only ~CANDIDATE_GAPS atoms, and the depth cap made whole days
-  // infeasible (the ≥~204-atom cliff, review 2026-06-10). With even
-  // positions a balanced ≤MAX_CLUSTER_SIZE-way split always exists, bounding
-  // depth at ~log_11(n) — no cliff.
+  // n ≥ 2: choose the boundaries from the candidate set. When all gaps are equal, the "largest"
+  // ones are simply the first ones, and each level could split off only a few atoms. Evenly
+  // spaced positions guarantee a balanced split, so the depth stays near log_11(n).
   let best: OptResult | null = null;
   const candSet = new Set<number>(pickTopGaps(atoms, i, j, Math.min(CANDIDATE_GAPS, n - 1)));
   if (memo.evenCandidates) {
@@ -292,7 +249,7 @@ export function bestParent(
   }
   const cands = [...candSet].sort((a, b) => a - b); // ascending indices
   const decay = depthDecay(effDepth);
-  // K-independent terms, hoisted out of the loops (review 2026-06-10).
+  // Terms that do not depend on K, computed once.
   const cohesionHere = depth === 0 ? 0 : cohesionPenalty(atoms, i, j);
 
   // Segment cost for [a..b]: singleton → free leaf; multi-atom → must recurse
@@ -323,9 +280,8 @@ export function bestParent(
   const choice: number[][] = Array.from({ length: T }, () => new Array(MAX_CLUSTER_SIZE + 1).fill(-1));
   for (let t = T - 1; t >= 0; t--) {
     const p = positions[t]!;
-    // k=1 (one segment [p..j]) only for t ≥ 1: the t=0 cell is bestParent on
-    // the SAME range at depth+1 — an unread cell whose computation chained
-    // full same-range DP solves down to the depth cap (review 2026-06-10).
+    // k=1 (one segment [p..j]) only for t ≥ 1. At t=0 it is the same range one level deeper, and
+    // nothing reads that cell.
     if (t >= 1) f[t]![1] = segCost(p, j).cost;
     for (let k = 2; k <= MAX_CLUSTER_SIZE; k++) {
       for (let u = t + 1; u < T; u++) {
@@ -379,8 +335,7 @@ export function bestParent(
       } else {
         const sub = segCost(p, segEnd).res;
         if (!sub || !isFinite(sub.cost)) {
-          // Forward DP and reconstruction can only desync via a bug — make it
-          // LOUD, not a silently suboptimal tree.
+          // The two passes can disagree only through a bug. Throw, instead of returning a worse tree.
           throw new Error(
             `tree-clustering: reconstruction desync at [${p}..${segEnd}] depth=${depth} K=${bestK}`,
           );
@@ -441,13 +396,12 @@ export function optDayRoot(atoms: AtomInput[], memo: DPMemo): OptResult {
   return bestParent(atoms, 0, N - 1, 0, memo);
 }
 
-// ─── DEPTH HELPER (for downstream labeling) ─────────────────────────────
+// ─── depth ──────────────────────────────────────────────────────────────
 //
-// `depthFromLeaves` — leaf-centric depth used by Phase 2 to choose grain
-// labels (session / super-session / super-super-session / …).
+// `depthFromLeaves` — depth counted from the leaves:
 //   - leaf of size 1 → 0
-//   - leaf of size ≥ 2 → 1 (degenerate; shouldn't appear from `optDayRoot`)
-//   - internal with no children → 1
+//   - leaf of size ≥ 2 → 1 (`optDayRoot` does not produce it)
+//   - internal without children → 1
 //   - internal → 1 + max(depthFromLeaves(child))
 
 export function depthFromLeaves(tree: DPTree): number {
@@ -466,24 +420,17 @@ export function depthFromLeaves(tree: DPTree): number {
 
 export function computeDayTree(atoms: AtomInput[]): DPTree | null {
   if (atoms.length === 0) return null;
-  // PASS 1: top-gap candidates only — fast, and sufficient for every real
-  // day measured. PASS 2 (rare): tie-degenerate days (uniform/zero gaps —
-  // back-to-back agent bursts) can make pass 1 infeasible (the ~204-atom
-  // cliff, review 2026-06-10); retry with evenly-spaced candidate
-  // augmentation, which guarantees a balanced split exists at every level.
+  // First try only the largest gaps, which is fast and enough for ordinary days. A day with many
+  // equal gaps can have no valid tree that way; the second try adds evenly spaced positions.
   let memo: DPMemo = { best: new Map() };
   let result = optDayRoot(atoms, memo);
   if (!isFinite(result.cost)) {
     memo = { best: new Map(), evenCandidates: true };
     result = optDayRoot(atoms, memo);
   }
-  // LOUD guard (review 2026-06-10): an infeasible root would return the
-  // cost-Infinity fallback — a degenerate MULTI-ATOM LEAF with no children
-  // and no atomCoord. The day walk silently matches neither of its branches
-  // for that shape and then cleanupStaleClusters(visited=∅) would DELETE
-  // every cluster in the day's window. With the evenly-spaced candidate
-  // floor this should be unreachable; if it ever fires, fail the day's
-  // narration visibly instead of corrupting data.
+  // No valid tree: fail the day. The fallback would be a single leaf with many atoms, which the
+  // day walk does not handle; it would then delete every cluster of the day. The evenly spaced
+  // positions should make this unreachable.
   if (!isFinite(result.cost) || (result.tree.kind === "leaf" && atoms.length > 1)) {
     throw new Error(
       `tree-clustering: no feasible day tree for ${atoms.length} atoms ` +

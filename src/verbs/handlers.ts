@@ -1,7 +1,5 @@
-// Pure handler functions extracted from src/cli/index.ts. These are the data
-// layer for both the CLI (which wraps each handler in ok()/fail()/console.log)
-// and the HTTP server (which serializes the same return values into
-// JSON envelopes).
+// Handlers for both the CLI and the HTTP server: the CLI wraps them in ok()/fail(), the server
+// serializes the same return values as JSON.
 //
 // Contract: every handler is a pure function over (db, typed-args). It either
 // returns a HandlerResult or throws a HandlerError. No process.exit, no
@@ -646,10 +644,8 @@ export interface ShowLegoData {
 }
 
 /**
- * Gather a lego plus its structural neighbors (children, parent, prev/next
- * peer) and the event_ids in its window. Used by both the CLI's pretty
- * `renderLegoLegacy` and the HTTP server's compact-view renderer —
- * pure data, no printing.
+ * A lego plus its neighbours (children, parent, previous and next) and the event_ids in its window.
+ * Data only, no printing.
  */
 export function showLego(db: Database, lego: Lego): ShowLegoData {
   const children = getChildLegos(db, lego);
@@ -930,10 +926,8 @@ export function handleRange(
     if (!isNaN(asInt) && asInt > 1000000000 && String(asInt) === token) return asInt;
     const res = resolveToken(token);
     if (!res) {
-      // FORGIVING (2026-06-30): accept engram's own dotted date-coord form (`1.1.2024`,
-      // `17.4.2024`, `1.1.2024.3`) that resolveToken doesn't know — this fixes
-      // `D.M.YYYY..D.M.YYYY` ranges for ANY day 1-31 (was the BAD_RANGE_START / day>9 failure;
-      // the reader naturally writes ranges in the same coord format it reads). Endpoint = the day's range.
+      // Also accept date addresses (`1.1.2024`, `17.4.2024`, `1.1.2024.3`), because the agent writes
+      // ranges in the form that it reads. The endpoint is that day's range.
       const tc = parseTreeCoord(token);
       if (tc && tc.kind !== "week") {
         const range = dayCoordToTsRange(dayLegoCoord(tc));

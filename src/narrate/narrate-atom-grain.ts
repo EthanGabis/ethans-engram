@@ -1,17 +1,10 @@
-// Engram-native atom narrator. Replaces renew's narrate-atom.ts for the
-// fractal-grain pipeline. Persists to the legos table (grain='atom') instead
-// of the deprecated blocks table. Failures leave NO row — replayDirtyOnly
-// retries the constituent ts range on the next cycle.
+// Atom narrator. Stores its result in the legos table (grain='atom'). A failure leaves no row, so
+// the next cycle tries again.
 //
-// Task 2.4 (2026-06-02) — the atom BODY (`content`) is now a DETERMINISTIC
-// verbatim render of the turns (no LLM pass over it), and the LLM writes only
-// the one-line headline (`summary`, validated by `validateHeadline`). The
-// legacy {summary, sentences} parse + resolveAtomCites + every-item-cite
-// coverage retry are gone from the body path. Two LOCKED decisions:
-//   1. "User" resolves to the journal-keeper's display name in the renderer
-//      (atom-render.ts userLabel) — there is no LLM pass to resolve it now.
-//   2. the leading `#N ` event markers (prompt scaffolding) are stripped from
-//      the persisted body (atom-render.ts stripCiteMarkers).
+// The body (`content`) is rendered by code from the events. The model writes only the one-line
+// headline (`summary`, checked by `validateHeadline`). Because no model reads the body again:
+//   1. the renderer itself replaces "User" with the user's name (atom-render.ts userLabel);
+//   2. the leading `#N ` markers are removed before the body is stored (stripCiteMarkers).
 
 import type { Database } from "bun:sqlite";
 import type { Atom, Event, Lego, Subject } from "../types";
@@ -32,11 +25,11 @@ export interface NarrateAtomGrainOpts {
   host?: string;
   callOllamaOverride?: typeof callOllamaForAtom;
   maxRetries?: number;
-  /** Prior-sibling context (Phase 3): the previous moment's headline, fed to
-   *  the model so continuation back-references ("the fix", "it") resolve. When
-   *  omitted, it is computed from the DB (previous done atom in the same
-   *  source+scope within PRIOR_CONTEXT_MAX_GAP_SEC). Pass "" to force NO
-   *  context (the model sees no CONTEXT block). */
+  /**
+   * The headline of the previous moment, so the model can resolve "the fix" or "it". When
+   * omitted, it is read from the DB (the previous done atom of the same source and scope within
+   * PRIOR_CONTEXT_MAX_GAP_SEC). Pass "" for no context.
+   */
   context?: string;
 }
 
@@ -54,13 +47,9 @@ export interface NarrateAtomGrainResult {
   permanent?: boolean;
 }
 
-// Atoms whose total event payload exceeds this byte threshold cannot fit in
-// the 32K-token context window after the prompt overhead (~3K tokens for
-// system prompt + ~200 for USER block). Conservative limit: 50K chars ≈ 12-14K
-// tokens at qwen3's ~3.5-4 chars/token ratio, leaving 18K+ headroom.
-// Caught in production 2026-05-25: a single claude/user_said event with a
-// 138K-char Claude Code session-log paste retried 10 times before failing,
-// burning ~5 hours of wall time on a hopeless cause.
+// An atom above this size does not fit into the 32K-token context window next to the prompt.
+// 50K characters are about 12-14K tokens. Without the check, a pasted log is retried until the
+// retries run out, and each try takes minutes.
 const MAX_ATOM_PAYLOAD_CHARS = 50_000;
 
 export async function narrateAtomGrain(
@@ -106,12 +95,10 @@ export async function narrateAtomGrain(
   };
   const { text: items, citeRefMap } = renderAtomItemsWithMap(events, renderCtx);
 
-  // Prior-sibling context (Phase 3, 2026-06-02): feed the previous moment in
-  // THIS conversation (same source+scope_key, within the recency bound) so a
-  // continuation atom resolves its back-references instead of being born vague.
-  // ATOMS ONLY — clusters/days bleed if given prior context. A caller may inject
-  // an explicit `context` (tests / special paths); the DB-computed prior is the
-  // default. The BASE prompt's CONTEXT guardrail bounds how the model uses it.
+  // Give the model the previous moment of this conversation (same source and scope_key, within the
+  // time limit), so it can resolve back-references. Only for atoms: a cluster or a day mixes the
+  // earlier events into its own. A caller can pass an explicit `context` instead. The base prompt
+  // limits how the model may use it.
   const context =
     opts.context ??
     priorSiblingHeadline(db, {
@@ -121,16 +108,10 @@ export async function narrateAtomGrain(
     });
   const baseUserPrompt = buildAtomUserPrompt({ user: opts.user, items, context });
 
-  // The atom BODY is deterministic — it does NOT depend on the LLM. Compute it
-  // once, up-front, from the rendered items:
-  //   1. unescapeCiteRefs — restore any `‹ref-A›` source-cite escapes the
-  //      renderer applied back to their original `#N` form (LOCKED 2 then
-  //      strips the LEADING markers; mid-line refs are preserved).
-  //   2. stripCiteMarkers — drop the leading `#N ` per-line event markers
-  //      (prompt scaffolding, not content). [LOCKED 2]
-  //   3. sanitizeNarration — keep the Cyrillic→Hebrew visual-confusable net.
-  // "User" is already resolved to the journal-keeper's display name by the
-  // renderer (atom-render.ts userLabel). [LOCKED 1]
+  // The body does not depend on the model. Build it once from the rendered items:
+  //   1. unescapeCiteRefs — turn `‹ref-A›` back into the `#N` that was in the source text.
+  //   2. stripCiteMarkers — remove the leading `#N ` markers.
+  //   3. sanitizeNarration — correct Cyrillic letters that look like Hebrew ones.
   const renderedBody = stripCiteMarkers(unescapeCiteRefs(items, citeRefMap));
   const body = sanitizeNarration(renderedBody, []).summary;
 
@@ -168,9 +149,7 @@ export async function narrateAtomGrain(
       return { ok: false, attempts, failureKind: parsed.failure.kind };
     }
 
-    // The LLM writes ONLY the one-line headline (Task 2.4). Validate the new
-    // {summary, cite?} contract — non-empty summary, in-range cite if present.
-    // No coverage, no resolveAtomCites, no body re-narration.
+    // Check the headline: a non-empty summary, and a cite in range if there is one.
     const headlineOk = validateHeadline(parsed.narration, events.length);
     if (!headlineOk.ok) {
       if (attempts <= maxRetries) {
@@ -180,11 +159,8 @@ export async function narrateAtomGrain(
       return { ok: false, attempts, failureKind: headlineOk.failure.kind };
     }
 
-    // Task 3.1 — script-novelty check (ATOM grain only).
-    // Detect non-Latin letters the model invented that are absent from the
-    // source (e.g. CJK contamination like 未开始). Hebrew/Arabic/etc. copied
-    // verbatim from the source are fine — only invented non-Latin chars are
-    // flagged. After MAX_RETRIES, accept rather than hard-fail.
+    // Atoms only: find non-Latin letters that are not in the source, such as 未开始. Letters that
+    // were copied from the source are fine. After MAX_RETRIES the text is accepted.
     const noveltySource = items + '\n' + (context || '');
     const noveltyOk = validateScriptNovelty(parsed.narration.summary, noveltySource);
     if (!noveltyOk.ok) {
@@ -199,9 +175,8 @@ export async function narrateAtomGrain(
       // the lego dirty — a slightly-off atom is better than a permanently-failed one.
     }
 
-    // Example-echo check (2026-08-07): reject headlines that copy the prompt
-    // example's placeholder slots ("<actor-a> …"). Source-present tokens never
-    // flag; same accept-after-MAX policy as the novelty check above.
+    // Reject a headline that copies the placeholders of the prompt's example ("<actor-a> …").
+    // A placeholder that is in the source is fine. After MAX_RETRIES the text is accepted.
     const echoOk = validateExampleEcho(parsed.narration.summary, noveltySource);
     if (!echoOk.ok) {
       if (attempts <= maxRetries) {

@@ -1,11 +1,5 @@
 // Claude timeline renderer. Turns a claude-source event into a single
 // timeline row body (used by src/render/timeline.ts's renderRow).
-//
-// Extracted from src/render/timeline.ts as part of the connector-colocation
-// refactor (Phase 1.1). Shared text helpers live in src/render/text-utils.ts
-// so this and other per-connector renderers can import them without
-// duplicating logic. The import from timeline is type-only and therefore
-// safe — no value-level cycle.
 
 import type { Event } from "../../types";
 import type { Renderer } from "../../render/timeline";

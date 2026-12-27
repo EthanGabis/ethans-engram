@@ -38,18 +38,15 @@ export interface CreatePendingArgs {
   stats?: string | null;
   gap_sec?: number | null;
   scope_key?: string | null;
-  /** Optional pointer to the parent lego coord (e.g., the day a cluster
-   *  belongs to). When `undefined`, the column is omitted from the INSERT
-   *  and SQLite stores NULL by default. When explicitly `null`, NULL is
-   *  bound. Phase 3's state-machine will start populating this; for now
-   *  the helper just accepts it. */
+  /**
+   * The parent lego's coord (e.g. the day of a cluster). `undefined` leaves the column out of the
+   * INSERT; `null` stores NULL.
+   */
   parent_coord?: string | null;
 }
 
 export function createPending(db: Database, args: CreatePendingArgs): void {
-  // Build INSERT dynamically so we only mention parent_coord when the caller
-  // explicitly passes it — keeps the wire-format identical for existing
-  // callers (Phase 1.5 backwards-compat) while letting Phase 3 callers set it.
+  // parent_coord is in the INSERT only when the caller passes it.
   const cols = ["coord", "grain", "start_ts", "end_ts", "state", "retry_count", "stats", "gap_sec", "scope_key", "updated_ts"];
   const placeholders = ["?", "?", "?", "?", "'pending'", "0", "?", "?", "?", "strftime('%s','now')"];
   const params: unknown[] = [
@@ -171,18 +168,14 @@ export function getDirtyLegos(db: Database, grain: Grain, budget: number): LegoR
   `).all(grain, budget) as LegoRow[];
 }
 
-/** Distinct day windows that still have work, oldest-first (catchup day-by-day,
- *  2026-06-03). A day "has work" iff its day lego is dirty OR it has ≥1
- *  non-failed atom in [start,end) that isn't done yet. HARD ORDER BY start_ts
- *  ASC so the catchup loop is chronological — prior-context relies on atoms
- *  narrating oldest-first across day boundaries.
+/**
+ * Day windows that still have work, oldest first: the day is dirty, or it has an atom that is
+ * neither done nor failed. The order matters, because an atom uses the atom before it as context,
+ * also across midnight.
  *
- *  In normal catchup every contributing day's lego is already dirty
- *  (onEventInserted dirties the day per event, closeReadyWindows keeps it
- *  dirty), so the EXISTS clause is belt-and-suspenders — it also covers a day
- *  whose lego somehow isn't dirty but still has unstarted atoms. The day lego
- *  always exists for any day with atoms (onEventInserted creates it), so there
- *  is no "orphan atom with no day lego" path to handle here. */
+ * The day is normally dirty already when it has open atoms; the EXISTS clause covers the case
+ * where it is not.
+ */
 export function getDirtyDayWindows(db: Database): Array<{ coord: string; start_ts: number; end_ts: number }> {
   return db.prepare(`
     SELECT coord, start_ts, end_ts FROM legos d

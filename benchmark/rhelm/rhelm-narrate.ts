@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
-// rhelm-narrate.ts — run the REAL daemon catchup on a RHELM sandbox DB (the engram way:
-// orchestrator → real narrators → locked qwen3.6), and EXIT on `catchup_done` so a background
-// run notifies on completion. Sandbox-isolated; never touches prod.
+// rhelm-narrate.ts — run the real daemon catchup on a RHELM sandbox DB with the default model, and
+// exit on `catchup_done` so a background run reports completion.
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -9,8 +8,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const CHAR = process.env.RHELM_CHAR ?? "David_R._Ellis";
 const RR = join(homedir(), ".engram-rag-pilot");
 const DB = process.env.RHELM_DB ?? join(RR, `rhelm-${CHAR}.db`);
-// PER-CHARACTER config (rhelm-genconfig.ts) — the shared rhelm-config.json hardcodes Ellis's
-// identity and would narrate every character AS ELLIS (contamination). Env override for A/Bs.
+// One config per character (rhelm-genconfig.ts). The shared rhelm-config.json holds one character's
+// identity and would narrate every character as that person. ENGRAM_CONFIG overrides it.
 const CFG = process.env.ENGRAM_CONFIG ?? join(RR, `rhelm-config-${CHAR}.json`);
 const MODEL = "qwen3.6:35b-a3b-q4_K_M";
 const t0 = Date.now();

@@ -4,10 +4,6 @@
 // $ENGRAM_CALENDAR_CREDS). Config is not patched (other than the
 // sources.calendar.connected flag). If no creds present we direct the user
 // to `engram auth calendar`.
-//
-// Moved from src/cli/commands/connect/calendar.ts as part of the
-// connector-colocation refactor (Phase 1.6). The colocated Connector
-// (`./index.ts`) wires these alongside detect/render/normalize/auth.
 
 import { updateConfig } from "../../config";
 import { nowSeconds } from "../../clock";

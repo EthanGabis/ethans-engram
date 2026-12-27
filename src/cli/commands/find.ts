@@ -328,21 +328,14 @@ export function renderFind(db: Database, query: string, limit?: number, window?:
 }
 
 // ---------------------------------------------------------------------------
-// renderFindOrHeat — the find ROUTER (heatfind when ready, keyword floor else)
+// renderFindOrHeat — chooses between the two searches of `engram find`
 // ---------------------------------------------------------------------------
-// `engram find` routes through the meaning-based heatfind heatmap WHEN the
-// vector index exists AND Ollama is reachable; otherwise it is the keyword FTS
-// `renderFind` exactly as before. The `heatfindIndexed(db)` gate is a cheap
-// SYNCHRONOUS count — when no index exists (prod until a build runs) it
-// short-circuits to keyword with ZERO added latency and byte-identical output,
-// so wiring this in cannot change live `find`. Any heatfind error (embed
-// timeout, Ollama drop mid-call) falls through to keyword, so routing can never
-// make `find` worse than the keyword floor it already had.
+// Uses the meaning-based heatfind when the vector index exists and Ollama answers, and the
+// keyword search `renderFind` otherwise. `heatfindIndexed(db)` is a cheap synchronous count, so
+// a DB without an index has no extra latency. Any heatfind error falls back to keyword search.
 //
-// Both render paths pre-redact internally (renderFind / renderHeatfind each end
-// in redact()), so the caller emits the result directly.
-//
-// deps are injectable for unit-testing the routing decision without a real index.
+// Both renderers already end in redact(), so the caller prints the result directly.
+// `deps` lets a test check the choice without a real index.
 // ---------------------------------------------------------------------------
 export async function renderFindOrHeat(
   db: Database,
@@ -363,9 +356,8 @@ export async function renderFindOrHeat(
   const keyword = deps.keyword ?? renderFind;
 
   if (!query.trim()) return keyword(db, query, limit, window, filter);
-  // EVERY heatfind step is inside the try — INCLUDING indexed(db). A corrupt/locked
-  // lego_vectors (which the old keyword find never touched) must not crash find: any
-  // failure here degrades to the keyword floor, preserving "find can never be worse".
+  // Every heatfind step is inside the try, including indexed(db): a corrupt or locked
+  // lego_vectors table must not break keyword search.
   try {
     if (indexed(db) && (await reachable())) {
       const map = await heat(db, query, { window, grain: filter?.grain, source: filter?.source });

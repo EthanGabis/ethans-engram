@@ -149,7 +149,7 @@ function calendarCredsExists(): boolean {
 function applyConnectedMigration(parsed: any, path: string): any {
   if (parsed?.meta?.connected_migration_v1 !== undefined) return parsed;
   const sources = (parsed?.sources && typeof parsed.sources === "object") ? parsed.sources : null;
-  // Compute connected flags using the same predicates the old detectors used.
+  // Compute the connected flags from the evidence that the detectors use.
   const claudePath = sources?.claude?.path;
   const codexPath = sources?.codex?.path;
   const openclawPath = sources?.openclaw?.path;
@@ -195,18 +195,16 @@ function applyConnectedMigration(parsed: any, path: string): any {
 }
 
 // ---------------------------------------------------------------------------
-// One-time user-shape migration: collapse legacy `user.emails: string[]` +
-// `user.name?: string` into a single `user.primary: { email, name? }`. Only
-// `emails[0]` is auto-promoted; `emails[1..]` are NOT auto-converted to
-// alias notes (would require DB access — user re-runs `engram connect <source>`
-// to re-capture those). Idempotent: no-op if `user.primary` is already set
-// or `user.emails` is undefined.
+// One-time migration of the user object: `user.emails: string[]` + `user.name` become
+// `user.primary: { email, name? }`. Only `emails[0]` is kept; the others need a DB write, so
+// the user runs `engram connect <source>` again to capture them. Does nothing when
+// `user.primary` is set or `user.emails` is absent.
 // ---------------------------------------------------------------------------
 
 function applyUserPrimaryMigration(parsed: any, path: string): any {
   const user = parsed?.user;
   if (!user || typeof user !== "object") return parsed;
-  // Already migrated, or never had legacy shape — no-op.
+  // Already migrated, or nothing to migrate.
   if (user.primary !== undefined) return parsed;
   if (!Array.isArray(user.emails)) return parsed;
 
@@ -234,11 +232,9 @@ function applyUserPrimaryMigration(parsed: any, path: string): any {
 }
 
 function persistMigratedSync(path: string, data: unknown): void {
-  // Synchronous lock + atomic write. loadConfig is sync, so we can't use the
-  // async withConfigLock helper. On EEXIST we bail; the next loadConfig will
-  // retry persistence (sentinel still absent in-file). Worst case: a few
-  // extra retries until contention clears. Crash safety: if atomicWriteJson
-  // throws, the lockfile is still released by the finally block.
+  // loadConfig is synchronous, so the async withConfigLock helper does not fit here. If the lock
+  // is held, skip; the next loadConfig tries again. The finally block releases the lock when
+  // atomicWriteJson throws.
   const lockPath = `${path}.lock`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(lockPath, String(process.pid), { flag: "wx" });

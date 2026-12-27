@@ -69,7 +69,7 @@ export function compileRulesToSqlPredicate(rules: FilterRule[]): string {
         break;
     }
   }
-  // An old config can hold rule kinds that no longer exist.
+  // A config can hold rule kinds that this version does not know.
   if (clauses.length === 0) return "1=1";
   return `NOT (${clauses.join(" OR ")})`;
 }

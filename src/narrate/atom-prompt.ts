@@ -113,15 +113,12 @@ export function buildRetryFeedback(failure: import("./validate").ValidationFailu
     case 'json_parse':
       return `${prevOutput}\nIssue: That was not valid JSON. Re-emit valid JSON only — no markdown fences, no commentary, no preamble.`;
     case 'schema':
-      // Shape-NEUTRAL on purpose: this feedback is shared by every grain and
-      // the grains have different envelopes (atom {summary,cite} · cluster
-      // {threads,cite} · day/week {summary}). The old text taught the RETIRED
-      // {summary, sentences[]} shape, actively steering a failed cluster off
-      // its threads contract (review 2026-06-10).
+      // Does not name a shape: every grain uses this text and the shapes differ (atom {summary,cite},
+      // cluster {threads,cite}, day/week {summary}). A named shape would push a cluster away from
+      // its own.
       return `${prevOutput}\nIssue: Schema mismatch — ${failure.reason}. Re-emit strict JSON in EXACTLY the output format your instructions specify — same keys, same value types, nothing extra.`;
     case 'inline_cite_missing':
-      // inSummary: true variant cannot fire now (summary cite validation
-      // removed 2026-05-24) — branch kept for type-safety only.
+      // A summary has no cite to check, so inSummary is never true. The branch is for the types.
       return failure.inSummary
         ? `${prevOutput}\nIssue: Summary cite issue (shouldn't fire — please re-emit valid JSON).`
         : `${prevOutput}\nIssue: Sentence ${failure.sentenceIndex + 1} doesn't start with #N. Add a cite prefix at the beginning of that sentence — e.g., "#1 ..." or "#1, #2 ..." for multi-item.`;

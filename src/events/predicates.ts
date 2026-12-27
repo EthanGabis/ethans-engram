@@ -36,22 +36,15 @@ export function invalidateFilterRuleCache(): void {
 
 export function affectsNarration(event: { source: string; type: string; payload?: Record<string, unknown> }): boolean {
   if (event.source === "agent" && event.type === "agent_read") return false;
-  // Drop machine-injected / protocol claude turns — hooks, user interrupts, and
-  // subagent protocol + spec briefs (decided 2026-06-04). These are noise, not
-  // the journal-keeper's life. LOAD-BEARING: the re-narration forms atoms from
-  // existing raw_events filtered through THIS gate (service.ts:1650), and the
-  // transcript `isMeta` flag is not stored on the event, so detection is by
-  // content. See src/events/claude-noise.ts.
+  // Drop machine-injected Claude turns: hooks, user interrupts, subagent protocol. Detected by
+  // content, because the transcript's `isMeta` flag is not stored. See claude-noise.ts.
   if (event.source === "claude" && event.type === "user_said" && event.payload) {
     const text = typeof event.payload.text === "string" ? event.payload.text : "";
     if (text && isMachineNoise(text)) return false;
   }
-  // Respect user mute/hide rules at cascade time. Without this gate, a
-  // filtered chat's events would create lego placeholders that later narrate
-  // to empty content (because getRawEvents excludes them at read time) —
-  // producing the "187 empty narrations + 400+ filler" pattern documented
-  // in the archive scan (2026-05-25). Payload is optional only to keep the
-  // existing test signature working; production callers always pass full events.
+  // Apply the user's hide rules here too. The placeholders of a hidden sender would otherwise
+  // be narrated from nothing, because getRawEvents excludes the events. Payload is optional
+  // because some tests omit it; the pipeline always passes full events.
   if (event.payload) {
     const rules = getFilterRulesCached();
     if (rules.length > 0) {
@@ -66,16 +59,11 @@ export function affectsNarration(event: { source: string; type: string; payload?
 const PASSIVE_SOURCES = new Set(["gmail", "calendar", "push", "health"]);
 
 /**
- * Classifies events as ACTIVE (user did something / was directly addressed)
- * or PASSIVE (something happened in the periphery). Active events extend
- * session boundaries and cascade dirty to week. Passive events don't affect
- * session/week but DO cascade dirty to day+tick.
+ * Active: the user did something or was addressed. Passive: something happened around the user.
+ * Active events extend sessions and mark the week dirty; passive events mark only the day.
  *
- * Phase 8 promotes this from a source-level fixed predicate to a per-event
- * tag set at ingest time (event.active). When event.active is defined we
- * trust it. When NULL/undefined (legacy rows pre-migration), we fall back
- * to the source-level rule. Unknown sources default to ACTIVE (fail-safe —
- * new sources are treated as user activity until proven otherwise).
+ * `event.active` is set at ingest and wins when it is defined. Rows without it use a rule per
+ * source. An unknown source counts as active, so a new source is never dropped silently.
  */
 export function isActiveEvent(event: { active?: boolean; source: string }): boolean {
   if (event.active !== undefined) return event.active;

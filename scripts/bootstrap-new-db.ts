@@ -75,7 +75,7 @@ async function main(): Promise<void> {
   const newDb = new Database(NEW_DB);
 
   try {
-    // 6. Apply v6 schema to new DB
+    // 6. Apply the orchestrator schema to the new DB
     applyV6Schema(newDb);
     console.log(`  ✓ applied v6 schema`);
 
@@ -91,8 +91,7 @@ async function main(): Promise<void> {
     //    reference event ids and watermarks key off raw_events.id.
     newDb.exec(`ATTACH DATABASE '${OLD_DB.replace(/'/g, "''")}' AS old`);
     newDb.transaction(() => {
-      // Explicit column lists guard against column-order divergence between
-      // old and new schemas. Matches prod schema verified via PRAGMA table_info.
+      // Name the columns: their order can differ between the old and the new schema.
       newDb.exec(`
         INSERT INTO raw_events (id, ts, source, type, payload, natural_id, references_json, active)
         SELECT id, ts, source, type, payload, natural_id, references_json, active FROM old.raw_events

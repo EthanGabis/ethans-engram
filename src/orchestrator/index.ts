@@ -1,9 +1,7 @@
 // Orchestrator entry point.
 //
-// orchestrate(db, narrate, asOf) is THE function the daemon calls every tick
-// (via triggerOrchestrate's debounce + idle timer) and the CLI calls for
-// catchup. Same call shape; only the volume of work and the asOf value
-// differ between live mode and catchup.
+// orchestrate(db, narrate, asOf) runs in every poll cycle of the daemon and in a catchup. Only the
+// amount of work and asOf differ.
 //
 // Composition:
 //   1. Hydrate identity + userContext (once per call)

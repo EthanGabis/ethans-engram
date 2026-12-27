@@ -1,15 +1,15 @@
 #!/usr/bin/env bun
 // Gmail adapter. Default path: live IMAP via imapflow + mailparser, reading
 // creds from ~/.engram/gmail.creds.json (written by `engram auth gmail`).
-// Fallback path: `--fixture <dir|file>` reads Gmail-API-shaped JSON dumps
-// from tests/fixtures/private/gmail/ (preserved for tests + local debugging).
+// `--fixture <dir|file>` reads a JSON export with the shape of the Gmail API instead (used by the tests
+// and for debugging).
 //
 // Usage:
-//   bun scripts/adapters/gmail.ts                                 # IMAP (default)
-//   bun scripts/adapters/gmail.ts --fixture ~/gmail-export.json   # fixture mode
-//   bun scripts/adapters/gmail.ts --since-ts 1777000000           # only events >= unix ts
-//   bun scripts/adapters/gmail.ts --until-ts 1777999999           # only events <= unix ts
-//   bun scripts/adapters/gmail.ts | engram ingest
+//   bun src/connectors/gmail/adapter.ts                                 # IMAP (default)
+//   bun src/connectors/gmail/adapter.ts --fixture ~/gmail-export.json   # fixture mode
+//   bun src/connectors/gmail/adapter.ts --since-ts 1777000000           # only events >= unix ts
+//   bun src/connectors/gmail/adapter.ts --until-ts 1777999999           # only events <= unix ts
+//   bun src/connectors/gmail/adapter.ts | engram ingest
 
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -48,8 +48,7 @@ function parseStringFlagFromArgv(argv: string[], flag: string): string | undefin
   return val;
 }
 
-// Strip --flags and their values to find positional args (back-compat: the
-// old fixture-mode signature accepted a bare positional path).
+// Drop --flags and their values to find positional args: fixture mode also accepts a bare path.
 function positionalArgsFromArgv(argv: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -148,15 +147,12 @@ function collectFixtureEvents(
   return out;
 }
 
-// Pre-compute, before normalize() runs, the set of thread IDs in which the
-// user has already sent at least one message — derived from raw_events. The
-// classifier uses this to mark inbound messages on threads I've replied to
-// as ACTIVE (the new rule replaces the old "user in to:" heuristic, which
-// flagged broadcast emails addressed to me directly as actively-engaged).
+// The thread IDs in which the user has already sent a message, read from raw_events before
+// normalize() runs. An inbound message on such a thread is active. A message that is only
+// addressed to the user is not enough, because broadcast mail is too.
 //
-// The join through `event_subjects` (subject_kind='thread') is indexed via
-// idx_event_subjects_kind / idx_event_subjects_subject + idx_raw_events_*,
-// so this is a single bounded scan per adapter run, not per-message.
+// The join through `event_subjects` (subject_kind='thread') uses indexes, and it runs once per
+// adapter run, not once per message.
 function preComputeUserSentThreads(db: Database, emails: string[]): Set<string> {
   if (emails.length === 0) return new Set();
   const lc = emails.map((e) => e.toLowerCase());
@@ -263,19 +259,12 @@ async function collectImapEvents(
       return out;
     }
 
-    // KNOWN LIMITATION (Opus Critical #3 — within-fetch UID-order race):
-    // client.fetch(...) returns messages in UID order, NOT date order. If an
-    // email_sent and email_received in the same thread arrive in one fetch
-    // and the sent has a LOWER UID, insertEvent processes them in that order:
-    // (a) sent enters first, but its retroactive trigger finds NO prior received
-    //     because the received row hasn't been inserted yet.
-    // (b) received enters next, but the IMAP-path classifier (ctx.userSentThreads
-    //     was pre-computed at fetch start, before this fetch's sent) does NOT
-    //     see the just-inserted sent.
-    // → received enters as active=0 permanently for this v1.
-    // Recovery requires a manual cascade-dirty re-run (which re-computes
-    // userSentThreads from the now-committed DB) OR a future v2 fix.
-    // See: tests/db/retroactive-thread.test.ts — it.skip "IMAP race (v1 gap)".
+    // Known limitation: client.fetch() returns messages in UID order, not date order. When a sent
+    // and a received message of the same thread arrive in one fetch and the sent one has the lower
+    // UID, the received one stays passive:
+    //   - the sent message is stored first and finds no earlier received message to activate;
+    //   - userSentThreads was read before this fetch, so it does not contain the new sent message.
+    // A later reply on the thread, or `engram backfill-active`, activates it.
     for await (const msg of client.fetch(
       uids,
       { envelope: true, source: true, uid: true, threadId: true },
@@ -349,25 +338,18 @@ export async function runGmailAdapter(
     ? Array.from(userEmailSet(_identity))
     : cfg.user?.primary?.email ? [cfg.user.primary.email] : [];
 
-  // Load IMAP creds eagerly so the merged identity set (userEmails + creds.user)
-  // is available BEFORE we pre-compute the IMAP path's userSentThreads. Without
-  // this, an IMAP-only user (creds present but no engram identity row) would
-  // get an empty userSentThreads set and the new classifier would mark every
-  // received message as passive. loadCreds() is a safe file-read that returns
-  // null when no creds file exists, so calling it in the fixture branch too is
-  // harmless. (Opus Critical #4: hoist mergedUserEmails above the pre-compute.)
+  // Load the IMAP creds first, so that creds.user is part of the identity set when
+  // userSentThreads is computed. A user with creds but no engram identity would otherwise get an
+  // empty set, and every received message would be passive. loadCreds() returns null when there is
+  // no creds file, so the call is also safe in fixture mode.
   const creds = loadCreds();
   const mergedUserEmails = creds
     ? Array.from(new Set([...userEmails, creds.user].map((e) => e.toLowerCase())))
     : userEmails.map((e) => e.toLowerCase());
 
-  // Pre-compute, while the DB handle is open, the set of threads in which the
-  // user has previously sent at least one message. Two separate snapshots:
-  //   - fixtureUserSentThreads: identity-only emails. Fixture mode predates
-  //     IMAP creds and should not silently pull in a not-yet-configured user.
-  //   - imapUserSentThreads: merged set (identity + creds.user). The IMAP path
-  //     uses creds.user as ground truth so this works even when no engram
-  //     identity row exists yet.
+  // Compute, while the DB is open, the threads in which the user has sent a message:
+  //   - fixtureUserSentThreads: identity emails only. A fixture must not depend on the creds file.
+  //   - imapUserSentThreads: identity emails plus creds.user.
   const fixtureUserSentThreads = preComputeUserSentThreads(_db, userEmails);
   const imapUserSentThreads = preComputeUserSentThreads(_db, mergedUserEmails);
 

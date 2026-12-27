@@ -33,8 +33,7 @@ export function openDb(path: string = defaultDbPath()): Database {
   // the schema; these add a wait-for-lock window and reduce fsync overhead.
   db.run("PRAGMA busy_timeout = 5000");
   db.run("PRAGMA synchronous = NORMAL");
-  // Migration: existing DBs pre-dated the references_json column. CREATE TABLE
-  // IF NOT EXISTS won't add new columns to an existing table, so ALTER here.
+  // CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so add them here.
   const cols = db.query(`PRAGMA table_info(raw_events)`).all() as Array<{ name: string }>;
   if (!cols.some((c) => c.name === "references_json")) {
     db.exec(`ALTER TABLE raw_events ADD COLUMN references_json TEXT`);
@@ -44,8 +43,8 @@ export function openDb(path: string = defaultDbPath()): Database {
     db.exec(`CREATE INDEX IF NOT EXISTS idx_raw_events_active ON raw_events(active)`);
   }
   if (!cols.some((c) => c.name === "superseded")) {
-    // Escape-edit tombstone (2026-06-10) — see schema.sql. No index: rows are
-    // rare and every consumer filters alongside other indexed predicates.
+    // Tombstone for messages that were edited away, see schema.sql. No index: such rows are rare,
+    // and every reader also filters on an indexed column.
     db.exec(`ALTER TABLE raw_events ADD COLUMN superseded INTEGER`);
   }
   // Idempotent FTS backfill for pre-existing raw events.
@@ -315,10 +314,8 @@ export function getDirtyLegos(db: Database): DirtyLegoRow[] {
  * Returns the coord of the deleted atom (for cascade tracking) or null
  * if no atom covered the event ts.
  *
- * Cascade ripple: deleting an atom lego means any tick/session/day lego
- * that consumed its summary is now stale. Caller (cascadeDirty) handles
- * the cascade by also dirtying the containing tick/session/day legos so
- * they re-narrate with the re-formed atom landscape.
+ * After the deletion the session and day that used its summary are stale. The caller (cascadeDirty)
+ * marks them dirty too.
  */
 export function deleteAtomLegoCoveringEventTs(db: Database, ts: number): string | null {
   const atom = db
@@ -336,32 +333,17 @@ export function deleteAtomLegoCoveringEventTs(db: Database, ts: number): string 
 }
 
 /**
- * Grain-aware dirty-cascade. When a new event lands, legos whose window
- * contains it may need to re-narrate. Reactive-daemon shape:
- *   - atom: deleteAtomLegoCoveringEventTs deletes any existing atom lego
- *     whose time range covers the new event ts. The atom's persisted
- *     event_ids are stale (and boundaries may be wrong if the new event
- *     triggers a split). Strategy: delete and let replay() re-detect via
- *     detectAtoms(). The deleted atom's coord is pushed to dirtied so
- *     callers can see what was invalidated.
- *   - day: ensureDayDirty creates or flips the day lego for every narratable
- *     event. Always dirty so the day pass picks it up.
- *   - week: ensureWeekLego upserts an 'empty' placeholder — never directly
- *     dirtied by events. Week re-dirties only via day-narration propagation
- *     (markWeekDirtyFromDayTs, called after a day lego reaches state='done').
- *     Keeps weeks from flapping on every commit or email during a catchup walk.
+ * Marks the legos dirty that a new event affects:
+ *   - atom: deletes the atom that covers the event's time. Its event_ids are stale, and its
+ *     boundaries can be wrong; replay() detects the atoms again. The deleted coord is returned
+ *     with the dirtied ones.
+ *   - day: ensureDayDirty creates the day or marks it dirty.
+ *   - week: ensureWeekLego only creates a placeholder. The week becomes dirty when one of its
+ *     days is narrated (markWeekDirtyFromDayTs), not on every commit or email.
  *
- * Silent events (agent_read) skip this entirely via affectsNarration() at the
- * call site — they observe legos but don't change the underlying history.
+ * Events such as agent_read never get here: affectsNarration() filters them at the call site.
  *
- * Session/atom placeholders are NOT created here. Session legos are scratchpad
- * outputs of the day handler in the orchestrator path; atom creation is
- * deferred to the orchestrator's `onEventInserted`. This is the legacy
- * fallback path; with ENGRAM_ORCHESTRATOR default-on (Phase 11), it only
- * runs when explicitly opted out via ENGRAM_ORCHESTRATOR=0.
- *
- * `wasInserted` is retained for parity with the orchestrator signature but is
- * no longer threaded into session-extension logic (no session helpers here).
+ * Used only with ENGRAM_ORCHESTRATOR=0. The orchestrator uses `onEventInserted` instead.
  */
 export function cascadeDirty(db: Database, event: Event, _wasInserted: boolean): string[] {
   const dirtied: string[] = [];
@@ -378,39 +360,16 @@ export function cascadeDirty(db: Database, event: Event, _wasInserted: boolean):
 }
 
 /**
- * When a user-sent email lands in an existing thread, retroactively activate
- * any prior inbound (email_received) messages on the same thread so they get
- * narrated. The forward classifier (connectors/gmail) only sees freshly-polled
- * events — emails already in the DB with active=NULL/0 won't be re-classified.
- * This function closes that gap.
+ * When the user sends a mail in an existing thread, activate the earlier inbound mails of that
+ * thread so they get narrated. The Gmail normalizer sees only new mail; the stored ones would
+ * otherwise stay passive.
  *
- * Idempotency / safety:
- * - WHERE excludes already-active rows, so re-running insertEvent on the same
- *   email is a no-op (after the first call activates everything).
- * - markLegoDirty(coord) is itself idempotent — only flips legos in state
- *   ('done', 'empty'); already-dirty rows pass through.
+ * Safe to repeat: the WHERE clause skips active rows, and markLegoDirty ignores days that are
+ * already dirty.
  *
- * Bounded work (Opus #5):
- * - LIMIT `maxAffected` caps the rows touched in a single insert's transaction.
- *   Pathological threads (mailing list with 10k+ msgs) can't hold the write
- *   lock indefinitely. If we hit the cap, we log a warning — a follow-up
- *   `engram backfill-active` run (or simply the next email_sent on the same
- *   thread, since this function is idempotent) will catch the remainder.
- *
- * Race condition (deferred to v2):
- * - TODO: If insertEvent runs concurrently with a cascade-replay over the same
- *   thread's days, the replay might read pre-flipped rows. Acceptable for v1
- *   because (a) cascade re-narration is the primary recovery mechanism, and
- *   (b) markLegoDirty will queue the days for re-narration on the next pass.
- *
- * Query plan:
- *   With ANALYZE statistics present:
- *     SEARCH s USING INDEX idx_event_subjects_subject (subject_id=?)
- *     SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
- *   Without ANALYZE (cold DB):
- *     SEARCH s USING INDEX idx_event_subjects_kind (subject_kind=?)
- *     SEARCH e USING INTEGER PRIMARY KEY (rowid=?)
- *   Both plans complete in <10ms on the longest thread in the DB (3050 rows).
+ * `maxAffected` limits the rows of one transaction, so a mailing list with thousands of messages
+ * cannot hold the write lock. At the limit it logs a warning; the next mail on the thread or
+ * `engram backfill-active` does the rest.
  */
 function retroactivelyActivateThread(
   db: Database,
@@ -439,12 +398,8 @@ function retroactivelyActivateThread(
   const placeholders = ids.map(() => "?").join(",");
   db.query(`UPDATE raw_events SET active=1 WHERE id IN (${placeholders})`).run(...ids);
 
-  // Dirty the containing DAY legos so the orchestrator re-narrates the day
-  // with the now-active events. We derive day coords directly from each
-  // event's ts via dayCoord — no need to query legos here (markLegoDirty
-  // handles missing rows by no-op). Day-coord dirtying replaces tick-coord
-  // dirtying after Phase 11 dropped the tick grain; propagateUpward inside
-  // the orchestrator's drain handles session/week cascades.
+  // Mark the containing days dirty, so they are narrated with the emails that are now active.
+  // The coords come from the events' timestamps; markLegoDirty ignores days that do not exist.
   const daysToDirty = new Set<string>();
   for (const r of affected) {
     daysToDirty.add(dayCoord(r.ts));
@@ -458,9 +413,8 @@ function retroactivelyActivateThread(
 
   if (affected.length === maxAffected) {
     // Hit the LIMIT cap. There may be more inactive rows on this thread that
-    // we won't reach this insert. A follow-up `engram backfill-active` run or
-    // simply another email_sent on the same thread (since this function is
-    // idempotent) will activate the remainder.
+    // this insert does not reach. The next email_sent on the thread activates them, because this
+    // function is idempotent.
     process.stderr.write(
       `retroactive: thread ${threadId}: hit LIMIT ${maxAffected}; rerun backfill to catch remainder\n`,
     );
@@ -523,17 +477,11 @@ export function insertEvent(db: Database, event: Event, opts: { cascade?: boolea
       }
     }
 
-    // Dirty-cascade only on real new state. Dedup-ignores don't change history
-    // (same event already recorded); silent events (agent_read) observe without
-    // contributing to narrative — they skip the cascade via predicate.
+    // Only a new row can change the history. A duplicate cannot, and an event such as agent_read
+    // is excluded by the predicate.
     //
-    // Behind ENGRAM_ORCHESTRATOR=1: route through the orchestrator's state
-    // machine instead. onEventInserted creates atom + day + week placeholders
-    // as 'pending' (vs cascadeDirty's 'empty'). REQUIRES v6 schema — older DBs
-    // without the legos.state CHECK constraint will silently accept either, but
-    // bootstrapped DBs reject 'empty'. Also fixes the documented "atom gap" —
-    // cascadeDirty deletes the covering atom but never recreates it;
-    // onEventInserted creates the atom placeholder.
+    // The orchestrator creates pending atom, day and week placeholders in onEventInserted.
+    // cascadeDirty serves the older pipeline and leaves atom creation to replay().
     let dirtied: string[] = [];
     if (cascade && wasInserted && affectsNarration(event)) {
       if (process.env.ENGRAM_ORCHESTRATOR !== "0") {
@@ -1080,7 +1028,7 @@ export function listSubjects(
 
 export interface RawEventRow {
   id: number;
-  active?: boolean;       // matches Event.active; undefined for legacy rows where column is NULL
+  active?: boolean;       // matches Event.active; undefined when the column is NULL
   ts: number;
   source: string;
   type: string;
@@ -1136,10 +1084,9 @@ export interface GetRawEventsOpts {
    */
   filterSql?: string;
   /**
-   * Escape hatch: skip filter_rules altogether. Use ONLY from debug / admin
-   * paths (e.g. `engram find` raw-event inspector, drift detector that needs
-   * to find filtered senders by definition). Production narration pipeline
-   * MUST NOT set this — user "hide" decisions are global.
+   * Skip filter_rules. Only for debug and admin paths, such as the drift detector, which has to
+   * find filtered senders. The narration pipeline must not set it: a hidden sender is hidden
+   * everywhere.
    */
   includeFiltered?: boolean;
 }
@@ -1147,7 +1094,7 @@ export interface GetRawEventsOpts {
 /**
  * Read filter_rules from config and compile to a SQL predicate. Lazy-required
  * so `src/db` doesn't statically depend on `src/config` / `src/events/filter-rules`
- * — those modules import types from each other and historically pulled circular
+ * — those modules import types from each other, which makes circular
  * dependencies. Lazy-require breaks the cycle and lets test code stub
  * ENGRAM_CONFIG between calls (loadConfig invalidates its cache on
  * updateConfig).
@@ -1196,16 +1143,12 @@ export function getRawEvents(
   // Tombstoned (escape-edit superseded) events are kept for audit only — they
   // never surface on any read path (see src/orchestrator/supersede.ts).
   clauses.push(`(e.superseded IS NULL OR e.superseded = 0)`);
-  // Resolve the effective filter fragment:
-  //  - includeFiltered:true  → "1=1" (no filtering; debug/admin escape hatch).
-  //  - explicit opts.filterSql → use it as-is (callers can preview unsaved rules).
-  //  - default → read filter_rules from config. Hide is hide; it applies at the
-  //    source so callers never need to know.
+  // Which filter applies:
+  //  - includeFiltered:true  → "1=1" (no filter)
+  //  - explicit opts.filterSql → as given (to preview unsaved rules)
+  //  - default → filter_rules from config, applied here so callers cannot forget it
   //
-  // Lazy-required to break the otherwise circular import:
-  //   src/config.ts → src/db (none today, but updateConfig may grow one) and
-  //   src/events/filter-rules.ts → src/config (typeof FilterRule) → keeping
-  //   the require inside the function keeps module-load order safe regardless.
+  // Required lazily to keep an import cycle between config, db and filter-rules out of module load.
   const effectiveFilterSql = opts.includeFiltered
     ? "1=1"
     : (opts.filterSql ?? resolveConfigFilterSql());
@@ -1227,9 +1170,8 @@ export function getRawEvents(
 }
 
 /**
- * Display-path wrapper — always excludes infrastructure events. Use from HOME,
- * range, compact-view, any UI that surfaces events to the user/agent. Keeps
- * shape.events consistent with shape.sources (bug #3 from the QA pass).
+ * For display: always excludes infrastructure events, so the events shown match the counts per
+ * source.
  */
 export function getRawEventsForDisplay(
   db: Database,
@@ -1283,10 +1225,8 @@ export function dbCoverage(db: Database): Record<string, { min_ts: number; max_t
 }
 
 /**
- * Day × source matrix over [since, until). Bucketing is JS-side via
- * `dayCoord` so Israel-TZ (or whatever the clock module resolves) stays
- * consistent with the rest of the system — SQLite `date(..., 'localtime')`
- * would key off the server TZ and drift at DST boundaries.
+ * Day × source matrix over [since, until). The days come from `dayCoord` in JS: SQLite's
+ * `date(..., 'localtime')` would use the machine's time zone, not the configured one.
  */
 export function dbCoverageByDay(
   db: Database,

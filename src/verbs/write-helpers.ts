@@ -1,7 +1,5 @@
-// Write-side helper extracted from src/cli/index.ts. Both the CLI's note
-// dispatch branches and the HTTP server's write tools share this
-// path so content-hash idempotency, ref resolution, and dirty-cascade
-// reporting are computed in exactly one place.
+// Shared by the CLI's note commands and the HTTP server, so the content hash, the resolution of
+// refs and the report of dirty legos exist once.
 //
 // writeNote takes an explicit sessionId so the caller controls which
 // process-scoped id lands on the new event. CLI passes getCliSessionId();

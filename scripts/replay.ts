@@ -40,16 +40,9 @@ function loadAllEvents(): Event[] {
     for (const f of readdirSync(gmailDir).filter((x) => x.endsWith(".json"))) {
       const path = join(gmailDir, f);
       const data = JSON.parse(readFileSync(path, "utf-8"));
-      // Phase 1 (Opus Critical #1) intentionally chooses the LEGACY-FALLBACK
-      // option: by NOT passing ctx.userSentThreads, gmailIngestor.normalize
-      // keeps its old "userSent || directlyAddressed" rule for this dev-only
-      // entrypoint. Production (runGmailAdapter) pre-computes userSentThreads
-      // from the DB and threads it through, switching to the new rule.
-      // Why not thread userSentThreads here too? Because replay.ts builds
-      // events purely from in-memory JSON without a DB read; deriving the
-      // set would require either a second JSON pass or a DB query, neither
-      // worth the complexity for a non-load-bearing script. The legacy rule
-      // is good enough for replay-driven local testing.
+      // ctx.userSentThreads is not passed, so gmailIngestor.normalize uses its simpler rule
+      // ("userSent || directlyAddressed"). The Gmail adapter reads the set from the DB; this
+      // development script builds events from JSON only and has no DB to read at this point.
       all.push(...gmailIngestor.normalize(data, { sourcePath: path }));
     }
   }
@@ -147,8 +140,8 @@ async function main() {
 
   const startTs = allEvents[0]!.ts;
   const endTs = allEvents.at(-1)!.ts;
-  // Use the last non-agent event ts to avoid alias-seed notes (which may have
-  // a far-future ts like 2026) blowing up the simulation loop's `until` bound.
+  // Use the last non-agent event: a seeded alias note can have a ts far in the future, which would move
+  // the simulation's `until` bound.
   const dataEvents = allEvents.filter((e) => e.source !== "agent");
   const dataEndTs = dataEvents.length > 0 ? dataEvents.at(-1)!.ts : endTs;
   const totalSessions = splitSessions(narratableEvents).length;
@@ -163,11 +156,8 @@ async function main() {
   );
 
   const result = await replay(db, {
-    // + TICK_SEC slack: with tick-aligned session.end_ts (Phase 1 of
-    // tick-aligned-sessions), the session end can be up to TICK_SEC later
-    // than the last event's ts. Without this the close-detector never fires
-    // and sessions stay live indefinitely. Mirrors the fix at
-    // src/replay/service.ts:840.
+    // + TICK_SEC: a session's end is aligned to a tick, so it can be up to TICK_SEC after its last
+    // event. Without the slack the close check never fires. src/replay/service.ts does the same.
     until: dataEndTs + INACTIVITY_SEC + TICK_SEC + LOOP_TICK_SEC,
     events: allEvents,
     fromDb,

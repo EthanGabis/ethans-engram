@@ -56,10 +56,9 @@ for (const project of projects) {
     // Skip files whose mtime is entirely outside the window (coarse filter)
     if (sinceS > 0 && st.mtimeMs < sinceS * 1000) continue;
     const raw = readFileSync(path, "utf-8");
-    // Escape-edit fix (2026-06-10): compute the transcript's live branch.
-    // Canonical lines become events; abandoned-branch (edited-away) lines are
-    // skipped by normalize AND reported downstream so already-ingested copies
-    // get tombstoned (the daemon handles the `_meta:"superseded"` line).
+    // Find the transcript's live branch. Lines on it become events. Lines that were edited away
+    // are skipped by normalize and also reported, so the daemon can tombstone copies that are
+    // already stored (the `_meta:"superseded"` line).
     const { canonical, dead } = computeCanonicalUuids(raw);
     const events = claudeIngestor.normalize(raw, {
       sourcePath: path,

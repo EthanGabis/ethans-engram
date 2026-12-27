@@ -1,17 +1,12 @@
-// src/heatfind/chunk.ts — smart size-bounded text splitter for section-grain embedding.
+// src/heatfind/chunk.ts — splits a long atom's content into chunks of limited size for embedding.
 //
-// Splits a long atom's content into size-bounded pieces so each embeds as its OWN vector: SMALL inputs never
-// melt Ollama (the one-giant-vector re-embed failures), nothing is TRUNCATED (a cap drops the tail — the bug
-// we chased for weeks), and each piece ranks on its OWN words (one vector can't hold 3 topics — they average
-// to mush). SIZE is the guarantee; the cut is SMART — walk forward up to MAX, then back off to the nearest
-// seam (sentence end, else word boundary) so a chunk never ends mid-word when a clean break sits within reach.
-// Hard-cut only when no seam exists past the half-MAX floor (keeps chunks ≥ MAX/2, so a seam near the start
-// can't spawn a runt). The final short remainder is merged back into its predecessor for the same reason.
+// One vector for a long text averages its topics, and a length cap would drop the end of the text. Each
+// chunk gets its own vector instead. Walk forward up to MAX, then back to the nearest seam (a sentence end,
+// else a word boundary). Cut inside a word only when no seam exists in the second half, so a chunk is never
+// shorter than MAX/2. A short remainder is merged into the chunk before it.
 //
-// MAX is the only knob (env ENGRAM_CHUNK_MAX at the call site): bigger = fewer vectors (cheaper build, less
-// best-of-K rank inflation) but more dilution per vector. Sweet spot = "biggest before search degrades" —
-// tune empirically. Stored atom content has its newlines flattened (renderNote's clean()), so the load-bearing
-// seam is the SENTENCE end; chunking the RAW source (paragraph-aware) is a later upgrade, not needed yet.
+// MAX (env ENGRAM_CHUNK_MAX at the call site): larger means fewer vectors but more topics per vector.
+// Stored content has no newlines (clean() removes them), so the sentence end is the seam that matters.
 
 const FLOOR = 0.5; // accept a backoff seam only past MAX/2 — below it, hard-cut (so a near-start seam can't spawn a runt)
 const MERGE = 1 / 3; // a final remainder shorter than MAX/3 carries too little signal to be its own vector → fold it into the previous chunk

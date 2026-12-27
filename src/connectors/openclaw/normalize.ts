@@ -139,11 +139,8 @@ export function buildSubjects(
     subjects.push({
       id: meta.provider,
       kind: "channel",
-      // SubjectRole is a closed union that doesn't include "source"; the plan
-      // asked for role:"source" on channel, but "participant" is the nearest
-      // valid role and preserves the signal that the channel participated in
-      // the conversation. Flag for Task 2 / team-lead if a role widening is
-      // desired.
+      // SubjectRole has no "source" value. "participant" is the nearest one and keeps the fact
+      // that the channel took part in the conversation.
       role: "participant",
     });
   }

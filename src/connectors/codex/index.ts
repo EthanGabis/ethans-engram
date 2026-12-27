@@ -1,13 +1,7 @@
-// Colocated Codex connector. Everything codex-specific (detector,
-// connect/disconnect, renderer) now lives under this folder.
+// Codex connector: detector, connect/disconnect and renderer.
 //
-// Codex's Connector object omits `adapter`, `adapterPath`, and `normalize`:
-// codex has no data adapter in v1 — ingestion happens via the plugin hook
-// that writes directly into engram. The renderer-mandatory contract from
-// Phase 0b ensures codex's renderer must exist before its adapter ships
-// (see src/connectors/types.ts).
-//
-// Phase 1.2 of the connector-colocation refactor.
+// It has no `adapter`, `adapterPath` or `normalize`: Codex sessions are not imported. The plugin
+// only gives Codex access to the memory.
 
 import { detectCodex } from "./detect";
 import { connect, disconnect } from "./connect";
@@ -20,6 +14,4 @@ export const codexConnector: Connector = {
   connect,
   disconnect,
   render: codexRenderer,
-  // No `normalize`, `adapter`, or `adapterPath` — codex's data ingestion
-  // isn't built yet (plugin-only in v1).
 };

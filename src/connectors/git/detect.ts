@@ -1,8 +1,5 @@
 // Git source detector. Returns SourceStatus shape consumed by
 // `engram doctor` and `engram connect`. Pure function — no side effects.
-//
-// Extracted from src/cli/commands/connect/detectors.ts as part of the
-// connector-colocation refactor (Phase 1.3).
 
 import type { Database } from "bun:sqlite";
 

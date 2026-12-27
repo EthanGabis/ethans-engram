@@ -2,13 +2,8 @@
 //   (a) Codex has no `installed_plugins.json` signal. Dir existence is the
 //       only install signal; config state becomes the "previously connected"
 //       sentinel.
-//   (b) Codex has no adapter in v1 — ingestion is plugin-only (the plugin
-//       writes directly into engram via the injected hook). The verify step
-//       is skipped. When a codex adapter ships (future phase), add subprocess
-//       verify here.
-//
-// Moved from src/cli/commands/connect/codex.ts as part of the
-// connector-colocation refactor (Phase 1.2).
+//   (b) Codex has no adapter: its events are not imported. The plugin only gives Codex access to
+//       the memory, so there is nothing to verify after the config is written.
 
 import { updateConfig, removeConfigKey } from "../../config";
 import { runInstallHook } from "../../cli/commands/install-hook";
@@ -87,12 +82,12 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
     };
   }
 
-  // Step 4 — verify (skipped for codex; no adapter in v1)
+  // Step 4 — no verify, because there is no adapter
   actions.push("verified: plugin-only (no adapter yet)");
 
   await updateConfig("sources.codex.connected", true);
 
-  // Phase 6: identity seeding — codex provides no email/name source (n/a)
+  // No identity to seed: Codex gives no email or name.
   actions.push("identity: n/a (codex provides no email/name source)");
 
   return {

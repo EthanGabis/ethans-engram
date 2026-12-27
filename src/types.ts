@@ -39,10 +39,11 @@ export interface Event {
 export interface IngestContext {
   sourcePath?: string; // original file path (preserves back-pointer to raw data)
   userActor?: string;  // subject id for the human actor (default "user")
-  /** Claude transcripts only: uuids on the transcript's live branch (see
-   *  src/connectors/claude/canonical.ts). When present, normalize skips
-   *  lines whose uuid is NOT in the set — abandoned escape-edit branches
-   *  never become events. Absent → legacy linear behavior. */
+  /**
+   * Claude transcripts only: the uuids on the transcript's live branch (see
+   * src/connectors/claude/canonical.ts). When present, normalize skips lines that are not in the
+   * set. When absent, every line is read.
+   */
   canonicalUuids?: Set<string>;
 }
 export interface Ingestor {
@@ -54,7 +55,7 @@ export interface Ingestor {
 // A lego is the output of grouping + narrating at any grain.
 // Parts I-III are deterministic. Parts IV-V come from the narrator.
 export interface Lego {
-  coord: string; // W15.D3.T12 / W15.D3.S2 for time grains, or kind:id for subject grains
+  coord: string; // e.g. D-2026-04-18 for time grains, or kind:id for subject grains
   grain: "atom" | "session" | "day" | "week" | "subject";
   start_ts: number;
   end_ts: number;
@@ -89,22 +90,22 @@ export interface UserIdentity {
 }
 
 // ---------------------------------------------------------------------------
-// Renew system types (Stage 1 + Stage 2)
+// Atoms and blocks
 // ---------------------------------------------------------------------------
 
 /** A closed atom — output of Stage 1 grouping. Pure data. */
 export interface Atom {
-  coord: string;                       // 'A-<first_event_id>' — Decision 3.2
+  coord: string;                       // 'A-<first_event_id>'
   source: string;
-  scope_key: string | null;            // null for atomic sources — Decision 3.1
+  scope_key: string | null;            // null for atomic sources
   start_ts: number;
   end_ts: number;
-  event_ids: number[];                 // chronological by (ts, id) — Decision 3.7, 9.7
-  voice: 'active' | 'passive';         // Decision 3.5
-  state: 'open' | 'closed';            // Decision 3.4
+  event_ids: number[];                 // chronological by (ts, id)
+  voice: 'active' | 'passive';
+  state: 'open' | 'closed';        
 }
 
-/** Per-source atom detection rule. Drives the centralized detector — Decision 2.1. */
+/** Per-source atom detection rule. Drives the centralized detector. */
 export type AtomRuleKind = 'atomic' | 'gap';
 
 export interface AtomRule {
@@ -127,13 +128,7 @@ export interface AtomRule {
 export type BlockState = 'open' | 'closed' | 'dirty' | 'needs_review';
 export type BlockGrain = 'atom' | 'session' | 'day' | 'week';
 
-/**
- * @deprecated Cites now live INLINE as `[#N]` markers at the start of each
- * sentence string. The separate `cites` field is removed from the narrator
- * output and from `Block.sentences`. This type is retained temporarily for
- * legacy references in src/narrate/* during the inline-cites migration; it
- * will be removed once those call sites are updated.
- */
+/** A list of cites. Current output carries them inline, as markers at the start of a sentence. */
 export interface BlockSentence {
   text: string;
   cites: string[];
@@ -148,23 +143,21 @@ export interface Block {
   end_ts: number;
   state: BlockState;
   voice: 'active' | 'passive';
-  event_ids: number[];          // atom: member events; higher: child block PKs (TBD when sessions ship)
-  summary: string;              // 1-line summary, starts with `[#N, ...]` cite prefix — Decision 4.4
+  event_ids: number[];          // atom: member events; higher: ids of the child blocks
+  summary: string;              // 1-line summary, starts with `[#N, ...]` cite prefix
   /**
    * Parsed sentences. Each string starts with an inline cite prefix matching
-   * `^\[#\d+(?:,\s*#\d+)*\]\s+`, followed by the sentence text. — Decision 4.2
+   * `^\[#\d+(?:,\s*#\d+)*\]\s+`, followed by the sentence text.
    */
   sentences: string[];
   updated_ts: number;
 }
 
 /**
- * Atom narrator JSON output (post-validation, pre-cite-resolution).
+ * Atom narrator output, after validation and before the cites are resolved.
  *
- * Both `summary` and every entry in `sentences` MUST start with an inline
- * cite marker matching `^\[#\d+(?:,\s*#\d+)*\]\s+` (e.g. `"[#3] Ethan ..."`
- * or `"[#3, #5] Ethan ..."`). There is no separate `cites` field; cites are
- * carried inline on the string itself.
+ * Every entry in `sentences` starts with an inline cite marker, e.g. `"[#3] Alice ..."` or
+ * `"[#3, #5] Alice ..."`. There is no separate `cites` field.
  */
 export interface AtomNarrationOutput {
   summary: string;

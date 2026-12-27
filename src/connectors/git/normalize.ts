@@ -44,8 +44,7 @@ export const gitIngestor: Omit<Ingestor, "normalize"> & {
     const events: Event[] = [];
     const sourceFile = ctx?.sourcePath;
     // Active if this commit was authored by one of the journal-keeper's emails.
-    // No userEmails ctx → treat every commit as passive (safer default;
-    // backward-compatible callers must opt in by threading userEmails through).
+    // Without userEmails every commit is passive.
     const userEmailSet = ctx?.userEmails
       ? new Set(ctx.userEmails.map((e) => e.toLowerCase()))
       : null;

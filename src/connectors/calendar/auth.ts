@@ -2,11 +2,6 @@
 // iCal URL, smoke-tests the fetch by parsing at least one VEVENT, and
 // persists creds to $ENGRAM_CALENDAR_CREDS (default
 // ~/.engram/calendar.creds.json, mode 0600).
-//
-// Extracted from src/cli/commands/auth.ts as part of the connector-colocation
-// refactor (Phase 1.6). `src/cli/commands/auth.ts` re-exports
-// runAuthCalendar + CalendarCreds + CalendarAuthOpts so existing call sites
-// (src/cli/index.ts, tests/cli/auth-calendar.test.ts) keep working unchanged.
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";

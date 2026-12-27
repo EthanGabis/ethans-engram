@@ -1,5 +1,5 @@
 -- Engram schema v0.2
--- The dumb system. Ingestors write rows; nothing else.
+-- Adapters write rows to raw_events and nothing else.
 -- Derived tables (legos, legos_fts) rebuild from raw_events alone.
 
 PRAGMA journal_mode=WAL;
@@ -16,9 +16,9 @@ CREATE TABLE IF NOT EXISTS raw_events (
   payload         TEXT    NOT NULL,
   natural_id      TEXT,
   references_json TEXT,
-  -- escape-edit tombstone (2026-06-10): 1 = this event was edited away in its
-  -- source (a Claude transcript abandoned branch). Kept for audit, excluded
-  -- from narration/display/search. NOT the same as `active` (narration VOICE).
+  -- tombstone: 1 = this event was edited away in its
+  -- source (a Claude transcript). Kept for audit, excluded
+  -- from narration, display and search. `active` only sets the narration's voice.
   superseded      INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_raw_events_ts ON raw_events(ts);
@@ -167,7 +167,7 @@ CREATE TABLE IF NOT EXISTS system_state (
 );
 
 -- Reply history per (source, conversation_key). Used by drift detection
--- (Phase 7.2) to gate "user has not replied in the last N months". Single
+-- for "the user has not replied in the last N months". Single
 -- row per conversation; INSERT OR REPLACE keeps MAX(last_replied_ts).
 CREATE TABLE IF NOT EXISTS reply_history (
   source           TEXT NOT NULL,
@@ -178,9 +178,7 @@ CREATE TABLE IF NOT EXISTS reply_history (
 CREATE INDEX IF NOT EXISTS idx_reply_history_ts
   ON reply_history(source, last_replied_ts);
 
--- Renew system: blocks table. Holds atoms (Stage 1+2) and later sessions/days/weeks.
--- Parallel to legos during the transition. The future `engram renew` script will
--- rename `legos` → `legos_archive` and rebuild blocks from raw_events.
+-- blocks: a table with one row per atom, session, day or week. Nothing in the pipeline reads it.
 CREATE TABLE IF NOT EXISTS blocks (
   coord           TEXT    PRIMARY KEY,
   grain           TEXT    NOT NULL,   -- 'atom' | 'session' | 'day' | 'week'
@@ -189,10 +187,10 @@ CREATE TABLE IF NOT EXISTS blocks (
   start_ts        INTEGER NOT NULL,
   end_ts          INTEGER NOT NULL,
   state           TEXT    NOT NULL,    -- 'open' | 'closed' | 'dirty' | 'needs_review'
-  voice           TEXT    NOT NULL,    -- 'active' | 'passive' — Decision 3.5
-  event_ids       TEXT    NOT NULL,    -- JSON array of integers — Decision 9.7
+  voice           TEXT    NOT NULL,    -- 'active' | 'passive'
+  event_ids       TEXT    NOT NULL,    -- JSON array of integers
   summary         TEXT    DEFAULT '',
-  sentences_json  TEXT    DEFAULT '',  -- JSON array of strings, each prefixed with [#N] inline cites — Decision 4.2
+  sentences_json  TEXT    DEFAULT '',  -- JSON array of strings, each prefixed with [#N] inline cites
   updated_ts      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_blocks_grain_state ON blocks(grain, state);

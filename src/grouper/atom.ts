@@ -88,7 +88,7 @@ export function detectAtoms(events: Event[]): Atom[] {
       }
       // Event-count cap — forces splitting of unusually long sessions
       // (e.g., dense agent orchestration turns with no user-prompt breaks)
-      // so each atom stays narratable in one Hermes call.
+      // so each atom fits in one model call.
       if (
         !close &&
         rule.maxEvents !== undefined &&
@@ -146,29 +146,14 @@ export function detectAtoms(events: Event[]): Atom[] {
 }
 
 /**
- * Atoms that have closed as of `now`. Mirrors closedSessions shape
- * so replay()'s per-loop rhythm can pump atoms through the same
- * "ready to narrate" gate as sessions.
+ * Atoms that have closed as of `now`, for replay()'s loop.
  *
- * Closure semantics (the ONLY correct closure signal):
- *   - atomic-kind sources (git, calendar, agent): instantly closed at ingest
- *     (rule.kind === "atomic" — gap is 0; the inactivity window has always elapsed).
- *   - gap-kind sources (claude, gmail): closed once
- *     `now > end_ts + gapSec` — the atom's inactivity window has elapsed in
- *     wall-clock time, irrespective of whether the source stream is bounded.
+ *   - atomic sources (git, calendar, agent): closed at ingest (gap is 0).
+ *   - gap sources (claude, gmail): closed once `now > end_ts + gapSec`.
  *
- * IMPORTANT: do NOT filter on `a.state` here. detectAtoms() flushes EVERY
- * remaining open atom as state='closed' at end-of-input. A `state !== 'closed'`
- * guard would be dead code today and would silently mask correctness regressions
- * if a future detectAtoms refactor began preserving open state. The
- * inactivity-window-elapsed check is the only correct closure signal because
- * it's the only check that's independent of how detectAtoms terminates its
- * stream traversal.
- *
- * Closure parity check: this matches the closedSessions pattern
- * (both use a "now-vs-end_ts" wall-clock gate, never the underlying grouper's
- * internal state field) — see src/grouper/session.ts:68 closedSessions for
- * the same shape.
+ * Do not test `a.state` here: detectAtoms() marks every remaining open atom closed when its input
+ * ends, so the state says nothing about time. closedSessions (src/grouper/session.ts) uses the
+ * same clock test.
  */
 export function closedAtoms(events: Event[], now: number): Atom[] {
   const all = detectAtoms(events);

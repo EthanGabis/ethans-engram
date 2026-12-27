@@ -1,20 +1,12 @@
-// Replay service — owns the tick/session/day/week narration loops.
+// Replay service: the session, day and week narration loops for in-process callers.
 //
-// Extracted from scripts/replay.ts so in-process callers (e.g. the polling
-// daemon) can drive the pipeline without shelling out. The script keeps its
-// CLI shape; it delegates the heavy lifting here.
+// Within each grain, dirty legos are narrated before clean ones that have no text yet, up to the
+// budget. Dirty legos that did not fit are counted in ReplayResult.dirty_backlog_remaining.
 //
-// Dirty-first budget (Option A): within each grain, dirty legos narrate
-// BEFORE clean-unnarrated legos of the same grain. Budget still applies as
-// a safety ceiling. Dirty legos that didn't fit the budget are returned
-// via ReplayResult.dirty_backlog_remaining so the caller can size the
-// next cycle.
+// dirtyOnly skips the walk over the raw events and narrates only legos that are already dirty.
 //
-// dirtyOnly mode skips the raw-event simulation loop entirely and just
-// re-narrates dirty legos already in the DB, in grain order.
-//
-// Narrator override: ReplayOptions.narrate lets tests (and future daemon
-// dry-runs) swap the LLM-backed narrator for a deterministic stub without
+// Narrator override: ReplayOptions.narrate lets tests
+// replace the model with a deterministic stub without
 // mock.module, which has known isolation issues in bun test.
 
 import type { Database } from "bun:sqlite";
@@ -23,11 +15,7 @@ import { mkdirSync, existsSync, writeFileSync } from "node:fs";
 import { renderTimeline } from "../render/timeline";
 import type { RenderContext } from "../render/timeline";
 import { connectorMap } from "../connectors";
-// NOTE: buildNarrateSystemPrompt / buildNarrateUserPrompt (prompt.ts) and callOllama
-// are no longer imported here — Phase 3 replaced the session/day/week fallthrough
-// with grain-specific prompts. prompt.ts is still used by filter-decide.ts (subject
-// narration path); it is not deprecated yet.
-// src/narrate/ollama is still used by filter-decide.ts as well.
+// Each grain has its own prompt; prompt.ts and src/narrate/ollama serve filter-decide.ts.
 import { getUserIdentity, loadUserMarkdown } from "../identity";
 import { setSimulatedTime, clearSimulatedTime, fmtLocal } from "../clock";
 import { closedAtoms } from "../grouper/atom";
@@ -62,15 +50,11 @@ import { WEEK_SYSTEM_PROMPT, buildWeekUserPrompt } from "../narrate/week-prompt"
 import { callOllamaForGrain } from "../narrate/ollama-json";
 import { stripGeneratedNoise } from "../narrate/script-sanitize";
 import { parseStrictJson, validateHeadline, validateExampleEcho, type LengthBounds, type ValidationFailure } from "../narrate/validate";
-// buildRetryFeedback historically lives in atom-prompt.ts (4 narrator callers
-// import it from there); the function itself is grain-agnostic — its switch
-// on ValidationFailure.kind produces feedback text that works for any grain.
-// Importing here so non-atom grains get the same self-correction-with-output
-// retry pattern. TODO: relocate to validate.ts as the canonical home.
+// Feedback text for a retry; it works for every grain.
 import { buildRetryFeedback } from "../narrate/atom-prompt";
 
 // ---------------------------------------------------------------------------
-// Constants mirrored from scripts/replay.ts (single source now lives here)
+// Constants
 // ---------------------------------------------------------------------------
 
 const LOOP_TICK_SEC = 5 * 60;
@@ -88,7 +72,7 @@ function buildUbiquitousKeys(): Set<string> {
   if (primaryEmail) keys.add(`person:${primaryEmail}`);
   const firstName = cfg.user.primary?.name?.split(" ")[0]?.toLowerCase();
   if (firstName) keys.add(`person:${firstName}`);
-  // TODO Phase 6+: include email aliases via getUserIdentity(db) when db is threaded here.
+  // Email aliases are not included, because this function has no DB handle.
   return keys;
 }
 
@@ -198,9 +182,7 @@ export interface ReplayOptions {
   /** Inject a deterministic narrator — skips any real ollama call. */
   narrate?: NarrateFn;
   /**
-   * Override the atom-grain Ollama call. Tests inject this to stub out the
-   * real Hermes call without mock.module. Mirrors the narrate override pattern
-   * used for tick/session/day/week narration.
+   * Replaces the model call for atoms, for tests. `narrate` does the same for the other grains.
    */
   narrateAtomOverride?: import("../narrate/narrate-atom-grain").NarrateAtomGrainOpts["callOllamaOverride"];
   /**
@@ -236,7 +218,7 @@ export interface ReplayResult {
 }
 
 // ---------------------------------------------------------------------------
-// Internal helpers (previously inline in scripts/replay.ts)
+// Internal helpers
 // ---------------------------------------------------------------------------
 
 function filterSubjectsForLookup(subjects: Subject[]): Subject[] {
@@ -279,12 +261,8 @@ function legosToSyntheticEvents(
       active: false,
       payload: {
         coord: r.coord,
-        // No-empty-legos (2026-05-26): callers MUST pre-filter rows to
-        // state='done' with non-empty content (see buildTimelineForGrain).
-        // The old `(unnarrated · ...)` fallback was a stub that polluted
-        // parent timelines; instead, empty/dirty/pending children are
-        // excluded entirely. If you see an empty content here, the caller
-        // is bypassing the filter — that's a bug, not a render fallback.
+        // The caller passes only done rows with text (see buildTimelineForGrain). An empty content
+        // here is a bug in the caller; a placeholder row would end up in the parent's summary.
         content: r.content ?? "",
         summary: r.summary ?? "",
       },
@@ -306,10 +284,7 @@ function sourcePointers(events: Event[]): { files: string[]; uuids: string[] } {
 }
 
 // ---------------------------------------------------------------------------
-// Length bounds per non-atom grain (advisory — Phase 4 will tighten).
-// Numbers are deliberately permissive initial guesses; first corpus runs
-// will inform calibration. TODO Phase 4 tuning: tighten advisory → failure
-// once bounds are calibrated empirically.
+// Length bounds per non-atom grain.
 // ---------------------------------------------------------------------------
 
 const GRAIN_LENGTH_BOUNDS: Record<Exclude<Grain, "atom" | "subject">, LengthBounds> = {
@@ -327,9 +302,10 @@ function countItems(timeline: string): number {
   return (timeline.match(/^#\d+ /gm) ?? []).length;
 }
 
-/** Default narrator — calls ollama. Swappable via ReplayOptions.narrate.
- *  Exported in Phase 8 so the new orchestrator's narrator-wrapper can reuse
- *  the proven tick/session/day/week narration loop without forking it. */
+/**
+ * Default narrator, calls Ollama. ReplayOptions.narrate replaces it in tests, and the
+ * orchestrator's narrator-wrapper uses it for weeks and containers.
+ */
 export async function defaultNarrate(req: NarrateRequest): Promise<NarrateResponse> {
   if (req.grain === "atom") {
     throw new Error("defaultNarrate: atom grain is handled in replay()'s atom pass, not via the narrate dispatcher");
@@ -338,10 +314,7 @@ export async function defaultNarrate(req: NarrateRequest): Promise<NarrateRespon
   let user: string;
   switch (req.grain) {
     case "session":
-      // Sessions narrate via the unified CLUSTER prompt (handles any cluster
-      // depth — atoms-as-children OR sub-clusters-as-children). The legacy
-      // SESSION_* prompt + tick-grain dispatch were removed in Phase 8 of the
-      // V7 migration.
+      // A session uses the cluster prompt, which works at any depth.
       system = CLUSTER_SYSTEM_PROMPT;
       user = buildClusterUserPrompt({
         user: req.userContext,
@@ -374,15 +347,9 @@ export async function defaultNarrate(req: NarrateRequest): Promise<NarrateRespon
     }
   }
   const t0 = Date.now();
-  // Retry loop — mirrors the narrate-atom-grain.ts pattern. Two trigger
-  // classes:
-  //   (a) parseStrictJson failure  → always retry (previously hard-failed)
-  //   (b) cite-format/missing/range failure → retry; coverage isn't asked of
-  //       non-atom grains (requireCoverage:false), so it won't fire here.
-  // After MAX_RETRIES, accept the last parsed output rather than dropping the
-  // narration — a slightly malformed cite is better than a permanently dirty
-  // lego that re-enters the cycle and burns the same budget again. Length
-  // bounds stay advisory (logs only) per the existing Phase 4 TODO.
+  // Retry on JSON that cannot be parsed and on a missing, malformed or out-of-range cite. After
+  // MAX_RETRIES accept the last parsed output: a slightly wrong cite is better than a lego that
+  // stays dirty and uses the same budget again in every cycle.
   const MAX_RETRIES = 3;
   let attempts = 0;
   let userToUse = user;
@@ -394,8 +361,7 @@ export async function defaultNarrate(req: NarrateRequest): Promise<NarrateRespon
     if (!outcome.ok) {
       return { summary: "", content: "", ok: false, raw: "", elapsedMs: Date.now() - t0 };
     }
-    // Debug: log token throughput metrics. promptEvalCount = input tokens,
-    // evalCount = output tokens. ms is end-to-end (includes network + parse).
+    // Log the token counts: promptEvalCount = input, evalCount = output. ms is end to end.
     {
       const callMs = Date.now() - callT0;
       const m = outcome.result;
@@ -413,22 +379,15 @@ export async function defaultNarrate(req: NarrateRequest): Promise<NarrateRespon
       userToUse = user + "\n\n" + buildRetryFeedback(parsed.failure);
       continue;
     }
-    // Headline contract (Task 2.5). A container's BODY is the DETERMINISTIC
-    // child-headline list we fed in as `req.timeline` — the LLM produced ONLY
-    // {summary, cite?}. Validate the headline (summary non-empty; cite, when
-    // present, in range via validateHeadline). NO length cap, NO coverage:
-    // the body is mechanical now, so the old sentence-coverage gates are gone.
-    // X1: strip generated CJK + control sentinels from the container summary
-    // (atoms go through sanitizeNarration; containers narrate here, so apply it
-    // before validation/return). Never legit in this data — copied Hebrew/
-    // Cyrillic names are outside the CJK ranges and survive untouched.
+    // The body of a container is the list of its children, built by code (`req.timeline`). The
+    // model wrote only {summary, cite?}, so only that is checked: the summary is not empty and the
+    // cite is in range. First remove CJK text and control tokens that the model invented; copied
+    // names in Hebrew or Cyrillic are not affected.
     parsed.narration.summary = stripGeneratedNoise(parsed.narration.summary).text;
     const hv = validateHeadline(parsed.narration, itemCount);
-    // Example-echo gate (2026-08-07): a shape-valid headline can still be the
-    // prompt example's placeholder slots verbatim ("<actor-a> studied
-    // <topic-1>…") — 100% information loss at this layer. Same retry-with-
-    // feedback treatment as any other validation failure; the timeline is the
-    // source, so slot-shaped tokens genuinely copied from children never flag.
+    // A headline with a valid shape can still be the placeholders of the prompt's example
+    // ("<actor-a> studied <topic-1>…"). Retry with feedback. A token that is in the timeline is
+    // real content and is not flagged.
     const echo = hv.ok
       ? validateExampleEcho(parsed.narration.summary, req.timeline)
       : ({ ok: true } as const);
@@ -445,7 +404,7 @@ export async function defaultNarrate(req: NarrateRequest): Promise<NarrateRespon
     attempts++;
     console.log(`  [${req.grain}] headline validation failed (${vFailure.kind}) — retry ${attempts}/${MAX_RETRIES}`);
     if (attempts > MAX_RETRIES) {
-      // Accept-after-MAX (better-than-permanently-dirty, renew-locks §5.6).
+      // Out of retries: accept the text, which is better than a lego that stays dirty for ever.
       console.log(`  [${req.grain}] headline validation: ${attempts} attempts exhausted — accepting output`);
       return {
         summary: parsed.narration.summary,
@@ -486,8 +445,7 @@ const TIMELINE_EVENT_CAP = 5000;
 
 // Dispatcher used by replayDirtyOnly to build a grain-appropriate timeline.
 // Mirrors the forward-walk fractal compression:
-//   tick   → raw events (leaf grain, unchanged)
-//   session→ tick legos rolled up as tick_narrated synthetics
+//   session→ child legos rolled up as synthetic events
 //   day    → session legos + passive rollup (mirrors forward-walk:766)
 //   week   → day legos rolled up as day_narrated synthetics
 // Without this, every dirty session/day/week re-reads thousands of raw events
@@ -498,22 +456,10 @@ export function buildTimelineForGrain(
   renderCtx: RenderContext,
 ): string {
   if (lego.grain === "atom") {
-    // Atom: raw events filtered by stored event_ids, then range-windowed.
-    //
-    // WHY the event_ids filter is required:
-    // Fetching only by [start_ts, end_ts] would silently pull events from
-    // other atoms that happen to share the same time window (e.g. overlapping
-    // claude sessions or concurrent email threads). The event_ids set was
-    // computed during atom grouping and is the authoritative membership list.
-    // Filtering by id is the only safe path — without it, the timeline the
-    // narrator sees diverges from the events it was trained to cite, causing
-    // cite-range validation failures on re-narration.
-    //
-    // Coexistence with cascadeDirty delete-and-re-detect from Task 1.3:
-    // If a future task re-detects atoms and changes event_ids, it should
-    // delete the stale lego row (or mark it dirty) and re-run narration.
-    // buildTimelineForGrain always reads the current lego.stats.event_ids,
-    // so a fresh lego after re-detection will see the correct event set.
+    // Atom: the raw events whose ids are in the stored event_ids. A lookup by [start_ts, end_ts]
+    // alone would also return events of other atoms in the same time (parallel sessions, email
+    // threads), and the cites would then point at the wrong items. After a new detection of the
+    // atoms, the new lego carries its own event_ids.
     const eventIds = (lego.stats as { event_ids?: number[] } | undefined)?.event_ids ?? [];
     const idSet = new Set<number>(eventIds);
     const rawRows = getRawEvents(db, {
@@ -537,9 +483,7 @@ export function buildTimelineForGrain(
   }
 
   if (lego.grain === "session") {
-    // Atoms-only (post-Phase-8). Tick grain removed; sessions compress their
-    // child atoms directly via legosToSyntheticEvents("atom", rows).
-    // NO-EMPTY-LEGOS filter (2026-05-26): only state='done' with non-empty content.
+    // A session reads its atoms. Only done rows with text count.
     const atomRows = db
       .query(
         `SELECT coord, start_ts, end_ts, content, summary, subjects
@@ -554,8 +498,7 @@ export function buildTimelineForGrain(
   }
 
   if (lego.grain === "day") {
-    // 2-kind interleave: sessions + loose atoms (tick grain removed Phase 8).
-    // See no-empty-legos filter comment above.
+    // Sessions and loose atoms, in order of time. Only done rows with text count.
     const sessionRows = db
       .query(
         `SELECT coord, start_ts, end_ts, content, summary, subjects
@@ -605,9 +548,7 @@ export function buildTimelineForGrain(
 }
 
 function buildPriorTextFromNeighbors(db: Database, lego: Lego): string {
-  // Day/week priorText matches the full-walk runDayPass/runWeekPass behavior
-  // (empty). Keeping the two paths in sync lets us A/B-diff narrations
-  // cleanly when we flip the daemon over to the reactive path.
+  // Day and week have no prior text, as in runDayPass/runWeekPass.
   if (lego.grain === "day" || lego.grain === "week") return "";
 
   const sections: string[] = [];
@@ -786,10 +727,8 @@ export async function replayDirtyOnly(
       const t0 = Date.now();
       try {
         const r = await narrate({
-          // Use the loop's narrowed `grain` (the local Grain union) rather than
-          // `lego.grain` (which still includes the removed "tick" plus
-          // "subject" from the shared Lego type and trips the dispatcher's
-          // exhaustiveness check).
+          // The loop's `grain`, not `lego.grain`: the shared Lego type has values that the narrator
+          // does not accept.
           grain,
           coord: lego.coord,
           timeline,
@@ -906,9 +845,7 @@ export async function runCascade(
   const startMs = Date.now();
   const log = options.log ?? ((s: string) => console.log(s));
   const maxIterations = options.maxIterations ?? 50;
-  // Iteration budgets default generous so a single filter-decide invocation
-  // can clear hundreds of ticks; cascade-dirty.ts has used these values for
-  // months.
+  // Large enough that one filter-decide run can clear hundreds of legos.
   const budgets = {
     maxAtomNarrations: options.maxAtomNarrations ?? 10_000,
     maxSessionRollups: options.maxSessionRollups ?? 1_000,
@@ -925,10 +862,8 @@ export async function runCascade(
     ? new Set(options.scope.initialDayCoords)
     : undefined;
 
-  // Per-lego progress overlay: wrap the caller's narrate fn so we can emit
-  // onLegoProgress and a "(elapsed) summary" log line per lego without
-  // forking replayDirtyOnly. We can't see the index/total from inside the
-  // wrapper alone, so we pre-count dirty per grain on each iteration.
+  // Wrap the caller's narrator to report progress and log one line per lego. The wrapper does not
+  // know the total, so the dirty legos are counted per grain before each round.
   let progressCounters = { session: 0, day: 0, week: 0 };
   let progressTotals = { session: 0, day: 0, week: 0 };
   const wrappedNarrate: NarrateFn = async (req) => {
@@ -1067,9 +1002,7 @@ function lookupLegoStartTs(
   return undefined;
 }
 
-// Compute the parent coord for scope expansion. Mirrors the rule in
-// propagateDirtyFromNarration. Post-Phase-8 the tick grain is gone, so
-// every grain just delegates to parentCoordOf.
+// The parent's coord, for the scope of a cascade. The same rule as propagateDirtyFromNarration.
 function parentCoordForScope(
   db: Database,
   grain: Grain,
@@ -1208,11 +1141,9 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
     if (entry.grain === "day") dayEntriesByCoord.set(entry.coord, entry);
   }
 
-  // Cap the simulation at the smaller of `until` and the event span.
-  // + TICK_SEC slop: with tick-aligned session.end_ts (Phase 1 of
-  // tick-aligned-sessions), the session end can be up to TICK_SEC later
-  // than the last event's ts. The loop needs that extra slack so the
-  // `now - session.end_ts > INACTIVITY_SEC` close-detection can fire.
+  // Simulate up to `until` or the end of the events, whichever is earlier. + TICK_SEC because a
+  // session's end is aligned to a tick and can be after its last event; without the slack the check
+  // `now - session.end_ts > INACTIVITY_SEC` never fires.
   const loopEndTs = Math.min(opts.until, endTs + INACTIVITY_SEC + TICK_SEC + LOOP_TICK_SEC);
 
   type DayRow = { coord: string; start_ts: number; end_ts: number };
@@ -1257,11 +1188,8 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       const chronological = childSessions.slice().sort((a, b) => a.end_ts - b.end_ts);
       const dirtyRow = dirtyByCoord.get(dayCoordStr);
 
-      // Day window is CALENDAR bounds (midnight → next midnight in Israel TZ)
-      // from the coord itself — NOT derived from child sessions. Using session
-      // bounds caused passive events that landed outside the session activity
-      // window (e.g., emails at 08:00 when sessions ended at 04:31) to be
-      // excluded from buildPassiveRollup. Calendar bounds fix Rule 2's blend.
+      // The day's window is the calendar day, not the span of its sessions. An email that arrived
+      // before the first or after the last session would otherwise be missing.
       const dayRange = dayCoordToTsRange(dayCoordStr);
       const firstTs = dayRange?.start ?? (chronological[0]?.end_ts ?? dirtyRow?.start_ts ?? 0);
       const dayEnd = dayRange?.end ?? (chronological.at(-1)?.end_ts ?? dirtyRow?.end_ts ?? 0);
@@ -1292,9 +1220,8 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
         subjects: [],
       }));
 
-      // 2-kind enumeration: sessions + loose atoms (post-Phase-8; tick grain removed).
-      // Mirrors buildTimelineForGrain("day") so forward-walk and dirty-only paths agree.
-      // No-empty-legos: only include done children with non-empty content.
+      // Sessions and loose atoms, the same as buildTimelineForGrain("day"). Only done children with
+      // text count.
       const dayAtomRows = db
         .query(
           `SELECT coord, start_ts, end_ts, content, summary, subjects
@@ -1312,9 +1239,8 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
         (r) => !dayIsCovered(r.start_ts, daySessionRanges),
       );
 
-      // NO passive rollup here. Atoms cover every event including passive
-      // ones; sessions inherit via their atom-roll-up timelines. The legacy
-      // buildPassiveRollup was duplicating content already covered by this chain.
+      // No separate list of passive events: every event is in an atom, and the sessions contain the
+      // atoms.
       const rollupEvents: Event[] = [
         ...sessionRollup,
         ...legosToSyntheticEvents("atom", looseDayAtoms),
@@ -1326,8 +1252,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       const dayIsDirty = priorDayLego?.state === "dirty";
 
       // Reuse-before-budget: a clean day with existing narration always gets
-      // re-persisted regardless of budget. Intentional alignment with
-      // tick/session loops.
+      // re-persisted regardless of budget.
       if (priorDay && !dayIsDirty) {
         reusedDayCount++;
         const unionSubs = unionSubjects(
@@ -1641,20 +1566,16 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       }
     }
 
-    // 2. Session pass — dirty-first ordering, budget ceiling.
-    //    Tick pass removed in Phase 8 of V7 migration; sessions consume atoms
-    //    directly via the buildTimelineForGrain("session") branch.
+    // 2. Session pass: dirty first, up to the budget. A session reads its atoms through
+    //    buildTimelineForGrain("session").
     const sessionsClosed = closedSessions(delivered, now);
     const sessionsSorted = sortDirtyFirstSessions(db, sessionsClosed, processedSessions);
     for (const s of sessionsSorted) {
       if (processedSessions.has(s.id)) continue;
 
-      // Pull atom lego rows from DB. Post-Phase-8 sessions consume atoms
-      // directly (the tick layer is gone). Query all rows regardless of state:
-      // the singleton rule and the dirty/ready gate both need structural
-      // presence — we have to SEE pending children to gate on them. The
-      // no-empty-legos filter is applied separately just before
-      // `legosToSyntheticEvents` consumes rows for timeline construction.
+      // Read all atom rows, in every state: the rule for single atoms and the ready check both have
+      // to see pending children. Rows without text are filtered out just before the timeline is
+      // built.
       const sessionAtomStateRows = db
         .query(
           `SELECT coord, state, start_ts, end_ts, content, summary, subjects
@@ -1695,11 +1616,8 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
         : s.start_ts;
       const priorText = renderPriorContext(priorCtx, priorContextRefTs);
 
-      // Build atoms-only session timeline (post-Phase-8; tick grain removed).
-      // No-empty-legos: filter to done-with-content rows here. The raw
-      // sessionAtomRows are kept above for gate + singleton structural
-      // decisions, but the timeline ONLY shows children that have real
-      // narration content.
+      // The timeline of the session shows only atoms that are done and have text. sessionAtomRows
+      // above keeps the others for the two checks.
       const hasNarration = (r: ChildLegoRow & { state?: string }) =>
         (r.state === undefined || r.state === "done") &&
         r.content !== null && r.content !== "";
@@ -1738,10 +1656,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
         });
         // NOTE: do NOT markDayDirtyFromSessionTs here. Reuse-persist means the
         // session content did not change — no reason to re-narrate the day.
-        // Without this guard, the session reuse-persist would re-dirty its day
-        // on every walk iteration, triggering a day→week cascade of wasteful
-        // LLM narrations (measured: 142 narrations per 5-min poll with only 6
-        // new adapter events). Matches the day reuse-persist fix at line 527.
+        // Marking it would start a day and week narration on every poll, without any new content.
         continue;
       }
 
@@ -1811,14 +1726,9 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       }
     }
 
-    // INCREMENTAL DAY + WEEK NARRATION: as soon as a day's calendar end +
-    // INACTIVITY_SEC grace has passed in sim time, narrate it (and the week
-    // containing it, if eligible). User wants to see each day's narration the
-    // moment its last session settles — not at the end-of-replay sweep, which
-    // is the old single-batch behavior. Days/weeks already 'done' fall into
-    // runDayPass's reuse path (cheap re-persist, no LLM call), so calling
-    // each loop tick is safe — the LLM call fires once per day, the first
-    // time it crosses the readiness threshold.
+    // Narrate a day, and its week when it is ready, as soon as its end plus INACTIVITY_SEC has
+    // passed in simulated time, so results appear day by day. Days that are done are only stored
+    // again without a model call, so this can run on every step.
     await runDayPass({ readyAsOf: now });
     await runWeekPass({ readyAsOf: now });
 
@@ -1854,10 +1764,8 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       dirty_backlog_remaining: countDirtyBacklog(db),
     };
   } finally {
-    // CRITICAL: clear the simulated clock so the next caller (poll-loop tick,
-    // live-mode ingestor, etc) sees real wall time regardless of how we exit —
-    // a thrown error mid-walk would otherwise leave the clock frozen and wedge
-    // the poller forever on the same empty window.
+    // Clear the simulated clock on every exit. After an exception the clock would otherwise stay frozen
+    // and the poll loop would see the same empty window forever.
     clearSimulatedTime();
   }
 }
@@ -1904,25 +1812,16 @@ function countDirtyBacklog(db: Database): number {
 }
 
 /**
- * Rule 2: synthetic rollup events for passive raw events in a day's window.
- * Passive sources (gmail, calendar) don't form sessions, so they don't appear
- * in the child-session rollup. We inject them as one-line entries so the day
- * narrator sees "sessions you did + things that happened to you" in order.
+ * One-line entries for the passive events of a day. Passive sources (gmail, calendar) form no
+ * sessions, so without this the day would not mention them.
  *
- * Phase 8 split: gmail rows EXPLICITLY tagged passive (active===false — i.e.,
- * the user wasn't sender or in `to`) collapse into a single "(plus N
- * mailing-list / non-direct emails arrived)" line so newsletters don't drown
- * the timeline. Direct-addressed gmail (active===true) is filtered out by the
- * isActiveEvent predicate above and doesn't reach this rollup at all — it
- * participates in session clustering instead. Untagged legacy gmail rows
- * (active===NULL) fall through to the per-row rendering via the predicate's
- * source-level fallback; the strict `active === false` check below distinguishes
- * tagged-passive from untagged.
+ * Gmail rows that are tagged passive (active === false) become one line with their count, so
+ * newsletters do not fill the day. Untagged rows (active is NULL) are listed one by one. Tagged
+ * active mail is part of a session and does not get here.
+ *
+ * Each event uses its connector's renderer; `formatPassiveOneLiner` is for sources without one.
+ * Exported for tests.
  */
-// Exported for tests — production callers stay inside service.ts.
-//
-// Each passive event dispatches to its connector's renderer via `connectorMap`.
-// `formatPassiveOneLiner` is only a fallback for sources without a renderer.
 export function buildPassiveRollup(
   db: Database,
   firstTs: number,

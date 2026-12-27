@@ -2,14 +2,9 @@
 // timeline row body (used by src/render/timeline.ts's renderRow).
 //
 // Conversation events (user_said / agent_said) from ~/.openclaw/agents/*.
-// Mirrors claudeRenderer's voice-and-quote pattern — speaker direction is
-// in the type (user vs agent), the body is the quoted text. Model name
-// (when present, on agent_said) appears as a bracket prefix like
-// claudeRenderer. Raw sessionId and uuid stay out of the row body — they
-// leak into LLM prose otherwise.
-//
-// Extracted from src/render/timeline.ts as part of the connector-colocation
-// refactor (Phase 1.4). Shared text helpers live in src/render/text-utils.ts.
+// Speaker direction is in the type (user or agent), and the body is the quoted text. A model
+// name, when present, is a bracket prefix. Session ids and uuids stay out of the row, because
+// the model would copy them into its prose.
 
 import type { Event } from "../../types";
 import type { Renderer } from "../../render/timeline";

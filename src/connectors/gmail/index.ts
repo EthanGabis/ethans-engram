@@ -1,9 +1,4 @@
-// Colocated Gmail connector. Everything gmail-specific (adapter, normalizer,
-// detector, connect/disconnect, renderer, auth handler) now lives under this
-// folder.
-//
-// Phase 1.5 of the connector-colocation refactor — first auth-bearing
-// migration; introduces the `auth?: AuthFn` field on the Connector interface.
+// Gmail connector: adapter, normalizer, detector, connect/disconnect, renderer and auth.
 
 import { gmailIngestor } from "./normalize";
 import { gmailRenderer } from "./render";
@@ -17,8 +12,7 @@ import type { AuthFn, Connector } from "../types";
 const authAdapter: AuthFn = (opts?: unknown) =>
   runAuthGmail(opts as AuthOpts | undefined);
 
-// Path to the adapter binary, relative to repo root. The daemon resolves this
-// via connectorMap[source].adapterPath (Phase 2.2 removed the legacy stubs).
+// Path to the adapter, relative to the repo root. The daemon runs it.
 const ADAPTER_PATH = "src/connectors/gmail/adapter.ts";
 
 export const gmailConnector: Connector = {

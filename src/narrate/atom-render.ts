@@ -3,26 +3,18 @@
 // Each member event of an atom is rendered as a numbered ITEM line:
 //   #N HH:MM (daypart) — <source-aware actor>: "<content>"
 //
-// The leading `#N` marker mirrors the inline-citation token the LLM is
-// instructed to emit at the start of every sentence. Keeping the item header
-// shape identical to the citation shape makes the copy-the-marker behaviour
-// mechanical for the model. Bracket-free (v1.2): the `[` and `]` were
-// dropped because Hermes in strict JSON mode confused the inner bracket
-// with array delimiters and dropped it from sentence prefixes.
+// The `#N` marker has the same form as the cite the model must return, so the model only has to
+// copy it. It has no brackets, because a model in JSON mode can confuse them with an array.
 //
-// Decision 4.18: Option C header format.
-// Decision 4.19: source-aware scope display — show chat name / thread subject
-// for Gmail; skip for Claude (opaque sessionId), Git/Calendar/Agent.
+// The scope is shown when a person can read it (a Gmail subject) and left out when not (a Claude
+// session id) or when there is none (git, calendar, agent).
 //
-// IMPORTANT — actor labels follow the established atom renderer pattern:
-//   - user_said → "User said: ..." (literal word "User")
-//   - agent_said → "Agent replied: ..." (literal word "Agent") or [model] form
+// Actor labels:
+//   - user_said → "User said: ..."
+//   - agent_said → "Agent replied: ..." or the [model] form
 //   - email_sent → "User emailed <to> about ..."
 //
-// The actual name of the journal-keeper lives in the USER block (built by
-// buildAtomUserPrompt via renderUserMarkdown), NOT in ITEMS. The LLM resolves
-// "User" → name from the USER block. This keeps the renderer free of identity
-// coupling.
+// "User" becomes the user's name when the context has an identity (see userLabel).
 
 import { fmtLocalHM, getTZ } from "../clock";
 import type { Event, UserIdentity } from "../types";
@@ -42,8 +34,7 @@ function daypart(ts: number): string {
 }
 
 function tsPart(ts: number): string {
-  // Bare time + daypart. Header now starts with `#N` (bracket-free, v1.2);
-  // the time appears between the cite marker and the em-dash separator.
+  // Bare time + daypart, between the `#N` marker and the dash.
   return `${fmtLocalHM(ts)} (${daypart(ts)})`;
 }
 
@@ -94,13 +85,11 @@ function counterToLetters(n: number): string {
   return s;
 }
 
-/** Strip the leading `#N ` event marker from each line of a rendered ITEMS
- *  block. LOCKED (Task 2.4): the markers exist to make the LLM's copy-the-cite
- *  behaviour mechanical, but the atom BODY is now persisted as a deterministic
- *  verbatim render with no LLM pass over it — the `#N` markers are prompt
- *  scaffolding, not content, so they're removed before persisting. Only a
- *  leading `#<digits><space>` is stripped; mid-line `#42` (a GitHub ref in the
- *  source text) is untouched. */
+/**
+ * Remove the leading `#N ` marker from each line of rendered ITEMS. The markers are for the
+ * model; the atom body is stored without a model pass, so they do not belong in it. Only a
+ * leading `#<digits><space>` is removed; a `#42` inside a line stays.
+ */
 export function stripCiteMarkers(s: string): string {
   return s
     .split("\n")
@@ -133,56 +122,33 @@ function trim(s: string, max: number): string {
 }
 
 export interface AtomRenderContext {
-  /** The journal-keeper's identity. LOCKED (Task 2.4): the atom body is now a
-   *  DETERMINISTIC verbatim render persisted directly — there is no longer an
-   *  LLM pass over the body to resolve "User" → name from the USER block. So
-   *  the renderer resolves it itself: when `user` is set, the literal "User"
-   *  actor label becomes the journal-keeper's display name. When absent
-   *  (cold-start / tests), the literal "User" label is retained. */
+  /**
+   * The user's identity. The atom body is stored without a model pass, so the renderer itself
+   * replaces the label "User" with the display name. Without an identity (first start, tests)
+   * the label stays "User".
+   */
   user?: UserIdentity;
 }
 
-/** The actor label for the journal-keeper's own turns. LOCKED (Task 2.4):
- *  with `ctx.user` set, "User" resolves to the display name (name ?? email);
- *  with no identity, the literal "User" is retained (back-compat / cold-start). */
+/**
+ * The label for the user's own turns: the display name (name ?? email), or "User" without an
+ * identity.
+ */
 function userLabel(ctx: AtomRenderContext): string {
   return ctx.user ? (ctx.user.primary.name ?? ctx.user.primary.email) : "User";
 }
 
-// Teammate-message wrapper: Claude Code's inter-agent communication format.
-// When subagents on the journal-keeper's agent team talk to each other
-// (via SendMessage), the message gets wrapped with the sender's teammate_id.
-// The wrapper arrives in whichever subagent's session captured the message
-// (the recipient's session, or the orchestrator's session for status reports).
+// Messages between Claude Code subagents arrive wrapped with the sender's teammate_id, in whichever
+// session recorded them. The user is not part of that conversation.
 //
-// In all cases the JOURNAL-KEEPER IS NOT A PARTICIPANT — they are observing
-// agent-to-agent traffic from outside. ~983 such events in the corpus, ~70/day
-// during active team-dev work (May 13-15 had 207).
-//
-// Render format: "Subagent [X] sent in the agent team: \"...body...\"". The
-// "in the agent team" phrasing explicitly frames the journal-keeper as the
-// OBSERVER, not the author, and signals to the narrator that any "You"
-// references inside the body refer to the addressee subagent (named in the
-// body), not the journal-keeper. The wrapper parse lives in the shared
-// src/events/claude-noise.ts (broadened 2026-06-04 to tolerate extra attrs
-// like color=/summary= — the old sole-attribute form missed 160/192 wrappers
-// and mis-attributed subagent work to the journal-keeper).
+// They render as "Subagent [X] sent in the agent team: \"...\"", so the model does not take the user
+// for the author, and does not take "you" in the text for the user. src/events/claude-noise.ts
+// parses the wrapper.
 
-// Claude messages are PURE PROSE — normalize.ts strips tool_use, tool_result,
-// thinking, and attachment blocks at ingest (src/connectors/claude/normalize.ts
-// line 227+251). What remains is the agent's text reply (or the user's prompt).
-// The old 800-char ceiling was a defensive cap from when the renderer was
-// shared across sources; for claude there is no tool-call noise to filter, so
-// truncating at 800 just chopped real signal. Audit on the 3-day fixture: 313
-// of 1328 agent_said events (24%) exceeded 800 chars; p95 = 2969 chars; max
-// = 13870 chars (94% lost on the worst case). New ceiling 8000 covers ~96%
-// in full and the remaining 4% lose only the tail. Cost: ~+3k chars per long
-// atom — well within the 262k context window.
-// DROP-ALL-CAPS (2026-06-29): every atom-body CONTENT cap now uses NOTE_TEXT_CAP
-// (env ENGRAM_NOTE_CAP, default 8000). The old 600/300/240/220/200 per-field caps
-// chopped answer-bearing content out of legos.content AND the summary+content
-// embedding (build-index.ts:41). The whole atom is still bounded by
-// MAX_ATOM_PAYLOAD=50K, so per-field content caps are redundant. Small metadata-only
+// Claude messages are plain prose: normalize.ts removes tool calls, tool results, thinking and
+// attachments. Every content field has the same cap, NOTE_TEXT_CAP (env ENGRAM_NOTE_CAP, default
+// 8000), because a shorter one cuts off text that a later question asks for. MAX_ATOM_PAYLOAD limits
+// the whole atom. Short metadata fields (title, location, platform, recurrence) keep their own caps.
 // fields (title/location/platform/recur) keep their caps — they're not answer content.
 const NOTE_TEXT_CAP = Number(process.env.ENGRAM_NOTE_CAP) || 8000;
 const CLAUDE_BODY_MAX = NOTE_TEXT_CAP;
@@ -194,13 +160,9 @@ function renderClaude(e: Event, ctx: AtomRenderContext): string {
     if (tm) {
       return `Subagent [${tm.teammateId}] sent in the agent team: "${trim(clean(tm.body), CLAUDE_BODY_MAX)}"`;
     }
-    // `! <cmd>` is Claude Code's shell-prefix syntax: the user EXECUTED this
-    // command in their terminal. Strip the bang (UI syntax, not part of the
-    // command) and frame it explicitly as an executed command — otherwise the
-    // user's command and a command the agent merely SUGGESTED inside its reply
-    // render as equally-quotable text, and the narrator attributes the agent's
-    // proposal to the user (observed: A-2026-06-08T15:21:23 credited Ethan with
-    // a compound pkill the agent only proposed).
+    // `! <cmd>` in Claude Code means that the user ran the command. Say so and remove the bang.
+    // Otherwise it looks the same as a command that the agent only suggested, and the model
+    // credits the user with the agent's suggestion.
     const bang = text.trimStart().match(/^!\s+([\s\S]+)$/);
     if (bang) {
       return `${userLabel(ctx)} ran the shell command: "${trim(clean(bang[1]!), CLAUDE_BODY_MAX)}"`;
@@ -254,7 +216,7 @@ function renderGit(e: Event, _ctx: AtomRenderContext): string {
   return `git commit by ${author}: "${msg}"`;
 }
 
-// FREQ=WEEKLY;BYDAY=WE,FR;UNTIL=20250331T190000 → "repeats weekly on Wed, Fri until 2025-03-31"
+// FREQ=WEEKLY;BYDAY=WE,FR;UNTIL=20300331T190000 → "repeats weekly on Wed, Fri until 2030-03-31"
 function humanizeRrule(rrule: string): string {
   const get = (k: string) => (rrule.match(new RegExp(`${k}=([^;]+)`)) ?? [])[1] ?? "";
   const freq = get("FREQ").toLowerCase();
@@ -293,17 +255,10 @@ function renderAgent(e: Event, _ctx: AtomRenderContext): string {
   }
 }
 
-// --- Life-modality renderers (additive). These source names NEVER appear in
-// production data (prod has only claude/gmail/git/calendar/agent), so
-// adding them is byte-identical for real narration — they only fire for ingested
-// device-life corpora (e.g. the LifeBench benchmark). Each names its TRUE channel
-// so channel-specific reads are faithful: an SMS is "texted";
-// a call is a "phone call"; a push is a "notification". Same
-// clean()/trim()/userLabel() discipline + direction-by-type as the native ones.
-// ALL caps here are NOTE_TEXT_CAP (2026-08-06, Ethan: "lift all caps") — the old
-// small caps (sms 300 / call 400 / push 200 / photo 300) predated the 2026-06-29
-// cap-lift and silently cut answer-bearing tails (measured on fenghaoran: 12.4%
-// of SMS over 300). A cap at narration time is invisible to the summary forever.
+// --- Phone and device sources. No connector produces them; they come from imported data sets (the
+// LifeBench benchmark). Each names its own channel, so an SMS is "texted" and a push is a
+// "notification". They use the same helpers and the same cap as the other sources, because text
+// that is cut here never reaches a summary.
 
 // Relation tag from the corpus's own contacts app (payload.relation, stamped at
 // costume time): "Li Xiuying (mother) texted…". WHO someone is rides on every
@@ -357,7 +312,7 @@ function renderNote(e: Event, ctx: AtomRenderContext): string {
 
 function renderHealth(e: Event, _ctx: AtomRenderContext): string {
   const p = e.payload as Record<string, unknown>;
-  // legacy events carried { text }; the new path carries structured { metrics }.
+  // Some events carry { text }, others structured { metrics }.
   if (p.text || p.summary) return `Health log: ${trim(clean(String(p.text ?? p.summary)), NOTE_TEXT_CAP)}`;
   const m = (p.metrics ?? {}) as Record<string, string>;
   const order: [string, (v: string) => string][] = [

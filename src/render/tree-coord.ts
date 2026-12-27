@@ -5,13 +5,13 @@
 //   29.5.2026.2.3      → its 3rd direct child, and so on down the tree
 //   W.29.5.2026        → the WEEK containing that date (canonicalizes internally)
 //
-// Rules (locked 2026-05-30):
+// Rules:
 //  - A coord is a date (`D.M.Y`) or a date + dotted path. Put `W.` in front of
 //    ANY date to get its enclosing week — no boundary math for the caller.
 //  - Path indices are 1-based, ordered by start_ts among a node's direct
 //    children (parent_coord edges) — the same ordering the tree renderer uses.
-//  - Option B addressing: the DATE root is stable; the dotted path is positional
-//    (it only reshuffles if that day re-narrates).
+//  - The date is stable. The path after it is a position, so it can change when the day is
+//    narrated again.
 //  - Human aliases (today / yesterday / this week / last week) are NOT parsed
 //    here — resolve them to a date first, then parse.
 

@@ -44,14 +44,11 @@ async function rerankPromote(query: string, nodes: NodeRow[], pById: Map<string,
     .forEach((x, rrIdx) => { const target = top[rrIdx]!.p; if (target < pById.get(x.coord)!) pById.set(x.coord, target); });
 }
 
-// ── token-FTS floor (the v7 third signal) ──
-// Below ★ (full-phrase substring) the fusion was EMBEDDING-ONLY, so an atom whose WORDS match the
-// query but whose vector ranks cold is invisible — "first meal" never surfaces "morning meal was
-// leftover lentil soup". Measured on the v2 benchmark family:
-// 129 misses had the gold atom lexically matching the reader's own query yet never served; a K=5
-// bm25 floor serves 51% of them, while on currently-RIGHT questions it adds only ~0.9 rows avg and
-// can never evict a ranked row (append-within-cap). Same lean-warm ethos as min-p: false-warm
-// beats false-cold — the agent reads the ☆ row's heat and judges.
+// ── keyword floor ──
+// Embeddings can rank an atom low although its words match the query ("first meal" does not find
+// "morning meal was leftover lentil soup"). The best K=5 bm25 matches are therefore always shown.
+// They are added within the row limit and never replace a ranked row. An extra weak row costs the
+// reader little; a missing one cannot be recovered.
 const FTS_FLOOR_K = 5;     // probed: K=3→40%, K=5→51% conversion; bloat +0.9 rows — take the recall
 const FLOOR_MIN_TOKEN = 4; // distinctive tokens only (mirrors the probed classifier); bm25 IDF does the rest
 const FLOOR_STOP = new Set("the a an and or of to in on for with was were is are be been at by from that this you your yours i my me we our us he she it they them his her its their during which what when where who whom whose why how did do does had has have not no".split(" "));
@@ -70,20 +67,17 @@ function tokenFloor(db: Database, toks: string[], o: { cut?: number | null; win?
   if (o.source) { sql += " AND json_extract(l.stats, '$.source') = ?"; args.push(o.source); }
   sql += ` ORDER BY bm25(legos_fts) LIMIT ${FTS_FLOOR_K}`;
   try { return new Set((db.query(sql).all(...args) as { coord: string }[]).map((r) => r.coord)); }
-  catch { return new Set(); } // no legos_fts on this DB (old sidecar/test fixture) → no floor; the other two signals stand
+  catch { return new Set(); } // this DB has no legos_fts: no floor, the other two signals stand
 }
 
-// ── answer-on-the-map snippet (the v8 signal-to-text bridge) ──
-// A row's one-line summary smooths away the specific (v7 mining: 265 misses had the gold atom's row
-// ON the map with the answer buried in its content — and only 8/265 sat in the first 800 chars, so a
-// prefix reveals nothing). The matching PASSAGE goes on the map instead, located by two anchors:
-//   1. LEXICAL — first query-token match in the content (measured: gold sits median 33 chars away;
-//      a ±400 window covers 78% of the bucket);
-//   2. CHUNK — the section-grain chunk whose vector made the row hot (argmin p, already computed for
-//      pooling). chunkText is deterministic, so re-chunking recovers its text; the recomputed chunk
-//      count must MATCH the index's per-atom vector count or the anchor is skipped (a different
-//      build-time ENGRAM_CHUNK_MAX would silently mis-map offsets — self-validating instead).
-// Fallback: content prefix (the old behavior). All windows ≈ SNIP_W chars, ellipsised when trimmed.
+// ── matching-passage snippet ──
+// A one-line summary often leaves out the detail that the query asks for, and the start of the content
+// rarely holds it. So the row shows the passage that matches, found in one of two ways:
+//   1. By word: the first query token in the content.
+//   2. By chunk: the chunk whose vector made the row hot. chunkText is deterministic, so splitting the
+//      content again gives the same chunk. If the number of chunks differs from the number of vectors, the
+//      index was built with another ENGRAM_CHUNK_MAX and this way is skipped.
+// Otherwise the start of the content. A window has about SNIP_W characters, with an ellipsis where cut.
 const SNIP_W = 800;      // total snippet window (matches the render-side ATOM_CONTENT_CAP)
 const SNIP_BACK = 300;   // chars kept BEFORE the anchor (answers trail their match more than lead it)
 
@@ -102,7 +96,7 @@ function snippetFor(content: string, toks: string[], bestIdx: number | undefined
       return (bestIdx > 0 ? "…" : "") + c.slice(0, SNIP_W) + (c.length > SNIP_W || bestIdx < chunks.length - 1 ? "…" : "");
     }
   }
-  if (at < 0) return flat.slice(0, SNIP_W); // no anchor → prefix (old behavior); render adds the trim flag
+  if (at < 0) return flat.slice(0, SNIP_W); // no match → start of the content; render adds the trim flag
   const start = Math.max(0, at - SNIP_BACK);
   const end = Math.min(flat.length, start + SNIP_W);
   return (start > 0 ? "…" : "") + flat.slice(start, end).trim() + (end < flat.length ? "…" : "");
@@ -112,8 +106,7 @@ export type RenderOpts = {
   embed?: (texts: string[], kind: "query" | "doc", o?: any) => Promise<number[][]>;
   displayCoord?: (coord: string) => string;
   redactFn?: (text: string) => string;
-  // matching-passage snippets under ★/☆ + hottest atom rows. DEFAULT ON (v8) — the measured fix for
-  // the row-hidden miss class; set ENGRAM_HEATFIND_ATOM_CONTENT=0 to disable.
+  // Show matching passages under ★/☆ and the hottest atoms. ENGRAM_HEATFIND_ATOM_CONTENT=0 turns it off.
   atomContent?: boolean;
   // optional time window: restrict the candidate set (and the lexical scan) to [start, end). A pure
   // candidate-set filter — per-node baselines are full-corpus, so p-values + the abstain stay valid.
@@ -124,11 +117,10 @@ export type RenderOpts = {
   source?: string;
 };
 
-// ── computeHeat — the shared scoring core ──
-// Everything renderHeatfind does BEFORE selection/rendering: load vectors, embed the query,
-// score every node (min-p over chunks + rerank fusion), and gather the lexical channels.
-// Extracted 2026-08-08 so `engram map` (the topic-heat year view) scores IDENTICALLY to
-// `find` — one engine, two projections. renderHeatfind's behavior is unchanged.
+// ── computeHeat — the shared scoring ──
+// Everything before selection and rendering: load the vectors, embed the query, score every node
+// (min-p over chunks, optional rerank) and collect the word matches. `find` and `map` both use it, so
+// they score the same way.
 export type HeatComputation = {
   nodes: NodeRow[];
   pById: Map<string, number>;
@@ -170,10 +162,9 @@ export async function computeHeat(
 
   const vectors = loadAllVectors(db);
   if (vectors.size === 0) throw new Error("heatfind: index empty");
-  // SECTION-GRAIN: an atom may store multiple chunk vectors keyed coord#idx (build-index.ts). Group them under the
-  // BASE coord — keeping each chunk's OWN index so the pooling argmin can name the winning section (v8 snippet
-  // anchor); a node's heat = its HOTTEST chunk (min-p over each chunk's own self-null p). A non-chunked index
-  // (prod, and every non-atom node) has no '#' key → one vector per base → min over [1] = the pre-chunk path exactly.
+  // An atom can have several chunk vectors under coord#idx (build-index.ts). Group them under the atom's
+  // coord and keep each chunk's index, so the snippet can name the best one. The atom's heat is the lowest p
+  // of its chunks. A node without a '#' key has one vector.
   const chunksByBase = new Map<string, { v: LoadedVector; idx: number }[]>();
   for (const [key, v] of vectors) {
     const m = key.match(/#(\d+)$/);
@@ -190,19 +181,15 @@ export async function computeHeat(
 
   const atoms = db.query(`SELECT coord, start_ts, COALESCE(summary,'') || ' ' || COALESCE(content,'') AS text, COALESCE(content,'') AS content, json_extract(stats,'$.source') AS source FROM legos WHERE state='done' AND grain='atom'${winSql}${cutSql}${grainSql}${srcSql}`).all(...winParams, ...cutP, ...grainP, ...srcP) as (AtomText & { content: string; source?: string })[];
   const exact = lexicalHits(query, atoms);
-  // v7 third signal: token-FTS floor under the same candidate-set filters. ★ wins on overlap (dedup here
-  // so a full-phrase hit is never double-flagged ☆).
+  // Keyword floor, with the same filters. An exact match (★) wins over ☆.
   const qtoks = queryTokens(query);
   const floor = new Set([...tokenFloor(db, qtoks, { cut, win: win ? { start: win.start, end: win.end } : undefined, grain: opts.grain, source: opts.source })].filter((c) => !exact.has(c)));
   const contentByCoord = new Map(atoms.map((a) => [a.coord, a.content]));
 
-  // pool an atom's chunks → ONE heat by MIN-P: its hottest chunk (needle-in-doc — you want the atom if ANY section
-  // answers the query). K=1 (every non-chunked node, all of prod) → min over [1] = byte-identical to the pre-chunk path.
-  // NO count-correction. A Šidák `1-(1-min)^K` was tried (it cancels the lottery-ticket bias — a K-chunk atom gets K
-  // draws at "hot") and REMOVED: it over-cools long (many-chunk) docs and FALSE-ABSTAINS on them (measured — a meal-plan
-  // doc query went cold where min-p surfaces it). This system leans WARM by design (false-warm beats false-cold; the
-  // agent reads + judges), so min-p's bias — a long doc reads a touch warm — is the TOLERATED failure; false-abstain is
-  // the dangerous one. Lean warm. The winning chunk's INDEX is kept — it names the matching section (v8 snippet anchor).
+  // An atom is as hot as its hottest chunk (min-p): it is wanted if any part of it answers the query. A long
+  // document therefore has more chances to look hot. A correction for the number of chunks (Šidák) was
+  // measured and hid long documents that did hold the answer. A weak row that is shown costs less than a
+  // right one that is hidden. The index of the best chunk is kept for the snippet.
   const pById = new Map<string, number>();
   const bestChunkIdx = new Map<string, number>();
   for (const node of nodes) {
@@ -216,12 +203,9 @@ export async function computeHeat(
   return { nodes, pById, bestChunkIdx, chunksByBase, summaryByCoord, contentByCoord, atoms, exact, floor, qtoks, cut };
 }
 
-// ── THE REGISTER LINE (2026-08-09) ──
-// The list-documents on a topic, named to the reader's face. The judged dice class:
-// a world holds 2-3 register docs (minutes, logs, reports — ingested as source='note'
-// atoms) and the reader deep-mines whichever it found first; the answer's gate lives
-// in the one it didn't open (Reyes Aug-3 vs Aug-21 minutes; Lukas's game-log; Romero's
-// 20-Apr ledger). One serve line ends the gamble: every topic-hot register, listed.
+// ── the register line ──
+// Lists every hot document on the topic (minutes, logs, reports; stored as source='note'). A period often
+// has two or three of them, and a reader who finds one tends to stop there.
 const REGISTER_CAP = 6;
 export function registerLine(h: HeatComputation, disp: (c: string) => string): string | null {
   const strong = new Set<string>([...h.exact, ...h.floor]);
@@ -244,14 +228,10 @@ export function heatSnippet(h: HeatComputation, coord: string): string {
   return snippetFor(h.contentByCoord.get(coord) ?? "", h.qtoks, h.bestChunkIdx.get(coord), h.chunksByBase.get(coord)?.length ?? 1);
 }
 
-// ── THE COUNT LINE (2026-08-09) ──
-// Record-level truth for NUMBERS. The judged crime class: the reader counts its own
-// reads/notes and ships the tally as a fact about the records ("six game nights" — the
-// records held eleven; "nine ride days" — twelve). This line is the only record-level
-// number in the pipeline: ATOMS ONLY (raw records, never chapters), over the channels
-// the serves already trust — exact-text ∪ token-floor ∪ strong-hot. Query-dependent by
-// nature (a floor, not an oracle), so the exact-text breakdown ships beside it and the
-// teaching rides IN the line (⚑-doctrine: instruction at the moment of need).
+// ── the count line ──
+// A count of matching records. Without it a reader counts the rows it happened to read and reports that
+// number as a fact. Only atoms count, not summaries: exact text ∪ keyword floor ∪ strong heat. The number
+// is a lower bound that depends on the query, so the count of exact matches is shown next to it.
 const COUNT_HOT_P = 0.1;
 export function countLine(h: HeatComputation): string | null {
   const strong = new Set<string>([...h.exact, ...h.floor]);
@@ -276,15 +256,11 @@ export function countLine(h: HeatComputation): string | null {
   return main + singleWordTail(h, days);
 }
 
-// ── the single-word tail (2026-08-09, acid18 — Ethan's design) ──
-// A multi-word query is a FILTER: "Lukas Weber" exact-matches only full-name records, and the
-// relationship's other half can live under the bare first name (judged run191: the plank-video
-// thread says "Lukas Meier" IN THE CORPUS — a full-phrase match is structurally blind to it,
-// and the reader walked the ★ email trail believing it had the whole person). No auto-widening
-// of match semantics (general words would explode the set); the line reports the single word's
-// own count and INVITES the follow-up search — the reader judges. qtoks is already stopworded
-// (FLOOR_STOP) and length-gated, so "is/a/the" never fire; top-1 token only, one line, and only
-// when the word adds real days beyond this view.
+// ── the single-word line ──
+// A query with several words matches only text that has the whole phrase: "Anna Weber" misses a message
+// that says only "Anna". The match rule stays strict, because a common word would match everything.
+// Instead this line reports the count for the single most useful word and suggests that search. qtoks has
+// no stopwords and no short words. One line, one word, and only when it adds days that are not shown.
 const SINGLE_WORD_MIN_EXTRA_DAYS = 5;
 function singleWordTail(h: HeatComputation, viewDays: Set<string>): string {
   if (h.qtoks.length < 2) return "";
@@ -361,8 +337,7 @@ export async function renderHeatfind(db: Database, query: string, opts: RenderOp
   // concrete date for the cold-search banner — ONLY when the reader explicitly scoped a window
   // (that window IS the relevant period). Do NOT fall back to the asof/cutoff: that's the QUESTION
   // date ("today"), and for a "when did I first X" question the answer is BEFORE it, so suggesting it
-  // sends the reader to the wrong end of the timeline (observed: temporal_1a549e chased the asof month,
-  // hit the nearest-available alarm, and abandoned a question whose answer sat months earlier).
+  // sends the reader to the wrong end of the timeline.
   const coldRefTs = win?.start;
   const coldSuggestion = coldRefTs != null ? (() => { const d = new Date(coldRefTs * 1000); return `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${d.getUTCFullYear()}`; })() : undefined;
   const snippetOf = (c: string) => heatSnippet(h, c);

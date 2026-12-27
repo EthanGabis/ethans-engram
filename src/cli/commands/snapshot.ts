@@ -331,7 +331,7 @@ export function buildSnapshotData(db: Database, now: number): SnapshotData {
 // PENDING REVIEW — drift-surfaced senders the user hasn't filtered or
 // dismissed yet. Computed on demand per snapshot; persisted state lives in
 // config (filter_rules + filter_dismissed), not the snapshot.
-// Capped at 3 per Task 7.5 invariant 1.
+// At most 3, so the list does not nag.
 // ---------------------------------------------------------------------------
 
 const PENDING_REVIEW_CAP = 3;

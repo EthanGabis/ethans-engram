@@ -103,10 +103,8 @@ fi
 echo "✓ Dependencies installed"
 
 # ── Step 3: Write wrapper ──────────────────────────────────────────────────────
-# The wrapper uses `exec` so bash REPLACES itself with Bun. This preserves
-# process.ppid as the user's shell PID (not the wrapper PID), which is what
-# the CLI uses to derive a stable per-shell session_id. Existing installs
-# from before this version MUST re-run install.sh to pick up this wrapper.
+# `exec` replaces bash with Bun, so process.ppid is the user's shell. The CLI derives the session id of
+# each shell from it.
 echo "→ Creating wrapper at ${WRAPPER}..."
 mkdir -p "${BIN_DIR}"
 chmod 700 "${ENGRAM_DIR}"   # memory and credentials: this user only
@@ -136,24 +134,18 @@ else
 fi
 
 # ── Step 4: Add to PATH ────────────────────────────────────────────────────────
-# Belt-and-suspenders: a fresh MBP defaults to zsh but may have a leftover
-# .bashrc from Homebrew or older tooling. Writing to one rc file isn't enough —
-# zsh interactive shells read .zshrc, login shells read .zprofile, bash reads
-# .bashrc on interactive non-login and .bash_profile on login. We write the
-# PATH export to BOTH rc files for the user's detected shell so PATH survives
-# every shell-launch mode (Terminal.app, iTerm2, tmux panes, ssh logins, etc).
+# Interactive shells and login shells read different files (.zshrc and .zprofile, .bashrc and
+# .bash_profile), so write the PATH line to both files of the user's shell.
 echo "→ Configuring PATH..."
 
-# Detect shell from $SHELL (macOS default is zsh as of Catalina). Fall back to
-# zsh if the detection finds anything unexpected — a fresh MBP is zsh.
+# Use zsh, the macOS default, for any other value of $SHELL.
 USER_SHELL_NAME="$(basename "${SHELL:-/bin/zsh}")"
 case "${USER_SHELL_NAME}" in
   bash) RC_FILES=("${HOME}/.bashrc" "${HOME}/.bash_profile") ;;
   zsh|*) RC_FILES=("${HOME}/.zshrc" "${HOME}/.zprofile") ;;
 esac
 
-# Marker is grep-anchored: must appear on its own line so the idempotency check
-# doesn't false-positive on user comments mentioning "engram" or partial paths.
+# The marker has its own line, so that other text with "engram" does not look like it.
 PATH_MARKER="# engram CLI — added by install.sh (do not edit this line)"
 PATH_LINE="export PATH=\"\$HOME/.engram/bin:\$PATH\""
 
@@ -189,17 +181,12 @@ else
   echo "✓ ${ENV_FILE} written"
 fi
 
-# chmod 600 lives outside the create branch on purpose: we want to enforce
-# secure permissions on every install run, including re-runs against an .env
-# the user (or a previous installer version) left at 644.
+# Set the permissions on every run: an existing .env can have 644.
 chmod 600 "${ENV_FILE}"
 echo "✓ ${ENV_FILE} permissions: 600"
 
 # ── Step 6: Smoke test ─────────────────────────────────────────────────────────
-# We invoke the wrapper by ABSOLUTE PATH on purpose: this catches the case
-# where the wrapper file exists but isn't executable, has a bad shebang, or
-# can't find bun. Resolving via PATH would mask those bugs because bash would
-# fall through to a different `engram` on PATH.
+# Use the absolute path: through PATH another `engram` could hide a broken wrapper.
 echo "→ Smoke-testing wrapper at ${WRAPPER}..."
 if "${WRAPPER}" --help >/dev/null 2>&1; then
   echo "✓ Smoke test passed (engram --help)"

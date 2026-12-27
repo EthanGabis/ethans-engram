@@ -1,8 +1,5 @@
 // Calendar source detector. Returns SourceStatus shape consumed by
 // `engram doctor` and `engram connect`. Pure function — no side effects.
-//
-// Extracted from src/cli/commands/connect/detectors.ts as part of the
-// connector-colocation refactor (Phase 1.6).
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";

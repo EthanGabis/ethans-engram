@@ -1,5 +1,5 @@
 // Block persistence helpers — Stage 2 storage layer.
-// Decision 9.3 — sentences_json is TEXT (not SQLite JSON1).
+// sentences_json is TEXT (not SQLite JSON1).
 
 import type { Database } from "bun:sqlite";
 import { nowSeconds } from "../clock";

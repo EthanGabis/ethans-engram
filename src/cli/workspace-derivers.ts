@@ -24,15 +24,12 @@ function shortId(prefix: "s" | "n" | "r", ts: number): string {
 }
 
 /**
- * Derive the agent's session id from the event log. Prefers the
- * `payload.session_id` of the most recent agent event in the 15-minute
- * window — that's the per-shell `p_<ppid>` id assigned by the wrapper.
- * Falls back to the event's `natural_id` for pre-Phase-0 events that
- * predate `session_id` in the payload, and finally to a fresh `s_<ts36>`
- * when the window is empty.
+ * The agent's session id from the event log: `payload.session_id` of the newest agent event in
+ * the last 15 minutes. Events without that field use their `natural_id`. An empty window gives a
+ * new `s_<ts36>`.
  *
- * STATELESS — never writes. agent_read events are auto-logged so subsequent
- * calls within the same window return the stable id.
+ * Never writes. Each read is logged as an agent_read event, so later calls in the same window
+ * return the same id.
  */
 export function deriveSessionId(db: Database): string {
   const cutoff = nowSeconds() - SESSION_WINDOW_SEC;
@@ -50,13 +47,8 @@ export function deriveSessionId(db: Database): string {
 }
 
 /**
- * Derive the breadcrumb trail — the last 5 `agent_read` events in the current
- * session window, rendered as readable strings (e.g. `"today"`, `"search engram"`).
- *
- * Filters to events whose `payload.session_id` matches `sessionId`. Pre-Phase-0
- * events that lack `session_id` are included as fallback so the breadcrumb
- * isn't empty during the rollout window — they age out of the 15-min window
- * naturally.
+ * The breadcrumb trail: the last 5 `agent_read` events of the current session as readable
+ * strings (e.g. `"today"`, `"search engram"`). Events without a `session_id` are included.
  *
  * Returns `[]` when no agent_read events match.
  */
@@ -110,13 +102,7 @@ function renderArgs(args: unknown): string {
   return "";
 }
 
-/**
- * Compute the workspace alert list. One source today:
- *   (a) dirty legos count — `SELECT COUNT(*) FROM legos WHERE state='dirty'`
- *
- * Alert is omitted when count is 0, so a clean DB yields `[]`.
- * Reads-without-follow-up was removed — deriveReciprocity covers that signal.
- */
+/** The workspace alerts. The only source is the number of dirty legos; a count of 0 gives `[]`. */
 export function computeAlerts(db: Database): WorkspaceAlert[] {
   const alerts: WorkspaceAlert[] = [];
 
@@ -135,11 +121,8 @@ export function computeAlerts(db: Database): WorkspaceAlert[] {
 }
 
 /**
- * Reads/deposits counts in the last 15 minutes. When `sessionId` is provided,
- * filters to that session — events lacking `payload.session_id` (pre-Phase-0)
- * are included as fallback so cross-version DBs aren't undercounted. When
- * `sessionId` is omitted, counts globally (legacy behavior used by alert
- * computation paths that don't have a session yet).
+ * Reads and deposits in the last 15 minutes. With `sessionId`, only that session (plus events
+ * that have no `session_id`); without it, all sessions.
  */
 export function deriveReciprocity(db: Database, sessionId?: string): WorkspaceReciprocity {
   const now = nowSeconds();
@@ -199,29 +182,21 @@ export function deriveHomeActions(db: Database): WorkspaceAction[] {
 }
 
 /**
- * Context window from the agent's most recent read: the event_ids of the
- * lego they were looking at AND the coord that resolved it, so the write
- * response can tell the agent "3 refs auto-captured from your read of X".
+ * What the agent read last: the event_ids of that lego and its coord, so a write can report
+ * "3 refs auto-captured from your read of X".
  *
- * Filters to events whose `payload.session_id = sessionId` (or IS NULL for
- * pre-Phase-0 events) AND `payload.kind = 'lego_read'` (or IS NULL). Reads
- * classified as `search`, `coverage`, etc. don't anchor refs — only lego
- * reads do.
+ * Only lego reads count (`payload.kind = 'lego_read'` or no kind); search and coverage do not
+ * point at one place. Events of other sessions are skipped, events without a session id are not.
  *
- * Returns `{event_ids: [], source_coord: null}` when there's no usable read
- * in the last 15 minutes.
+ * Returns `{event_ids: [], source_coord: null}` when the last 15 minutes have no usable read.
  */
 export function getLastReadContext(db: Database, sessionId?: string): {
   event_ids: string[];
   source_coord: string | null;
 } {
-  // Walk back through the last 10 agent_reads. A reader frequently hits a
-  // non-lego command (coverage, raw, search, subjects) between lego reads —
-  // anchoring only to the very latest read would drop refs that are still
-  // semantically close. Pick the first one that resolves to a real lego.
-  // The kind filter weeds out non-anchoring reads at the SQL layer; the
-  // post-loop guard still excludes write commands defensively for any pre-
-  // Phase-0 events that lack `kind`.
+  // Look back through the last 10 agent_reads and take the first that resolves to a lego. A reader
+  // often runs other commands (coverage, search) between two reads. The SQL drops those by kind;
+  // the check after the loop covers events that have no `kind`.
   const sql = sessionId
     ? `
         SELECT payload FROM raw_events

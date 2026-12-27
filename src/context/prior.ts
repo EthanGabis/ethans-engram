@@ -5,8 +5,7 @@
 // exactly once, annotated with every subject it matched on. Most-recent entries
 // get a content preview; older ones collapse to summary only.
 //
-// Mirrors mic-pulse's distance compressor: the closer-in-time, the richer
-// the detail. Farther back, we only keep the navigation line.
+// The nearer in time, the more detail. Farther back only the navigation line remains.
 
 import type { Subject } from "../types";
 import { fmtAgo } from "../clock";
@@ -177,10 +176,8 @@ function trimContent(text: string, max: number): string {
 // the parent narrator doesn't see (and copy) child cite tokens from the
 // CONTEXT block. Same pattern as engramRenderer in src/render/timeline.ts;
 // kept here so context rendering doesn't depend on the render layer. /gm
-// because multi-line atom/tick content has a cite at the start of every
-// sentence line — single-anchor strip would only catch the first.
-// [a-z0-9]+ covers both renew-style short-ids (#ec6t) and engram-native
-// positional digits (#1, #2).
+// because atom content has a cite at the start of every line. The pattern accepts short ids (#ec6t)
+// and numbers (#1, #2).
 const STRIP_CITE_PREFIX = /^#[a-z0-9]+(?:,\s*#[a-z0-9]+)*\s+/gm;
 function stripCites(text: string): string {
   return text.replace(STRIP_CITE_PREFIX, "");
@@ -201,12 +198,9 @@ export function renderPriorContext(
   const lines: string[] = [];
   for (const m of matches) {
     const ago = fmtAgo(m.entry.end_ts, beforeTs);
-    // Strip child cite prefixes BEFORE rendering. Without this, the parent
-    // narrator sees `#ecfw, #ecfx Ethan sent...` in CONTEXT and copies
-    // those tokens into its own narration as if they were positional cites,
-    // which then fail cite-format validation. The system prompt instructs
-    // "never cite CONTEXT" but visual cite tokens in the text override that
-    // instruction in practice — strip them at the source instead.
+    // Remove the children's cite markers before rendering. The parent model would otherwise copy
+    // them from CONTEXT into its own text, where they fail the cite check. A prompt rule alone
+    // does not stop that.
     lines.push(`· ${ago} · ${stripCites(m.entry.summary)}`);
     lines.push(`  subjects: ${m.matchedSubjects.join(", ")}`);
     if (m.withContent && m.entry.content.trim()) {

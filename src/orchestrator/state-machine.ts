@@ -57,7 +57,6 @@ export function markContainerDirty(db: Database, coord: string): boolean {
 //
 // Per-grain rules:
 //   atom:    end_ts + gap_sec < asOf       (uses index legos_pending_atom_by_close)
-//   tick:    end_ts <= asOf                (uses index legos_pending_by_end_ts)
 //   session: end_ts + INACTIVITY_SEC < asOf  (uses index legos_pending_by_end_ts)
 //   day:     end_ts <= asOf                (calendar boundary already at end_ts)
 //   week:    end_ts <= asOf                (calendar boundary already at end_ts)
@@ -65,9 +64,7 @@ export function markContainerDirty(db: Database, coord: string): boolean {
 // Returns coords of all flipped rows.
 // ---------------------------------------------------------------------------
 
-// INACTIVITY_SEC is imported from src/grouper/session.ts as the single source
-// of truth (45 minutes, spec-aligned 2026-05-22). Don't redeclare locally —
-// that's how v4's "30 minutes" bug snuck in.
+// INACTIVITY_SEC comes from src/grouper/session.ts. Do not define it here again.
 
 export function closeReadyWindows(db: Database, asOf: number): string[] {
   const flipped: string[] = [];
@@ -89,9 +86,8 @@ export function closeReadyWindows(db: Database, asOf: number): string[] {
       AND end_ts + ? < ?
   `).all(INACTIVITY_SEC, asOf) as { coord: string; start_ts: number; end_ts: number }[];
   for (const s of sessionReady) {
-    // Session end_ts is INCLUSIVE (last event's ts, see ensureSessionForEvent),
-    // unlike tick end_ts which is exclusive. Use <= for the upper bound so a
-    // single-event session (start_ts == end_ts) still finds its lone atom.
+    // A session's end_ts is inclusive (the ts of its last event). Use <= for the upper bound, so a
+    // session with one event still finds its atom.
     const row = db.prepare(`
       SELECT COUNT(*) AS n FROM legos
       WHERE grain='atom' AND start_ts >= ? AND start_ts <= ?
@@ -255,19 +251,12 @@ function ensurePendingAtomForEvent(db: Database, event: Event): string | null {
     throw new Error(`onEventInserted: event has no id (source=${event.source}, type=${event.type}) — cannot persist atom event_ids`);
   }
 
-  // IDEMPOTENCY: if any existing atom (in ANY state) already includes this
-  // event.id in its event_ids list, the event is already covered — return
-  // that atom's coord and skip creation. This is the fix for the 2026-05-26
-  // rehydrate duplication bug (task #25). Without this check, re-walking
-  // raw_events through onEventInserted creates ~520 duplicate pending atoms
-  // for the same source events that 'done' atoms already cover (the prior
-  // pending-only scope lookup at line ~293 doesn't see done atoms).
+  // If an atom in any state already contains this event.id, return that atom. Without this check, a
+  // second walk over raw_events creates a duplicate pending atom for every event that a done atom
+  // covers, because the scope lookup below sees only pending atoms.
   //
-  // event.id is the raw_events.id (globally unique INTEGER PRIMARY KEY),
-  // so this check is correct across all sources/scopes — no scope filter
-  // needed. The query uses JSON1's json_each to walk the event_ids array
-  // inside stats. Cost: O(N_atoms × avg_events_per_atom) per check; for a
-  // typical 500-atom DB this is sub-millisecond.
+  // event.id is the primary key of raw_events, so no source or scope filter is needed. The query
+  // reads the event_ids of all atoms, so its cost grows with the number of atoms.
   const covered = db.prepare(`
     SELECT l.coord FROM legos l, json_each(json_extract(l.stats, '$.event_ids')) ev
     WHERE l.grain='atom' AND ev.value = ?
@@ -324,13 +313,7 @@ function ensurePendingAtomForEvent(db: Database, event: Event): string | null {
     }
   }
 
-  // Create new pending atom.
-  //
-  // parent_coord: under the fractal-clustering rollout, atoms hang directly
-  // off the day lego (clusters replace ticks/sessions). We populate
-  // parent_coord regardless of FRACTAL_CLUSTERS — it's a harmless metadata
-  // field in legacy mode (tick/session legos still form and own the atom in
-  // narration paths) and the correct parent under the new pipeline.
+  // Create a new pending atom. Its parent is the day until the day handler puts it into a cluster.
   const dayParentCoord = serializeCoord("day", tsAtLocalMidnight(dateStrOf(event.ts)));
   const coord = disambiguate(db, serializeCoord("atom", event.ts));
   createPending(db, {

@@ -43,12 +43,12 @@ export async function buildIndex(db: Database, opts: BuildOpts = {}): Promise<{ 
   // embedder window is 40960 tokens, and atoms are bounded by MAX_ATOM_PAYLOAD=50K, so a 50K cap fits
   // with room to spare). Non-atoms embed summary-only, which is short, so the cap never bites them.
   const EMBED_CAP = Number(process.env.ENGRAM_EMBED_CAP) || 6000;
-  // SECTION-GRAIN (env ENGRAM_CHUNK_MAX>0): split each atom's full CONTENT into size-bounded chunks, each its OWN vector keyed
-  // coord#idx with embed text = summary+chunk (the summary signal rides every chunk). Small inputs embed reliably (no Ollama
-  // melt), nothing is truncated, and each chunk ranks on its own words (no dilution). query.ts pools coord#idx → atom by min-p.
-  // srcHash stays the atom's SUMMARY hash (drain's staleOrMissing keys on it) so OFF is byte-identical and the prod drain never
-  // mass-invalidates. OFF (default 0) → one unit per node at the bare coord = the pre-chunk build exactly. On a CHUNKED index,
-  // drain's staleOrMissing skips chunked atoms (its `#0` guard, lego-vectors.ts) so a live daemon can't pollute the chunk pool.
+  // With ENGRAM_CHUNK_MAX>0, each atom's full content is split into chunks, each with its own vector
+  // under coord#idx and the embed text summary+chunk. Small inputs embed reliably, nothing is cut off,
+  // and each chunk is ranked on its own words. query.ts pools coord#idx back into the atom by min-p.
+  // srcHash stays the hash of the atom's summary, because staleOrMissing compares that one; it also skips
+  // chunked atoms (their `#0` row), so a running daemon does not mix both forms. With 0 (the default) every
+  // node has one vector under its own coord.
   const CHUNK_MAX = Number(process.env.ENGRAM_CHUNK_MAX) || 0;
   type Unit = { coord: string; sum: string; day: string; text: string };
   const units: Unit[] = [];

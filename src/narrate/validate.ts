@@ -2,17 +2,13 @@
 // narrator to decide whether a parsed JSON response is acceptable or
 // needs retry.
 //
-// Output shape:
+// Two output shapes:
+//   { "summary": "<prose>", "cite"?: "#N" }
 //   { "summary": "<prose>", "sentences": ["#1 <text>", "#2 <text>"] }
 //
-// SUMMARY is pure prose — no cite prefix required (changed 2026-05-24;
-// the prior requirement was contributing nothing to coverage and was
-// producing 100% first-attempt failures when example prompts shipped
-// without summary cite prefix). Every SENTENCE string MUST start with
-// `#N` or `#N, #M, ...` followed by whitespace. At atom grain, every
-// item number 1..N must appear in at least one sentence's cite (coverage).
-// At session/day/week grains, coverage is not enforced — sentences
-// cluster as the model sees fit, cites are range-validated only.
+// A summary needs no cite. Every sentence must start with `#N` or `#N, #M, ...` and a space. For
+// atoms every item 1..N must appear in some sentence; for the other grains only the range of the
+// cites is checked.
 
 export type ValidationFailure =
   | { kind: 'json_parse'; raw: string; error: string }
@@ -26,25 +22,20 @@ export type ValidationFailure =
 
 export interface ParsedNarration {
   summary: string;
-  // Legacy {summary, sentences[]} shape: the cited sentence list. The new
-  // headline shape ({summary, cite?}) carries no sentences — parseStrictJson
-  // fills this with `[]` so legacy readers (which index `.sentences`) never
-  // crash while the consumers are migrated (Tasks 2.4 / 2.5).
+  // The cited sentences of the {summary, sentences[]} shape. The headline shape ({summary, cite?})
+  // has none, and parseStrictJson sets [] so readers can always index it.
   sentences: string[];
-  // New headline shape (Task 2.2): the optional leading cite block, e.g.
-  // "#1" or "#1, #2". Present only at atom + cluster grains; day/week omit it.
+  // The leading cite block of the headline shape, e.g. "#1" or "#1, #2". Only atoms and clusters
+  // have one.
   cite?: string;
 }
 
 /**
- * FIX-B: escape stray inner double-quotes inside the `{"summary":"…"}` envelope.
- * The gershayim repair in parseStrictJson only fixes HEBREW-flanked quotes; an
- * English `key:"value"` copied verbatim from source (e.g. `pair_state:"half_paired"`)
- * still emits an unescaped inner `"` that prematurely terminates the JSON string and
- * truncates the summary. We anchor on the known envelope, find the STRUCTURAL closing
- * quote by matching the tail `"(,"cite":"…")?}` from the END (so an inner `"` can never
- * be mistaken for it), and escape every unescaped `"` in the value. Returns null on
- * anything that isn't the envelope → zero behavior change for output that already parses.
+ * Escape stray double quotes inside the `{"summary":"…"}` envelope.
+ * A copied `key:"value"` contains a quote that ends the JSON string too early. (parseStrictJson
+ * repairs only quotes between Hebrew letters.) Find the real closing quote by matching the tail
+ * `"(,"cite":"…")?}` from the end, and escape every unescaped `"` before it. Returns null for
+ * anything that is not this envelope.
  */
 function repairEnvelopeQuotes(raw: string): string | null {
   const head = raw.match(/^(\s*\{\s*"summary"\s*:\s*")/);
@@ -59,22 +50,14 @@ function repairEnvelopeQuotes(raw: string): string | null {
 }
 
 /**
- * FINAL-FALLBACK structural extractor for the {summary, cite?} envelope, used only
- * when every JSON.parse candidate (incl. repairEnvelopeQuotes) failed. Two observed
- * producers of valid-prose-inside-broken-JSON:
- *   - an unescaped string-internal `"` the model emitted (English key:"value" with
- *     no recoverable tail; the gershayim case is now prevented input-side);
- *   - OUTPUT DEGENERATION: the model writes a good summary prefix then collapses
- *     into endless whitespace runs and never closes the string (observed 2026-06-09,
- *     S-…T15:09 — 4/4 attempts, dropped the cluster and orphaned 10 atoms to the
- *     day root). Retries can't fix it (temp-0 degenerates identically), so without
- *     salvage the cluster fails forever on every re-narration.
- * Anchor the `{"summary":"` head, then the `","cite":"…"}` / `"}` tail from the END
- * (an inner `"` can never be mistaken for the closing delimiter), take everything
- * between as the summary, collapse whitespace runs, trim. Returns null when the
- * output isn't this envelope — genuine garbage still falls through to json_parse
- * failure → retry. A truncated-but-real summary beats a dropped cluster: the
- * children's content is preserved verbatim beneath it either way.
+ * Last resort for the {summary, cite?} envelope, used when every JSON.parse attempt failed. The
+ * text can be good while the JSON is broken in two ways:
+ *   - an unescaped `"` in the string;
+ *   - the model writes a good start, then endless whitespace, and never closes the string. At
+ *     temperature 0 a retry gives the same result.
+ * Match the `{"summary":"` head, then the tail from the end, take what is between and collapse the
+ * whitespace. Returns null when the output is not this envelope, and the normal retry applies. A
+ * shortened summary is better than no cluster; the children keep the full content.
  */
 function extractEnvelope(raw: string): { summary: string; cite?: string } | null {
   const head = raw.match(/\{\s*"summary"\s*:\s*"/);
@@ -95,11 +78,10 @@ function extractEnvelope(raw: string): { summary: string; cite?: string } | null
   return summary ? { summary, ...(cite !== undefined ? { cite } : {}) } : null;
 }
 
-/** Single-pass JSON-string unescape + degeneration-whitespace collapse, shared
- *  by both structural extractors. Single-pass matters: the old chained
- *  .replace(/\\n/)…(/\\\\/) decoded a literal backslash-n (`\\n` in the JSON,
- *  e.g. `C:\new` or regex source) into backslash+REAL-newline because the \n
- *  pass consumed the second backslash of the `\\` pair first. */
+/**
+ * Unescape a JSON string and collapse whitespace in one pass; both extractors use it. Several
+ * replace calls in a row would read `\\n` (a backslash and an n, as in `C:\new`) as a newline.
+ */
 function unescapeJsonish(s: string): string {
   return s
     .replace(/\\(.)/g, (_m, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c))
@@ -108,23 +90,17 @@ function unescapeJsonish(s: string): string {
 }
 
 /**
- * FINAL-FALLBACK structural extractor for the cluster {"threads":[…],"cite"?}
- * envelope (a character scanner, not regex — regex resync on broken input
- * promoted garbage fragments to threads; proven in review 2026-06-10).
+ * Last resort for the cluster envelope {"threads":[…],"cite"?}. A character scanner, because a
+ * regex that resumes inside broken input returns fragments as threads.
  *
- * Anchored at OUTPUT START: every well-intentioned cluster output begins with
- * the envelope (format:"json" + the prompt's example), while broken atom/day
- * outputs that merely QUOTE `{"threads":[` mid-prose (engram narrates its own
- * development) must fall through to the {summary} extractor — an unanchored
- * head let the threads extractor hijack those (proven).
- *
+ * Matches only at the start of the output. A text that merely quotes `{"threads":[` further on
+ * belongs to the {summary} extractor.
  * Recovery rules per element:
  *   - An element ENDS only at a quote followed by a STRUCTURAL continuation:
  *     `,` + optional ws + `"` (next element opens), `]` (array closes), or
  *     end-of-output (truncation right after a complete element — keep it).
- *   - Any other unescaped quote is treated as CONTENT (the model copied an
- *     unescaped `key:"value"` quote — the FIX-B / pair_state class) and kept,
- *     making that recovery LOSSLESS rather than fragmenting the sentence.
+ *   - Any other unescaped quote is content (a copied `key:"value"`) and is kept, so the
+ *     sentence stays whole.
  *   - A `]` INSIDE an element is content (e.g. "[3 failed]"), never an
  *     array terminator — only the structural `]` after an element ends counts.
  *   - On the structural `]`, the cite is read strictly AFTER it (never from
@@ -204,24 +180,19 @@ export function parseStrictJson(
   } = {},
 ): { ok: true; narration: ParsedNarration } | { ok: false; failure: ValidationFailure } {
   const allowThreads = opts.grain === undefined || opts.grain === 'session';
-  // Task 3.2 — gershayim normalization.
-  // The Hebrew shekel abbreviation ש"ח contains an ASCII double-quote that
-  // prematurely terminates the JSON string. A real JSON delimiter `"` is never
-  // flanked by two Hebrew letters — only a content quote is. Replace ASCII `"`
-  // between two Hebrew letters with the Hebrew gershayim character ״ so the
-  // JSON parses cleanly. This won't touch JSON delimiters or escaped quotes
-  // around Hebrew phrases — those aren't letter-flanked on both sides.
+  // The abbreviation ש"ח contains an ASCII double quote that ends the JSON string too early. A
+  // real JSON delimiter never stands between two Hebrew letters, so replace such a quote with
+  // the Hebrew gershayim ״.
   raw = raw.replace(/([א-ת])"([א-ת])/g, '$1״$2');
 
-  // Hermes 4.3 may emit ```json fences or leading text. Try a few strategies.
+  // A model may add ```json fences or leading text. Try a few strategies.
   const candidates: string[] = [
     raw.trim(),
     raw.replace(/^```(?:json)?\s*/m, '').replace(/```\s*$/m, '').trim(),
   ];
   const braceMatch = raw.match(/\{[\s\S]*\}/);
   if (braceMatch) candidates.push(braceMatch[0]);
-  // FIX-B: last-resort candidate — escape stray inner quotes in the summary
-  // envelope (English key:"value" leaks the gershayim repair doesn't catch).
+  // Last attempt: escape stray quotes inside the summary envelope.
   const repaired = repairEnvelopeQuotes(raw.trim());
   if (repaired) candidates.push(repaired);
 
@@ -233,12 +204,9 @@ export function parseStrictJson(
       return validated;
     } catch (_e) {}
   }
-  // FINAL FALLBACK: no JSON.parse candidate worked — recover the envelope
-  // structurally (unescaped inner quote with no repairable tail, or a
-  // degeneration/truncation that never closed the string). Threads shape first
-  // (the cluster contract; observed truncation mid-array on machine-noise
-  // children), then the {summary, cite?} shape. null → fall through to
-  // json_parse failure → retry (genuine garbage still retries).
+  // No candidate parsed: recover the text from the broken JSON (an unescaped quote, or output that
+  // stops in the middle). Try the threads shape of the clusters first, then {summary, cite?}. null
+  // leads to the json_parse failure and a retry.
   if (allowThreads) {
     const threadsExtracted = extractThreadsEnvelope(raw);
     if (threadsExtracted) return validateSchema(threadsExtracted, raw, allowThreads);
@@ -249,12 +217,10 @@ export function parseStrictJson(
   return { ok: false, failure: { kind: 'json_parse', raw, error: 'no parseable JSON in output' } };
 }
 
-// Accepts BOTH output shapes, branching on the presence of `sentences`:
-//   - legacy  {summary: string, sentences: string[]}            (cited sentence list)
-//   - new     {summary: string, cite?: string}                  (Task 2.2 headline)
-// The new shape is detected by the ABSENCE of `sentences`. For the new shape
-// we synthesize `sentences: []` so legacy consumers that index `.sentences`
-// keep working until they're migrated (Tasks 2.4 / 2.5).
+// Accepts both shapes; the presence of `sentences` decides:
+//   - {summary: string, sentences: string[]}
+//   - {summary: string, cite?: string}
+// For the second, `sentences` becomes [].
 function validateSchema(
   v: unknown,
   raw: string,
@@ -265,14 +231,9 @@ function validateSchema(
   }
   const obj = v as Record<string, unknown>;
 
-  // Cluster THREADS shape (2026-06-10): {"threads":["<sentence.>", …],"cite"?}.
-  // One string per thread, normalized HERE into the canonical ParsedNarration
-  // (summary = elements joined with a space) so every downstream consumer —
-  // validateHeadline, stripGeneratedNoise, persistence, cite resolution —
-  // works unchanged. Only the cluster prompt requests this shape; atom keeps
-  // {summary, cite?} and day/week keep {summary}.
-  // summary == null / '' alongside a threads array = the model hedging between
-  // contracts during rollout — prefer the recoverable threads content.
+  // The cluster shape: {"threads":["<sentence.>", …],"cite"?}. Join the threads into the summary
+  // here, so later code handles one shape. When `summary` is null or empty next to a threads
+  // array, use the threads.
   if (allowThreads && Array.isArray(obj.threads) && (obj.summary === undefined || obj.summary === null || obj.summary === '')) {
     const threads = obj.threads;
     for (let i = 0; i < threads.length; i++) {
@@ -316,7 +277,7 @@ function validateSchema(
     };
   }
 
-  // Legacy shape: {summary, sentences[]}.
+  // The {summary, sentences[]} shape.
   if (!Array.isArray(obj.sentences)) {
     return { ok: false, failure: { kind: 'schema', reason: '`sentences` is not an array', raw } };
   }
@@ -346,15 +307,12 @@ type PrefixParse =
 // Examples that all parse cleanly to the same cites:
 //   "#1 Alice said hello."                  → [1]
 //   "#1, #2 Alice and Bob agreed."          → [1, 2]
-//   "#2 (opus-4-7) reviewed the plan."      → [2]
-//   "#2, (opus-4-7) reviewed the plan."     → [2]   ← model's malformed cite
+//   "#2 (opus-4-7) checked the draft."      → [2]
+//   "#2, (opus-4-7) checked the draft."     → [2]
 //   "#1 [A-15808] (opus-4-7) said ..."      → [1]
 //
-// Why permissive (v1.3): strict "#N or #N, #M only" forced retries on
-// model output that already had a valid #N inside the block but added an
-// adjacent decoration token (actor name, coord). The cite link works fine
-// — the #N is extractable — so accept the format and extract only #Ns.
-// The decoration is preserved verbatim by substituteCites in resolve-cites.ts.
+// Permissive on purpose: a strict "#N, #M" pattern would retry an output whose cite is usable,
+// only because an actor name stands next to it. resolve-cites.ts keeps the extra text.
 function parseCitePrefix(text: string): PrefixParse {
   if (!STARTS_WITH_HASH.test(text)) return { kind: 'missing' };
   const cites: number[] = [];
@@ -430,16 +388,8 @@ export function validateInlineCites(
 ): { ok: true } | { ok: false; failure: ValidationFailure } {
   const cited = new Set<number>();
 
-  // Summary cite requirement REMOVED 2026-05-24. The summary is now pure
-  // prose — no #N prefix required. Rationale: summary cites contributed
-  // nothing to coverage (it was always sentence-only) and produced a 100%
-  // first-attempt-failure rate when the example prompts shipped without
-  // cite prefix in their summary JSON. Sentences still carry the full
-  // coverage contract.
-  //
-  // If the summary HAPPENS to contain a leading #N block (some models still
-  // emit one), it's left in the prose harmlessly — we don't strip or
-  // validate it.
+  // A summary needs no cite; the sentences carry the coverage. If a summary starts with #N anyway,
+  // it stays in the text and is not checked.
 
   // Sentences — these are what populate the coverage set.
   for (let i = 0; i < parsed.sentences.length; i++) {
@@ -479,21 +429,14 @@ export function validateInlineCites(
 }
 
 /**
- * Validate the NEW headline output contract (Task 2.2).
+ * Check a headline.
  *
- *   Atom / Cluster: {"summary":"<one line>","cite":"#N"}   (cite optional)
- *   Day   / Week:   {"summary":"<short paragraph>"}        (no cite)
+ *   Atom / cluster: {"summary":"<one line>","cite":"#N"}   (cite optional)
+ *   Day / week:     {"summary":"<short paragraph>"}        (no cite)
  *
- * Rules — deliberately MINIMAL (the body is now a deterministic render, so the
- * old mechanical quality gates are gone):
- *   - `summary` must be non-empty (after trimming whitespace).
- *   - `cite` is OPTIONAL. When present, it is a leading `#N` cite block
- *     (`#N` or `#N, #M`, with the v1.3-permissive decoration tokens allowed);
- *     every extracted #N must be in 1..itemCount.
- *   - NO length cap, NO coverage requirement, NO anchor-substring check.
- *
- * Reuses `parseCitePrefix` (the same permissive parser the legacy sentence
- * path uses) so `"#2, (opus-4-7)"` resolves to cite=[2].
+ * `summary` must not be empty. `cite`, when present, must be a cite block that parseCitePrefix
+ * accepts, and every #N must be in 1..itemCount. Length and coverage are not checked, because the
+ * body is rendered by code.
  */
 export function validateHeadline(
   parsed: ParsedNarration,
@@ -523,9 +466,7 @@ export function validateHeadline(
 }
 
 // ---------------------------------------------------------------------------
-// Length bounds — advisory check for session/day/week grains.
-// Retry-with-feedback wiring is a follow-up (Phase 4). For now these surface
-// as advisory log lines so bounds can be tuned empirically before tightening.
+// Length bounds for the non-atom grains.
 // ---------------------------------------------------------------------------
 
 export interface LengthBounds {
@@ -548,14 +489,11 @@ export function validateLengthBounds(
 }
 
 // ---------------------------------------------------------------------------
-// Retry feedback — human-readable message for each failure kind.
-// Used by the atom narrator's retry loop; will be wired to non-atom grains
-// in Phase 4 once bounds are calibrated.
+// Retry feedback: a readable message for each kind of failure.
 // ---------------------------------------------------------------------------
 
-// Human-readable locus for a cite failure. `sentenceIndex === -1` is the
-// new headline-cite path (the cite is the `cite` field, not a sentence);
-// `inSummary` is the legacy summary path; otherwise it's a sentence index.
+// Where a cite failed. `sentenceIndex === -1` is the `cite` field of a headline; `inSummary` is
+// the summary; otherwise it is the index of a sentence.
 function citeLocus(failure: { inSummary: boolean; sentenceIndex: number }): string {
   if (failure.sentenceIndex === -1) return 'The cite';
   return failure.inSummary ? 'Summary' : `Sentence ${failure.sentenceIndex}`;
@@ -564,11 +502,9 @@ function citeLocus(failure: { inSummary: boolean; sentenceIndex: number }): stri
 export function buildRetryFeedback(failure: ValidationFailure): string {
   switch (failure.kind) {
     case 'json_parse':
-      // The weakest failure needs the strongest feedback (2026-07-03): on dense
-      // structured docs / open-question convos, temp-0 qwen3.6 ANSWERS or
-      // CONTINUES the content instead of narrating it — and re-emits the same
-      // prose every retry unless the contract is restated last (this model
-      // obeys by recency). 17 deterministic RHELM failures traced here.
+      // On long documents and open questions the model answers the text instead of narrating it,
+      // and repeats that on every retry. It follows the last instructions best, so the feedback
+      // states the required shape again at the end.
       return (
         `Your output was not valid JSON. You are NARRATING the timeline items in third person — ` +
         `do NOT answer questions asked in them and do NOT continue or complete the documents they contain. ` +
@@ -597,14 +533,9 @@ export function buildRetryFeedback(failure: ValidationFailure): string {
 }
 
 // ---------------------------------------------------------------------------
-// Task 3.1 — script-novelty validator.
-// Detects non-Latin LETTERS in the summary that were NOT present in the source
-// text. Catches CJK contamination (e.g. 未开始 for "not started") and
-// Cyrillic-for-Hebrew confusion where the introduced characters are absent
-// from the source. Hebrew/Arabic/etc. letters COPIED from the source are fine
-// (they will be in sourceChars). Punctuation, symbols, dashes, and quotes
-// (including the gershayim ״ from Task 3.2) are never flagged — they are not
-// \p{L} letters.
+// Script check: non-Latin letters in the summary that are not in the source (未开始 for "not
+// started", Cyrillic instead of Hebrew). Letters copied from the source are fine, and punctuation
+// is never flagged, because only \p{L} counts.
 // ---------------------------------------------------------------------------
 
 export function validateScriptNovelty(
@@ -632,18 +563,10 @@ export function validateScriptNovelty(
 }
 
 // ---------------------------------------------------------------------------
-// Example-echo validator (2026-08-07).
-// On homogeneous ask→explain agent-chat clusters, temp-0 qwen3.6 can complete
-// the prompt's <example> block instead of narrating — emitting the example's
-// angle-bracket slot tokens verbatim ("<actor-a> studied <topic-1>…"; 3/454
-// clusters on the LifeBench fenghaoran bake; a stock-prompt A/B proved the
-// class predates the 2026-08 prompt changes). Only HYPHENATED slot tokens
-// are flagged (<actor-a>, <topic-1>, <name-in-source-script>): single-word
-// brackets like <div> or <time> can be legitimate copied content, and every
-// observed echo carried hyphenated slots. A token present in the SOURCE is
-// never flagged (copy-don't-generate stays safe). Deterministic at temp 0 →
-// the cure is feedback-retry (json_parse-class precedent: feedback restating
-// the contract cured 17/17 deterministic failures).
+// Example check: the model sometimes completes the prompt's <example> instead of narrating, and
+// returns its placeholders ("<actor-a> studied <topic-1>…"). Only placeholders with a hyphen count,
+// because <div> or <time> can be real content. A token that is in the source is never flagged. At
+// temperature 0 a plain retry repeats the error, so the retry includes feedback.
 // ---------------------------------------------------------------------------
 
 const EXAMPLE_SLOT_RE = /<[a-z][a-z0-9]*(?:-[a-z0-9]+)+>/g;

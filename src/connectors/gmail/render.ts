@@ -6,20 +6,12 @@
 //   PASSIVE (e.active !== true) → venue-as-subject prose, no actor foregrounded
 //                                  ("An email arrived from bob: '...'")
 //
-// The active/passive split lets the LLM treat directly-addressed mail differently from archived/cc/third-
-// party mail without the renderer having to make narrative judgments. The gmail
-// normalizer makes this classification (`active = sentByUser || directlyAddressed`); the renderer just
-// branches on the flag.
+// The two shapes let the model treat mail to the user differently from archived, cc or
+// third-party mail. The normalizer decides `active`; this file only reads it.
 //
-// We fall back to deriving `active` from `(userIsSender || userIsRecipient)`
-// when the flag is absent — keeps legacy / synthetic events (tests) rendering
-// correctly without requiring a backfill.
+// Events without the flag derive it from `(userIsSender || userIsRecipient)`.
 //
-// Extracted from src/render/timeline.ts as part of the connector-colocation
-// refactor (Phase 1.5). Shared text helpers live in src/render/text-utils.ts.
-//
-// Arrows (→/←/↺) are intentionally gone — the prose-first narrator works
-// from grammatical role, not direction symbols.
+// No arrows (→/←/↺): the narrator reads grammatical roles, not symbols.
 
 import type { Event } from "../../types";
 import type { Renderer, RenderContext } from "../../render/timeline";
@@ -59,9 +51,8 @@ export const gmailRenderer: Renderer = (e: Event, ctx) => {
     return `An email arrived from ${sender}: "${subject}"${snippetSuffix}`;
   }
 
-  // Trust the Phase 1 ingest-time flag when present; otherwise derive from the
-  // same predicate Phase 1 uses (`sentByUser || directlyAddressed`). This keeps
-  // synthetic test events (which don't set `active`) rendering correctly.
+  // Use the flag from ingest when it is set. Otherwise derive it with the same rule
+  // (`sentByUser || directlyAddressed`).
   const active = e.active ?? (userIsSender || userIsRecipient);
 
   if (active) {
@@ -91,8 +82,7 @@ export const gmailRenderer: Renderer = (e: Event, ctx) => {
     }
     return `An email from ${sender} arrived: "${subject}"${snippetSuffix}`;
   }
-  // email_sent but not originated by the user (archived sent-by-someone-else,
-  // shared mailbox, etc.). Phase 1 marks these as active=false.
+  // email_sent by somebody else (a shared mailbox, archived mail). Ingest marks it active=false.
   const to_str = toList.length > 0 ? toList.join(",") : "(none)";
   return `An email was sent by ${sender} to ${to_str}: "${subject}"${snippetSuffix}`;
 };

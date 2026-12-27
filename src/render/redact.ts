@@ -102,20 +102,13 @@ export function redact(text: string): string {
 // ---------------------------------------------------------------------------
 // redactSecrets — scrub PII/secrets from narration INPUT (not read surfaces)
 // ---------------------------------------------------------------------------
-// Used inside clean() in src/narrate/atom-render.ts so every atom item is
-// scrubbed before the LLM sees it. SHAPE-BASED only — a secret with an
-// UNAMBIGUOUS shape, so the match can't collide with real content.
+// Used by clean() in src/narrate/atom-render.ts, so the model never sees the original text. Only for
+// patterns with a clear shape:
 //
-//   - E.164 phones    → "his phone number"
+//   - phone numbers in international format (E.164)
 //
-// 2026-06-04: DROPPED the pairing-code + bank-details patterns. Those secrets
-// have NO reliable shape, so content-matching them was brittle (the pairing
-// regex mangled "code review"; the bank pattern was a Hebrew-only one-off).
-// Shapeless secrets (one-time / 2FA codes) are handled by SOURCE instead —
-// sender-gated in renderGmail (atom-render.ts), not by a content pattern.
-//
-// DOES NOT touch: commit SHAs, file paths, PR ids (#NNN), plain numbers.
-// ---------------------------------------------------------------------------
+// One-time codes have no clear shape, so renderGmail removes them by sender instead. Commit SHAs,
+// file paths, PR ids and plain numbers are not touched.
 
 // E.164: leading + then 10-15 digits. Word boundary on right so we don't match
 // +97250000012SUFFIX.

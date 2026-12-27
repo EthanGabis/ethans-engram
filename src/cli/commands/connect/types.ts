@@ -1,7 +1,5 @@
-// Shared connector types + verify helpers. Extracted into its own module so
-// per-source connectors can import runtime helpers (`defaultVerifySpawn`,
-// `verifyAdapter`) without cycling back through the top-level `connect.ts`
-// dispatch module.
+// Shared connector types and verify helpers. A separate module, so a connector can import
+// `defaultVerifySpawn` and `verifyAdapter` without an import cycle through connect.ts.
 
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
@@ -62,10 +60,8 @@ export type VerifySpawnFn = (
 ) => { lines: AsyncIterable<string>; exited: Promise<number> };
 
 /**
- * Production verify spawn — `bun <connectorMap[source].adapterPath>` with
- * since/until args. Drains stdout (NDJSON; ignored here — we only care about
- * exit code). Matches `runAdapter()` in scripts/daemon.ts (Phase 2.2 routes
- * adapter paths through the connector registry instead of scripts/adapters/<src>.ts).
+ * Production verify spawn: `bun <connectorMap[source].adapterPath>` with since/until args.
+ * Stdout is drained and ignored; only the exit code counts.
  */
 export function defaultVerifySpawn(): VerifySpawnFn {
   return (source, sinceTs, untilTs) => {

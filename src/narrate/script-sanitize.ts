@@ -1,23 +1,9 @@
-// Post-processing pass: fix known wrong-script substitutions where a
-// model emitted a Cyrillic or Latin character that visually mimics a Hebrew
-// letter, mid-Hebrew-word. This is a well-documented LLM failure mode that
-// affects dense and MoE models alike (the tokenizer often shares an embedding
-// across visually-similar codepoints, and the decoder occasionally samples
-// the wrong-script variant).
+// Replaces Cyrillic letters that the model writes inside a Hebrew word because they look alike, e.g.
+// `אהрон` (Hebrew `אה` + Cyrillic `рон`). The prompt asks for Hebrew script only, but that does not
+// always work; a character mapping does.
 //
-// Why post-process instead of prompt: prompt instructions are probabilistic.
-// We've seen the model produce `אהрон` (Hebrew `אה` + Cyrillic `рон`) even
-// with explicit "use only Hebrew script in Hebrew quotes" rules. A character-
-// level deterministic mapping is the only reliable fix.
-//
-// Why ONLY adjacent-to-Hebrew: the mapping is intentionally narrow. We only
-// rewrite a suspect character when it appears within 2 chars of a real
-// Hebrew character. This protects legitimate Cyrillic content (e.g. quoting
-// a Russian-language source) from getting smashed into Hebrew.
-//
-// Add new mappings only after observing them in production output. The
-// mapping table is a record of OBSERVED failure modes, not a theoretical
-// list of every possible visual lookalike.
+// A character is replaced only within 2 characters of a Hebrew letter, so quoted Russian text stays as
+// it is. Add a mapping only for a substitution that a model really made.
 
 const HEBREW_RANGE_RE = /[֐-׿]/;
 
@@ -25,15 +11,12 @@ const HEBREW_RANGE_RE = /[֐-׿]/;
  * Wrong-script characters that the model substitutes for Hebrew letters
  * when emitting Hebrew words. Mapped to the correct Hebrew character.
  *
- * Observed substitutions (extend as new ones surface):
+ * Substitutions:
  *   Cyrillic `р` (U+0440) → Hebrew `ר` (U+05E8, resh)
  *   Cyrillic `о` (U+043E) → Hebrew `ו` (U+05D5, vav — Hebrew's "o"-vowel)
  *   Cyrillic `н` (U+043D) → Hebrew `ן` (U+05DF, final nun)
  *
- * These three together fix the full `рон` substring → `רון` (e.g., the
- * name `אהרון` / Aharon, mangled as `אהрон`). The model emits
- * `рон` as a wholesale substring (Russian-language affix in its training)
- * rather than generating each Hebrew letter individually.
+ * Together they correct `рон` to `רון`, as in the name `אהרון` (Aharon).
  */
 const SUSPECT_TO_HEBREW: Record<string, string> = {
   "р": "ר", // Cyrillic 'р' → Hebrew 'ר' (resh)

@@ -1,11 +1,11 @@
-// src/heatfind/select.ts — the LOCKED selection: NO significance cutoff. Show the warm region RANKED by heat; ABSTAIN only when
-// it's all cold. "All cold" = the warmest p is NOT an order of magnitude below this query's OWN median (median ≈ 1.0 always —
-// most nodes are unrelated to any one query, and the rank construction pins them at p≈1.0). So abstain iff min(p) ≥ median/10.
+// src/heatfind/select.ts — which rows to show. There is no significance cutoff: show the warm nodes ranked by
+// heat, and report "nothing found" only when all are cold. All are cold when the lowest p is not at least ten times
+// below the median of the same query. The median is always near 1.0, because most nodes have nothing to do with
+// one query.
 //
-// Why this and not a threshold: it's self-relative, leans WARM (false-warm beats false-cold — the agent reads the heat and judges),
-// and sits in a 10× empty gap (no query's warmest lands in [0.05, 0.5]). A zero-constant gap detector was tried head-to-head and
-// broke on clean negatives — the bulk is universally pinned at p≈1.0, so the boundary is irreducible; we express it, not abolish it.
-// The /10 is the ONLY tie to the embedder: re-verify it if the embedder is ever swapped to something much weaker (e.g. 0.6B).
+// A rule relative to the query needs no threshold that depends on the topic. It prefers a weak row over a missing
+// one, because the agent can judge a row it sees. The factor 10 depends on the embedding model: check it again when
+// that model changes.
 
 export const COLD_FACTOR = 10; // warmest must be ≥ this-many× below the query's median to count as signal
 

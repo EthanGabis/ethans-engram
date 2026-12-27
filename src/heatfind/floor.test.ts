@@ -1,4 +1,4 @@
-// three-signal fusion: the token-FTS floor (☆) — probe-validated on the RHELM v2 family.
+// The keyword floor (☆): word matches that the embedding search ranks low.
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { buildIndex } from "./build-index.ts";

@@ -5,17 +5,15 @@
 //   1. Promise.all fanout across enabled sources:
 //        since = getLastPollTs(db, source) ?? 0
 //        until = nowSeconds()
-//        spawn scripts/adapters/<source>.ts --since-ts <since> --until-ts <until>
+//        spawn the connector's adapter with --since-ts <since> --until-ts <until>
 //        parse stdout as NDJSON → insertEvent
 //        on exit 0: setLastPollTs(db, source, until); on failure: skip advance.
 //   2. await replay(db, { until: nowSeconds() })
 //   3. emit progress (TTY one-liner, JSON envelope when piped)
 //   4. sleep poll_interval_sec
 //
-// Catchup mode (--catchup N): batch-pre-fetch. Fire ONE adapter call per source
-//   for the full N-day window (capped by each adapter's watermark), insert all
-//   events into raw_events, then run replay() ONCE over the full set. Replaces
-//   the old tick-by-tick sim-clock walk (which was 672× redundant for a 7-day run).
+// Catchup mode (--catchup N): one adapter call per source for the full N-day window (capped by
+//   each source's watermark), insert all events, then narrate once over the full set.
 //
 // Test strategy: runDaemon(opts) accepts injected `spawnFn` + `replayFn` so the
 // Bun.spawn + ollama path can be stubbed out. Also accepts `maxTicks` so tests
@@ -63,10 +61,8 @@ import {
   type CatchupApproval,
 } from "../src/orchestrator/catchup-scan";
 import { invalidateFilterRuleCache } from "../src/events/predicates";
-// Aliased import: scripts/daemon.ts already imports `NarrateFn` from
-// src/replay/service (legacy 5-arg shape). The orchestrator's NarrateFn has
-// a different `NarrateRequest` shape (lego+db vs grain+coord+timeline). The
-// two are NOT interchangeable — keep them distinct under different names.
+// Aliased: src/replay/service also exports a `NarrateFn` with a different request shape
+// (grain+coord+timeline instead of lego+db). The two are not interchangeable.
 import type { NarrateFn as OrchestratorNarrateFn } from "../src/orchestrator/drain";
 
 // Memoized orchestrator narrator — created lazily on first event so daemon
@@ -92,24 +88,12 @@ import { connectors, connectorMap } from "../src/connectors/index";
 export type { SourceName };
 
 // ---------------------------------------------------------------------------
-// Orchestrator gate (R4 — 2026-06-03)
+// Orchestrator gate
 // ---------------------------------------------------------------------------
 
 /**
- * Shared orchestrator gate. OPT-OUT semantics (default ON) so it matches
- * `insertEvent`'s `onEventInserted` gate (`src/db/index.ts:547`, `!== "0"`).
- *
- * Both replay paths (`defaultReplay` live tick + `catchupReplay`) used to opt
- * IN on strict `=== "1"`, so a daemon started WITHOUT `launch-daemon-prod.ts`
- * (env unset) silently routed catchup/live narration through the LEGACY
- * grain-batched path while ingest already routed through the orchestrator.
- * Aligning both to `!== "0"` makes the whole pipeline consistent: ingest +
- * live + catchup all default to the orchestrator unless explicitly disabled.
- *
- * BEHAVIOR CHANGE (intended, call out in PR): a bare-env catchup (no
- * ENGRAM_ORCHESTRATOR set) now goes day-partitioned via the orchestrator,
- * matching the system default. Set `ENGRAM_ORCHESTRATOR=0` to force the legacy
- * path.
+ * True unless ENGRAM_ORCHESTRATOR=0. The same test as `insertEvent` in src/db/index.ts, so
+ * ingest, live ticks and catchup always take the same path.
  */
 export function orchestratorEnabled(): boolean {
   return process.env.ENGRAM_ORCHESTRATOR !== "0";
@@ -159,22 +143,17 @@ export interface RunDaemonOptions {
   config: EngramConfig;
   catchupDays?: number; // if > 0, run catchup before live
   /**
-   * Full-redo rebuild (R1+R2, 2026-06-03). Only meaningful with catchupDays>0.
-   * When true, runCatchup (a) bypasses each source's watermark so the FULL
-   * N-day window re-fetches (effectiveSince=catchupStart), and (b) snapshots
-   * the DB then DELETEs the window's legos before narrating, so catchup
-   * re-narrates the whole window from scratch instead of only new/changed days.
-   * raw_events are never touched. Regular/auto catchup stays incremental
-   * (full defaults false) so a daemon restart never silently wipes+re-narrates.
+   * Full rebuild; only used with catchupDays>0. runCatchup then (a) ignores each source's
+   * watermark so the whole N-day window is fetched again, and (b) copies the DB and deletes the
+   * window's legos before it narrates. raw_events are never touched. The default is false, so a
+   * daemon restart never wipes and narrates again.
    */
   full?: boolean;
   /**
-   * `--full` catchup spam-review approval (ONE continuous process). After the
-   * scan emits the proposed hide-list, runCatchup calls this with the review and
-   * awaits the agent's decision (accept / unhide / add), applies it, then keeps
-   * going and narrates — no second command, no marker. Defaults to reading one
-   * JSON line from stdin; EOF / no input = accept the proposal as-is. Tests inject
-   * a fake. Only consulted when full=true AND the scan finds senders to review.
+   * Approval of the hide-list in a `--full` catchup. After the scan, runCatchup calls this with
+   * the review, waits for the decision (accept / unhide / add), applies it and then narrates, all
+   * in one process. By default it reads one JSON line from stdin; EOF or no input accepts the
+   * proposal. Called only when full=true and the scan finds senders to review.
    */
   readApproval?: (review: CatchupReview) => Promise<CatchupApproval>;
   pollIntervalSec?: number; // overrides config (live mode only)
@@ -292,10 +271,9 @@ const defaultNarrate: NarrateFn = async (req: NarrateRequest): Promise<NarrateRe
   return { ...r, elapsedMs: Date.now() - t0 };
 };
 
-// Env-gated NDJSON progress sink for catchup (2026-06-03). Returns a sink that
-// appends each GrainEvent as one JSON line to ENGRAM_PROGRESS_NDJSON, or
-// undefined when the env var is unset (→ silent; no stdout pollution). Failures
-// to write are swallowed — progress is observability, never load-bearing.
+// Progress sink for catchup. Appends each GrainEvent as one JSON line to the file in
+// ENGRAM_PROGRESS_NDJSON; undefined when the variable is not set. Write errors are ignored:
+// progress output must not stop a catchup.
 function makeProgressNdjsonSink(): ((ev: GrainEvent) => void) | undefined {
   const path = process.env.ENGRAM_PROGRESS_NDJSON;
   if (!path) return undefined;
@@ -304,15 +282,10 @@ function makeProgressNdjsonSink(): ((ev: GrainEvent) => void) | undefined {
   };
 }
 
-// Orchestrator-mode replay: when ENGRAM_ORCHESTRATOR=1 is set, both the
-// live-tick path and the catchup path route here. The orchestrator's
-// `orchestrate()` composer handles closeReadyWindows + drainDirty in one
-// call — same shape for live (small backlog) and catchup (big backlog), only
-// the volume differs. Adapts DrainResult → ReplayResult so the daemon's
-// downstream TickResult shaping is unchanged. Exported for daemon tests to
-// target directly without exercising the env-flag branch in defaultReplay.
-// The catchup caller passes { dayPartitioned: true, onProgress } for the
-// chronological day-by-day drain; live passes nothing (→ default false).
+// Replay through the orchestrator, for the poll loop and for catchup. orchestrate() closes the ready
+// windows and narrates the dirty legos; only the amount of work differs. Adapts DrainResult to
+// ReplayResult. Catchup passes { dayPartitioned: true, onProgress } to go through the days in order.
+// Exported so that tests can call it without the env flag in defaultReplay.
 export async function orchestratorReplay(
   db: Database,
   asOf: number,
@@ -356,19 +329,13 @@ export async function orchestratorReplay(
   };
 }
 
-// Live-mode replay: reactive dirty-only path. Each 5-min tick closes stale
-// windows (flips 'empty' → 'dirty' for elapsed ticks + inactive sessions) and
-// narrates only legos already marked dirty. This replaces the old full-walk
-// path that loaded every raw_events row (~1M in production) on every poll and
-// burned 89.8% CPU re-walking finished history.
+// Live-mode replay. Each tick closes windows whose time has passed and narrates only the legos
+// marked dirty, so it never reads finished history again.
 //
-// Catchup still uses the full replay() walk (see catchupReplay) because fresh
-// backfills have no pre-existing lego rows for closeStaleWindows to flip —
-// the grouper/detector path inside replay() creates them.
+// Catchup without the orchestrator uses the full replay() walk, because a fresh backfill has no
+// lego rows yet for the dirty-only path to pick up.
 //
-// When ENGRAM_ORCHESTRATOR=1: both routes hand off to orchestratorReplay,
-// which uses the new state-machine + drain pipeline. Same env var gate as
-// insertEvent's onEventInserted call — keeps the cutover atomic.
+// With the orchestrator on, both paths go to orchestratorReplay.
 async function defaultReplay(db: Database, _untilTs: number): Promise<ReplayResult> {
   const now = nowSeconds();
   if (orchestratorEnabled()) {
@@ -391,11 +358,8 @@ async function defaultReplay(db: Database, _untilTs: number): Promise<ReplayResu
   );
 }
 
-// Catchup replay wrapper — keeps the full replay() simulation walk. Runs once
-// at daemon start when --catchup N is set (or auto-catchup fires). Uses the
-// detector/grouper path to create lego rows for the backfill window, which
-// the live path's closeStaleWindows can then flip to 'dirty' on subsequent
-// ticks.
+// Catchup replay: runs once at daemon start, for --catchup N or an automatic catchup. The legacy
+// pipeline walks all raw events here, because it has to create the lego rows first.
 async function catchupReplay(db: Database, untilTs: number, sinceTs?: number): Promise<ReplayResult> {
   if (orchestratorEnabled()) {
     // Catchup in orchestrator mode assumes raw_events are already in DB and
@@ -407,7 +371,7 @@ async function catchupReplay(db: Database, untilTs: number, sinceTs?: number): P
     // ENGRAM_PROGRESS_NDJSON (optional, off by default) → append each progress
     // event as one JSON line to that file so the web UI / a tail can watch the
     // tree build in order. When unset, onProgress is undefined and NOTHING is
-    // emitted — catchup stdout stays byte-identical to before.
+    // emitted.
     return orchestratorReplay(db, untilTs, {
       dayPartitioned: true,
       onProgress: makeProgressNdjsonSink(),
@@ -444,21 +408,17 @@ async function runAdapter(
   const adapter = spawnFn(source, sinceTs, untilTs);
 
   let events = 0;
-  // Only honor _meta:superseded from connectors that opt in via emitsSuperseded
-  // (claude). Defensive: a superseded signal TOMBSTONES
-  // events + remakes atoms — never act on it from a source that doesn't
-  // declare the capability.
+  // Accept _meta:superseded only from connectors with emitsSuperseded (claude): the signal hides events
+  // and rebuilds atoms.
   const honorsSupersede = connectorMap[source]?.emitsSuperseded === true;
   try {
     for await (const line of adapter.lines) {
       try {
         const parsed = JSON.parse(line);
         if (parsed && parsed._meta === "superseded") {
-          // Escape-edit reconcile (2026-06-10): the adapter reports transcript
-          // lines that fell off the live branch (edited away). Tombstone any
-          // already-ingested copies + remake their atoms so the DB converges
-          // to the canonical transcript. Idempotent — every poll re-reports
-          // the same uuids and this no-ops on already-tombstoned rows.
+          // The adapter reports transcript lines that were edited away. Tombstone the copies that are
+          // already stored and remake their atoms. Every poll reports the same uuids again; rows that
+          // are already tombstoned do not change.
           if (honorsSupersede && Array.isArray(parsed.uuids) && parsed.uuids.length > 0) {
             const res = supersedeEvents(db, source, parsed.uuids as string[]);
             if (res.tombstoned > 0) {
@@ -476,12 +436,8 @@ async function runAdapter(
         if (!Array.isArray(evt.subjects)) evt.subjects = [];
         if (!evt.payload) evt.payload = {};
         insertEvent(db, evt);
-        // Event-driven path (Ethan's "as the events coming in instead of 5 min
-        // pool"): each event arrival kicks the debounced trigger. The 30s quiet
-        // timer + 5min max-wait ensures bursts collapse into one drain pass and
-        // continuous event streams don't starve narration. Gated on the same
-        // env flag as insertEvent's onEventInserted call — both must be on for
-        // the orchestrator path to function end-to-end.
+        // Each event starts or extends the debounce timer (30 s quiet, 5 min at most), so a burst
+        // becomes one drain pass and a steady stream still gets narrated.
         if (process.env.ENGRAM_ORCHESTRATOR === "1") {
           triggerOrchestrate(db, getOrchestratorNarrate());
         }
@@ -566,13 +522,9 @@ async function runLiveTick(
 // Progress emission
 // ---------------------------------------------------------------------------
 
-// Backlog stuck-detector state. A dirty lego that never narrates (e.g., a
-// silent LLM loop failure) would otherwise be invisible — the at-least-once
-// replay path just leaves it dirty and re-tries forever. We track consecutive
-// ticks with a non-zero backlog; at exactly 3 cycles we emit ONE WARN line so
-// operators see the loop before it rots. The counter resets when backlog
-// drains to 0, and we use a "only emit on the 3rd" sentinel so a 10-cycle
-// hang doesn't spam 8 identical warnings.
+// Counts consecutive cycles with a dirty backlog. A lego that always fails stays dirty and is retried
+// forever, without a visible sign. The third cycle in a row logs one WARN line; later cycles log
+// nothing. The counter resets when the backlog is empty.
 let stuckBacklogCount = 0;
 
 /** Test hook: reset the stuck-backlog counter so each test starts clean. */
@@ -641,12 +593,11 @@ function parseApproval(line: string): CatchupApproval {
   return {};
 }
 
-/** Safety cap on the --full spam-review pause. The interactive launch
- *  (launch-daemon-prod.ts) opens the stdin FIFO `r+`, which NEVER EOFs, so
- *  without a timeout a missing approval would hang the run forever — AFTER the
- *  fetch, BEFORE the wipe, holding the lock. 30 min is generous for the agent +
- *  user to decide; on timeout we accept the scored proposal (same as EOF).
- *  Override via ENGRAM_CATCHUP_APPROVAL_TIMEOUT_MS (0 disables). */
+/**
+ * Time limit for the --full approval pause. A caller can hold stdin open without ever sending
+ * EOF, and the run would then wait forever while it holds the lock. After 30 min the proposal
+ * is accepted, the same as on EOF. ENGRAM_CATCHUP_APPROVAL_TIMEOUT_MS overrides it (0 = no limit).
+ */
 const STDIN_APPROVAL_TIMEOUT_MS = 30 * 60 * 1000;
 
 /** Default `--full` approval reader: resolve on the FIRST line of stdin (the agent
@@ -688,11 +639,8 @@ function readApprovalFromStdin(_review: CatchupReview): Promise<CatchupApproval>
   });
 }
 
-// ---------------------------------------------------------------------------
-// Catchup: batch-pre-fetch. Single adapter call per source for the full
-// catchup window (bounded below by the source's existing watermark, if any).
-// After all adapters land, one replay() pass narrates the whole thing.
-// ---------------------------------------------------------------------------
+// Catchup: one adapter call per source for the full window (bounded below by the source's
+// watermark, if any), then one narration pass over everything.
 
 async function runCatchup(
   db: Database,
@@ -723,10 +671,9 @@ async function runCatchup(
     }),
   );
 
-  // --- Full-redo (--full): snapshot the DB up front (recovery point). The WIPE
-  // is deferred until AFTER the spam review is approved (below), so the agent's
-  // final hide decisions are in effect before rehydrate rebuilds the window.
-  // raw_events are NEVER touched (append-only contract).
+  // --full: copy the DB first, as a recovery point. The wipe waits until the hide-list is approved
+  // (below), so the final decisions apply when rehydrate rebuilds the window. raw_events are
+  // append-only and stay as they are.
   if (full) {
     const dbPath = db.filename;
     // bun:sqlite returns ":memory:" (truthy) for an in-memory DB and "" for an
@@ -737,10 +684,9 @@ async function runCatchup(
         "catchup --full: refusing to wipe an in-memory/unnamed DB (no snapshot possible)",
       );
     }
-    // Full UTC timestamp (filename-safe), NOT date-only: a second --full the
-    // same day must NOT overwrite the first run's clean pre-wipe snapshot — that
-    // would replace the recovery point with the ALREADY-WIPED DB.
-    const snapStamp = new Date().toISOString().replace(/[:.]/g, "-"); // 2026-06-06T14-23-45-123Z
+    // A full UTC timestamp, not only the date: a second --full on the same day must not overwrite
+    // the first copy, which is the only one from before the wipe.
+    const snapStamp = new Date().toISOString().replace(/[:.]/g, "-"); // e.g. 2030-01-31T14-23-45-123Z
     const snapPath = `${dbPath}.pre-full-${snapStamp}`;
     try {
       // Flush WAL into the main db file so the cp snapshot is complete/restorable.
@@ -755,17 +701,14 @@ async function runCatchup(
     log(JSON.stringify({ event: "catchup_full_snapshot", path: snapPath }));
   }
 
-  // Phase 1: parallel adapter fanout for the FULL window. Each adapter reads
-  // from its own watermark up to catchupEnd, capped below by catchupStart so a
-  // fresh DB doesn't accidentally pull all-of-time history.
+  // Run all adapters in parallel. Each reads from its own watermark up to catchupEnd, but never
+  // from before catchupStart, so a fresh DB does not fetch its whole history.
   const adapterCounts: Record<string, number> = {};
   {
     const adapterResults = await Promise.all(
       sources.map(async (src) => {
         const since = getLastPollTs(db, src) ?? 0;
-        // R1: --full bypasses the watermark cap so the FULL N-day window
-        // re-fetches. Incremental catchup keeps the cap (don't re-pull data the
-        // source already advanced past).
+        // --full ignores the watermark so the whole window is fetched again. A normal catchup keeps it.
         const effectiveSince = full ? catchupStart : Math.max(since, catchupStart);
         log(
           JSON.stringify({
@@ -805,10 +748,8 @@ async function runCatchup(
     );
   }
 
-  // --- Spam review (--full only): score the window's stored gmail, emit the
-  // proposed hide-list INLINE on stdout, WAIT for the agent's approval (accept /
-  // unhide / add), then apply the final hide set — all in this ONE process. When
-  // the scan finds nothing to review, fall straight through. --------------------
+  // --full only: score the stored gmail of the window, print the proposed hide-list, wait for the
+  // approval, then apply the final hide set. When there is nothing to review, continue at once.
   if (full) {
     const review = scoreGmailReview(db, {
       catchupStart,
@@ -852,25 +793,16 @@ async function runCatchup(
     }
   }
 
-  // Full-redo: NOW wipe the window's legos (AFTER the review is applied), then
-  // re-walk raw_events through onEventInserted to rebuild placeholders under the
-  // FINAL hide rules. The wipe clears BOTH the pre-existing narrations AND the
-  // placeholders the fetch just created for now-hidden senders; rehydrate rebuilds
-  // only the KEPT senders (it respects affectsNarration). rehydrate is idempotent
-  // (dedups by event_ids) and opens its own transaction.
+  // --full: delete the window's legos now, after the review is applied, and rebuild the placeholders
+  // from raw_events under the final hide rules. This also removes placeholders that the fetch created
+  // for senders that are now hidden. rehydrate is idempotent and opens its own transaction.
   if (full) {
-    // Snap the window's lower bound DOWN to local midnight so the WHOLE leading
-    // day is wiped + rebuilt. catchupStart is wall-clock (now − N days), a mid-day
-    // instant; without this the leading day's pre-catchupStart atoms (and its day/
-    // week summary) survive the wipe and keep their OLD narrations — so --full
-    // wouldn't fully re-narrate that day. The morning's raw_events are already
-    // stored, so rehydrate rebuilds them from the DB (no re-fetch needed). The
-    // fetch above keeps the raw catchupStart (re-fetching the morning is pointless).
+    // Move the lower bound down to local midnight. catchupStart is a moment in the middle of a day;
+    // without this, the atoms from before it (and that day's summary) would keep their old text. The
+    // morning's raw events are already stored, so no wider fetch is needed.
     const wipeStart = tsAtLocalMidnight(dateStrOf(catchupStart));
-    // heatfind: wipe the window's VECTORS too — derived data follows the legos
-    // lifecycle. Run BEFORE the legos DELETE, while their coords still exist to
-    // match on. Archived already in the pre-full snapshot above (full-DB copy);
-    // the post-catchup drain re-embeds the rebuilt window.
+    // Delete the window's vectors too. This must run before the legos are deleted, because it finds
+    // them by coord. The next drain embeds the rebuilt window.
     const deletedVectors = vectorsTableExists(db)
       ? db
           .prepare(`DELETE FROM lego_vectors WHERE coord IN (SELECT coord FROM legos WHERE start_ts >= ? AND start_ts < ?)`)
@@ -899,8 +831,7 @@ async function runCatchup(
     );
   }
 
-  // Phase 2: single replay pass. Runs the detector (creates new legos) and
-  // narrates dirty legos via LLM. The replay budget applies as usual.
+  // One replay pass: create the new legos and narrate the dirty ones, within the replay budget.
   log(JSON.stringify({ event: "catchup_replay_start" }));
   const replayResult = await replayFn(db, catchupEnd, catchupStart);
   log(
@@ -955,10 +886,8 @@ export async function runDaemon(opts: RunDaemonOptions): Promise<TickResult[]> {
   const userEmails = resolveUserEmails(opts.config);
   const spawnFn = opts.spawnFn ?? defaultSpawn;
   const replayFn = opts.replayFn ?? defaultReplay;
-  // Catchup fallback precedence: explicit catchupReplayFn wins; else, if the
-  // caller injected a replayFn (e.g. a test stub), reuse it for catchup too
-  // (preserves the pre-split "one replayFn drives everything" behavior);
-  // else use the real full-walk catchupReplay for production daemon runs.
+  // Which narrator catchup uses: an explicit catchupReplayFn, else an injected replayFn (tests),
+  // else the real catchupReplay.
   const catchupReplayFn = opts.catchupReplayFn ?? opts.replayFn ?? catchupReplay;
   const vectorDrainFn = opts.vectorDrainFn ?? ((d: Database) => drainVectors(d));
   const log = opts.log ?? ((m: string) => console.log(m));
@@ -986,12 +915,11 @@ export async function runDaemon(opts: RunDaemonOptions): Promise<TickResult[]> {
   const allResults: TickResult[] = [];
 
   // -------------------------------------------------------------------------
-  // Catchup phase (optional): single batch-pre-fetch, one replay pass.
+  // Catchup (optional): one fetch, one replay pass.
   // -------------------------------------------------------------------------
   if (catchupDays > 0) {
-    // FIX-A: suppress the live event-trigger for the WHOLE catchup so the fetch's
-    // event-inserts can't spawn a concurrent drain that races the catchup's own
-    // day-partitioned pass (the empty/out-of-order-days bug). Cleared in finally.
+    // Turn off the live trigger during catchup. Otherwise the inserts from the fetch could start a
+    // second drain that runs at the same time and narrates days out of order. Cleared in finally.
     setCatchupInProgress(true);
     try {
       const catchupResult = await runCatchup(
@@ -1075,12 +1003,9 @@ Flags:
   const LOCKFILE = join(homedir(), ".engram", "daemon.lock");
 
   // ---- Fault isolation: never die silently. -------------------------------
-  // Without these, the daemon can vanish on SIGHUP (terminal closed), SIGPIPE
-  // (stdout consumer died — e.g. tee crashed), or an unhandled Promise
-  // rejection inside replay(). That's exactly what happened on the first
-  // 7-day catchup run: 4 ticks + 1 session narrated, then silent death, no
-  // fatal log, stale lockfile because process.on("exit") doesn't fire on
-  // signal-terminated processes.
+  // Without these handlers the daemon can end without a log line: on SIGHUP (terminal closed), on
+  // SIGPIPE (the reader of stdout ended) or on an unhandled rejection in replay(). The lockfile would
+  // then stay too, because process.on("exit") does not fire when a signal ends the process.
   const shutdownStart = Date.now();
   let shuttingDown = false;
   const gracefulShutdown = (reason: string, exitCode: number) => {

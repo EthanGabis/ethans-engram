@@ -1,8 +1,6 @@
-// webui-api — read-only HTTP endpoints that back the ASCII fractal web GUI
-// (engram-monitor/). Mounted by `engram serve` (src/cli/commands/serve.ts) BEFORE the
-// generic /api/<verb> router. Everything here is READ-ONLY (SELECTs only) and every
-// text payload is redacted via redact(). Safe to poll against a live prod DB while
-// the daemon writes — WAL gives each SELECT a consistent committed snapshot.
+// Read-only HTTP endpoints for the web GUI in engram-monitor/. `engram serve` mounts them before the
+// generic /api/<verb> router. Every text is passed through redact(). It is safe to poll while the
+// daemon writes: WAL gives each SELECT a consistent snapshot.
 //
 // Endpoints:
 //   GET /api/root                     → {ok, coord}  the latest week as a date-coord (where the GUI roots)

@@ -1,9 +1,8 @@
 // engram connect <source>
 //
-// Unified dispatch for per-source onboarding. Each connector follows a locked
-// order: detect → install hook (if applicable) → patch config → verify. On any
-// mid-flow failure we cascade a rollback so the filesystem + config end up in
-// the pre-connect state. No half-finished connections.
+// Dispatch for `engram connect <source>`. Every connector uses the same order: detect → install
+// hook (if it has one) → write config → verify. If a step fails, the earlier steps are undone, so
+// no connection is left half finished.
 //
 // The first successful connect on a fresh machine writes ~/.engram/.onboarded
 // so downstream commands can tell whether the user has ever onboarded.
@@ -27,10 +26,7 @@ export type { Connector, ConnectOpts, DisconnectOpts, ConnectResult, VerifySpawn
 // Registry — the one place that maps SourceName → connector module
 // ---------------------------------------------------------------------------
 
-// Project the colocated Connector shape (with id + render + adapterPath) down
-// to the legacy { detect, connect, disconnect } shape used by this dispatcher.
-// As of Phase 1.7 all connectors are colocated — no `baseConnectors` shim
-// remains.
+// Reduce each Connector to the { detect, connect, disconnect } shape that this dispatcher uses.
 const colocatedConnectors: Record<string, Connector> = Object.fromEntries(
   Object.entries(colocatedConnectorMap).map(([id, c]) => [
     id,

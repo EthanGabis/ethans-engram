@@ -1,14 +1,9 @@
 // Git timeline renderer. Turns a git-source event into a single timeline
 // row body (used by src/render/timeline.ts's renderRow).
 //
-// Extracted from src/render/timeline.ts as part of the connector-colocation
-// refactor (Phase 1.3). Shared text helpers live in src/render/text-utils.ts.
-//
-// Phase 2.5 (active/passive shapes): renders ACTIVE prose when the commit
-// belongs to the journal-keeper (e.active=true → author email matches one
-// of the user's identity emails), else PASSIVE prose with the teammate's
-// name as subject. The journal-keeper name comes from resolveJournalKeeper
-// so all connectors agree on how to display the user.
+// A commit by the user (e.active=true: the author email is one of the user's) renders with the
+// user as the subject. Any other commit renders with its author as the subject. The user's name
+// comes from resolveJournalKeeper, so all connectors show the same one.
 
 import type { Event } from "../../types";
 import type { Renderer } from "../../render/timeline";

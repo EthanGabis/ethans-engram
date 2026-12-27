@@ -1,9 +1,9 @@
-// Adjacent-atom CONTEXT lookup. Per the locked rules (Decision 4.20):
-//   claude    → 1-hour lookback, max 3 prior atoms
-//   gmail     → 24-hour lookback, max 3
-//   git/cal/agent → none (atomic sources have no CONTEXT)
+// Earlier atoms as CONTEXT for a new one:
+//   claude    → up to 1 hour back, at most 3 atoms
+//   gmail     → up to 24 hours back, at most 3
+//   git/cal/agent → none
 //
-// CONTEXT material is NOT citable (decision 4.9). The prompt enforces this.
+// The model must not cite CONTEXT; the prompt says so.
 
 import type { Database } from "bun:sqlite";
 import type { Atom } from "../types";

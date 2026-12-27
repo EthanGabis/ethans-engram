@@ -56,12 +56,9 @@ export function sigma(b: Baseline): number {
 // p(score) = (1 + #{baseline ≥ score}) / (n+1).  EXACT when score is in the kept top-M tail (the lit region); a monotone μ/σ
 // body estimate below it (always ≥ M/(n+1), since a sub-tail score is beaten by at least all M kept values).
 //
-// ACCEPTED RESIDUAL (tie-at-tailMin): if MORE than M values tie EXACTLY at tailMin (top[0]), the surplus copies spill to the
-// un-counted body, so a query landing bit-exactly on that tied value reads warmer than truth. Reaching it needs >M (=128)
-// byte-identical baseline cosines against one node — i.e. >128 byte-identical summaries cross-day — which real narration doesn't
-// produce (distinct events embed distinctly; empty summaries are excluded upstream by staleOrMissing's length>0). A constant-free
-// fix would need per-node tie multiplicity that defeats the compression, so we DOCUMENT rather than add a magic number; a full
-// build-index is the clean reset. (Code-reviewed 2026-06-25.)
+// Known inaccuracy: when more than M values tie exactly at tailMin (top[0]), the extra copies are
+// not counted, so a query with exactly that score looks warmer than it is. That needs more than 128
+// byte-identical summaries. A full index build resets it.
 export function p(b: Baseline, score: number): number {
   const N = b.n;
   if (N === 0 || b.top.length === 0) return 1;

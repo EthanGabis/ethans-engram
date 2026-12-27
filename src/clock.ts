@@ -54,9 +54,9 @@ export function isSimulated(): boolean {
 /** The as-of read ceiling (unix seconds), or null in live mode. When the clock is
  *  SIMULATED — e.g. ENGRAM_NOW set for an as-of / benchmark read — agent-facing reads
  *  must not surface memory dated on/after "now"; this returns that cutoff. In LIVE mode
- *  it returns null (no ceiling), so legitimately-future memory (upcoming CALENDAR events)
+ *  it returns null (no ceiling), so memory with a future date (upcoming calendar events)
  *  still shows. Read paths apply it as `start_ts < cutoff` ONLY when non-null, so
- *  production behavior is byte-identical (no clip). */
+ *  live reads are never clipped. */
 export function asofCutoff(): number | null {
   return simulated;
 }
@@ -155,14 +155,12 @@ export function tsAtLocalMidnight(dateStr: string): number {
   return verify < dateStr ? midnight + 86400 : midnight - 86400;
 }
 
-/** DST-safe Sunday date string of the calendar week containing `ts`.
- *  Returns the local YYYY-MM-DD of the Sunday that begins the week.
+/**
+ * DST-safe Sunday date string of the calendar week containing `ts` (local YYYY-MM-DD).
  *
- *  Implementation: determine the local weekday via Intl (DST-safe), then
- *  compute the target Sunday date via calendar-field arithmetic (not raw
- *  seconds). This avoids the bug where `ts - daysSinceSunday * 86400`
- *  lands in the wrong local day when the subtraction crosses a DST
- *  transition. */
+ * Finds the weekday with Intl and then steps back in calendar days. Subtracting
+ * `daysSinceSunday * 86400` seconds can land on the wrong day across a DST change.
+ */
 export function sundayDateOf(ts: number): string {
   const weekdayName = new Intl.DateTimeFormat("en-US", {
     timeZone: getTZ(), weekday: "short",
@@ -173,9 +171,8 @@ export function sundayDateOf(ts: number): string {
   const daysSinceSunday = DOW[weekdayName] ?? 0;
   if (daysSinceSunday === 0) return dateStrOf(ts);
 
-  // Walk calendar days (not seconds) to dodge the DST-crossing bug.
-  // Date fields in UTC are a safe arithmetic substrate — we only care
-  // about the resulting calendar date, not the resulting instant.
+  // Step in calendar days, not seconds. UTC date fields are safe for this, because only the
+  // resulting date matters.
   const currentDate = dateStrOf(ts);
   const [y, mo, d] = currentDate.split("-").map(Number);
   const dUtc = new Date(Date.UTC(y!, mo! - 1, d! - daysSinceSunday));

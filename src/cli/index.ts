@@ -89,19 +89,13 @@ const JSON_MODE = !process.stdout.isTTY;
 type OutMeta = Record<string, unknown> | undefined;
 
 // ok() has two paths:
-//   legacy  → pass `data` + optional `prettyStr` + optional `meta`. JSON mode
-//             emits `{ok, data, meta}`; TTY prints `prettyStr` or falls back
-//             to JSON-pretty'd data.
-//   ERP shell → pass `data` + `prettyStr` (ignored in JSON mode) + optional
-//               `meta` + a `WorkspaceArgs` bag. When `workspace` is present
-//               we render through renderWorkspace(): TTY prints the boxed
-//               screen, JSON mode prints the structured {ok, screen, data}.
+//   data      → `data` + optional `prettyStr` + optional `meta`. JSON mode emits
+//               `{ok, data, meta}`; a TTY prints `prettyStr`, or `data` as indented JSON.
+//   workspace → the same plus a `WorkspaceArgs` bag, rendered by renderWorkspace(): a TTY prints
+//               the boxed screen, JSON mode prints `{ok, screen, data}`.
 //
-// Callers that already rendered their content to a string should prefer the
-// workspace path for user-facing read/write commands (HOME, MEMORY, DIRECTORY,
-// SEARCH, COMPOSE, PROTOCOL). Admin/ops commands (stats, narrate, adapter,
-// config, init, ingest, help) keep the legacy path — they're not agent-
-// workflow surfaces.
+// User-facing read and write commands use the workspace path. Admin commands (stats, narrate,
+// config, init, ingest, help) use the data path.
 function ok(
   data: unknown,
   prettyStr?: string,
@@ -245,17 +239,13 @@ function parseFlags(args: string[]): { positional: string[]; flags: Record<strin
 
 // grainFromCoord and resolveToken are imported from ./token
 
-// `showLego` (lego + structural neighbors + event_ids) lives in src/verbs/
-// handlers.ts now — imported above. Pure data assembly, no rendering, used
-// by both the CLI's renderLegoLegacy path and the HTTP server.
 
 /**
- * Legacy pretty-path renderer for a lego deep-dive. Takes the structured
- * record returned by `showLego()`. By default, emits the compact envelope
- * (Format F: summary + content + shape + cite + graph refs + prior_notes).
- * `--full` restores the verbose envelope with full lego + children objects.
+ * Text renderer for one lego. Takes the record from `showLego()`. By default it prints the
+ * compact form (summary, content, shape, cite, graph refs, prior notes); `--full` adds the full
+ * lego and its children.
  *
- * JSON mode emits `{ok, data, meta?}`; TTY prints the composed pretty string.
+ * JSON mode emits `{ok, data, meta?}`; a TTY prints the composed string.
  */
 function renderLegoLegacy(
   data: { lego: Lego; children: Lego[]; parent?: Lego; prev?: Lego; next?: Lego; event_ids: string[] },
@@ -327,9 +317,10 @@ function renderLegoLegacy(
 
 /** Parse an optional budget positional (`engram <coord> [budget]`). Returns
  *  undefined when absent or non-numeric, so the renderer keeps its own default. */
-/** The per-read default budget: config read_budget when set (the knob existed but was
- *  consumed NOWHERE until 2026-08-08 — decorative). Positional always wins. A bigger
- *  default makes the ▣ record tier engage on ordinary reads, not only explicit 30k ones. */
+/**
+ * The default read budget: config read_budget when it is set. A budget on the command line
+ * always wins. A larger default lets ordinary reads include the records, not only summaries.
+ */
 function cfgReadBudget(): number | undefined {
   try { return loadConfig().read_budget ?? undefined; } catch { return undefined; }
 }
@@ -344,10 +335,6 @@ function parseBudget(arg: string | undefined): number | undefined {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
 }
 
-// renderTreeViewWithFallback (the CLI's single read chokepoint: budget +
-// fallback-to-nearest) moved to src/render/tree-view.ts so both this dispatcher
-// AND src/cli/commands/snapshot-render.ts (buildInjection, reachable from
-// handlers.ts) can import it without a CLI↔handlers import cycle. Imported above.
 
 // =====================
 // Help
@@ -1075,9 +1062,8 @@ The URL is verified by fetching it and checking for at least one VEVENT.`);
       value = n;
     }
     if (spec.path === "model") {
-      // The production model is locked . We DON'T
-      // block the write — the user is the authority — but we warn loudly so an
-      // agent never swaps it silently.
+      // Changing the narration model changes the quality of every later summary. The write goes
+      // through, because the user decides, but the warning makes sure an agent does not do it silently.
       console.error(
         `warning: the narration model is tuned for ${DEFAULT_CONFIG.model}; overriding it is unsupported and may break narration.`,
       );
@@ -1092,11 +1078,9 @@ The URL is verified by fetching it and checking for at least one VEVENT.`);
   //                                        AskUserQuestion directive
   // engram review <source> "<name>" yes|no → apply one decision by name
   //
-  // Name-keyed spam triage — the agent-facing wrapper over the filter-decide
-  // machinery. The name is the handle
-  // end-to-end (user picks it → agent passes it → engram resolves it). Runs its
-  // own DB handle (listing reads pending candidates; the apply path delegates to
-  // runFilterDecide, which opens its own).
+  // Reviews noisy senders by name, on top of filter-decide: the user picks a name, the agent passes it,
+  // and engram resolves it. It opens its own DB handle to read the candidates; runFilterDecide opens
+  // another one to apply the decision.
   if (first === "review") {
     requireFlags(flags, []);
     if (maybeShowHelp(flags, "review")) return;
@@ -1329,17 +1313,15 @@ There is no login, so the server accepts only a loopback --host.
     //
     // Notes are cross-links, NOT a re-narration trigger: we do NOT markDirtyUp
     // (that costs an LLM pass). They surface on future reads via the 📝/notesAt
-    // machinery and are FINDABLE via the FTS index insertNote populates.
+    // marks and can be found through the FTS index insertNote populates.
     //
     // The 7 typed verbs (decision/observation/…) still set their own note_type
     // through the handleNote shortcut below; a bare `note` defaults to "note".
     if (first === "note") {
       const rest = positional.slice(1);
 
-      // Trailing edge addresses: peel coord-shaped tokens off the END (the
-      // OLD branch took them FIRST — this is text-first). Stop at the first
-      // non-coord token scanning right-to-left so a coord that legitimately
-      // appears inside the note text isn't mistaken for an edge.
+      // The addresses come last. Take them from the end and stop at the first word that is not a coord, so
+      // a coord inside the text of the note stays part of the text.
       const edgeCoords: string[] = [];
       let end = rest.length;
       while (end > 0 && parseTreeCoord(rest[end - 1]!)) { edgeCoords.unshift(rest[end - 1]!); end--; }
@@ -1925,12 +1907,8 @@ Flags:
 
     // ---- event drill-down dispatch ----
     //
-    // Ordering matters: all explicit command branches above (e.g. `events`,
-    // `raw`, `list`) claim their tokens first. An unadorned `e...` token that
-    // parses as base36 could otherwise hijack `engram events` (rowid 1481356
-    // = `events` in base36). Because the sub-verb, legacy `note`, `search`,
-    // `subject`, `prev`/`next`, `raw`/`events`, `list`, `stats`, `skill`,
-    // `help`, etc. all return above, we only reach here for free-form tokens.
+    // Runs after all named commands. An `e...` token is parsed as base36, so `engram events` would
+    // otherwise be read as row 1481356.
 
     const eventResult = handleEventDrilldown(db, first);
     if (eventResult) {
@@ -1941,16 +1919,13 @@ Flags:
       return;
     }
 
-    // ---- coord / grain-alias dispatch — unified through the tree renderer ----
+    // ---- coord / grain-alias dispatch ----
     //
-    // Every remaining read token resolves to ONE lego coord, then to its dotted
-    // date-coord, then renders through the unified tree view (with fallback-to-
-    // latest). resolveToken handles D-/W-/S-/Nd/Nw/bare-ISO + this-week/last-week/
-    // week/day (today/yesterday are intercepted earlier); resolveGrainAlias handles
-    // the bare grain words session/sessions → the latest lego of that grain.
-    // Budget is the optional positional[1]; there are no read flags anymore
-    // (--full/--timeline dropped — the budget shapes depth, the tree IS the
-    // chronology). handleCoordRead/renderLegoLegacy stay exported for serve/webui.
+    // Every remaining read token resolves to one lego coord, then to its date address, and renders
+    // through the tree view (or the nearest narrated day). resolveToken handles D-/W-/S-/Nd/Nw/ISO
+    // dates and this-week/last-week/week/day; today and yesterday are handled earlier.
+    // resolveGrainAlias maps "session" to the latest session. The optional second argument is the
+    // budget, which decides the depth.
     requireFlags(flags, []);
     if (maybeShowHelp(flags)) return;
     const budget = parseBudget(positional[1]) ?? cfgReadBudget();
@@ -1994,8 +1969,7 @@ Flags:
       console.log(renderYearSpine(db, parseInt(mYear[1]!, 10), positional[1] ? budget : 8000));
       return;
     }
-    // Unknown token. Preserve the legacy --help fallthrough (unrecognized token +
-    // --help/-h prints help instead of failing); otherwise fail loudly.
+    // Unknown token: with --help/-h print the help, otherwise fail.
     if (flags.help || flags.h) {
       console.log(SKILL_TEXT);
       console.log("\n" + "=".repeat(78) + "\n");

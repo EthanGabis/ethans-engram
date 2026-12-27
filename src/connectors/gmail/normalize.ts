@@ -4,8 +4,7 @@
 //   - sender       → person · actor
 //   - recipients   → person · participant
 //   - thread_id    → thread · container
-// Dumb-system: no parsing heuristics, no importance classification. Just
-// faithful translation of source fields.
+// No parsing and no classification: the source fields are copied as they are.
 
 import type { Event, IngestContext, Ingestor, Subject } from "../../types";
 import type { ParsedMail, AddressObject } from "mailparser";
@@ -63,14 +62,11 @@ export interface ImapNormalizeInput {
 
 export interface ImapNormalizeCtx extends IngestContext {
   userEmails?: string[];
-  // Pre-computed set of thread IDs in which the user has previously sent a
-  // message (snapshot from raw_events at adapter start). When DEFINED (even
-  // as an empty Set), normalizeImap uses the NEW classifier rule:
+  // The thread IDs in which the user has already sent a message (read from raw_events when the
+  // adapter starts). When defined, even as an empty Set:
   //   active = userSent || userHasRepliedInThread
-  // When UNDEFINED, normalizeImap falls back to the OLD "directlyAddressed"
-  // rule so legacy callers (e.g. scripts/replay.ts and pre-rule tests) keep
-  // their original behavior. The "missing field = legacy" signal is explicit
-  // and grep-able.
+  // When undefined, normalizeImap uses the simpler rule userSent || directlyAddressed. Callers
+  // without a DB (scripts/replay.ts) rely on that.
   userSentThreads?: Set<string>;
 }
 
@@ -165,10 +161,7 @@ function extractRawHeader(parsed: any /* ParsedMail */, name: string): string | 
 
 export interface GmailNormalizeCtx extends IngestContext {
   userEmails?: string[];
-  // See ImapNormalizeCtx.userSentThreads above — same contract: presence of
-  // this field signals "production caller, use new rule"; absence preserves
-  // the legacy `directlyAddressed` rule for back-compat with replay scripts
-  // and existing fixtures-only tests.
+  // The same contract as ImapNormalizeCtx.userSentThreads above.
   userSentThreads?: Set<string>;
 }
 
@@ -186,12 +179,9 @@ export const gmailIngestor: Omit<Ingestor, "normalize"> & {
     const events: Event[] = [];
     const sourceFile = ctx?.sourcePath;
 
-    // ── Pass 1 (Opus Critical #2): scan THIS batch for every thread the user
-    // has sent in. Combined with the DB-derived snapshot (ctx.userSentThreads)
-    // this protects against the within-batch race where the user's email_sent
-    // sits later in the file than a reply on the same thread. Two-pass beats
-    // the prior "mutate-Set-during-loop" mitigation because it removes
-    // dependence on iteration order entirely.
+    // Pass 1: collect every thread in this batch that the user has sent in. Together with
+    // ctx.userSentThreads this makes the result independent of the order of the messages: the
+    // user's message can come later in the file than the reply on the same thread.
     const sentThreadsInBatch = new Set<string>();
     for (const thread of data.threads) {
       if (!thread || !thread.id || !Array.isArray(thread.messages)) continue;
@@ -209,10 +199,8 @@ export const gmailIngestor: Omit<Ingestor, "normalize"> & {
       ...(ctx?.userSentThreads ?? []),
       ...sentThreadsInBatch,
     ]);
-    // Legacy fallback: caller (e.g. scripts/replay.ts, gmail-active-tagging
-    // test) did not opt into the new rule by passing userSentThreads. Keep
-    // the original "directlyAddressed" classifier so their behavior is
-    // unchanged. See GmailNormalizeCtx comment for the contract.
+    // The caller did not pass userSentThreads: use the directlyAddressed rule.
+    // See GmailNormalizeCtx.
     const useNewRule = ctx?.userSentThreads !== undefined;
 
     // ── Pass 2: classify and emit.
@@ -315,12 +303,8 @@ export const gmailIngestor: Omit<Ingestor, "normalize"> & {
 
     const isUser = makeIsUser(ctx?.userEmails);
     const sentByUser = isUser(senderEmail);
-    // Mirrors fixture-path contract: presence of userSentThreads opts into the
-    // new rule. IMAP is single-message-per-call, so the within-batch two-pass
-    // mitigation doesn't apply here. The within-fetch UID-order race (where
-    // userSentThreads is a pre-fetch snapshot and cannot see sents inserted
-    // during the same fetch) is a v1 gap — see adapter.ts (Opus Critical #3)
-    // and tests/db/retroactive-thread.test.ts it.skip "IMAP race (v1 gap)".
+    // The same contract as the fixture path. This function sees one message per call, so it cannot
+    // know about messages sent in the same fetch; adapter.ts describes that limitation.
     const useNewRule = ctx?.userSentThreads !== undefined;
     const userHasRepliedInThread = ctx?.userSentThreads?.has(threadId) ?? false;
     const directlyAddressed = toEmails.some(isUser);

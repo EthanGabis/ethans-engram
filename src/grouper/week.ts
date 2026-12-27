@@ -1,6 +1,5 @@
-// Week grouper. Groups items by local Israel-TZ Sunday-starting week.
-// Week coord is "W-YYYY-MM-DD" where the date is that week's Sunday in
-// Israel time.
+// Week grouper. Groups items by the calendar week in the configured time zone; a week starts on
+// Sunday. Week coord is "W-YYYY-MM-DD", the date of that Sunday.
 
 import { sundayDateOf, tsAtLocalMidnight } from "../clock";
 

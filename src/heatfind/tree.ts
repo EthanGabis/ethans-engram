@@ -1,16 +1,15 @@
 // src/heatfind/tree.ts — combine per-node significance UP the memory tree and render it.
 //
-// Tree heat = MIN-P over the subtree: a node's heat is the hottest node it contains (itself or any descendant). That's the
-// "needle in the subtree" — a week glows because one atom deep inside it is a strong hit. (Simes' multiple-testing penalty was
-// tried and over-suppressed real hits buried in big weeks; min-p is the fix.) read vs drill: a node "reads" if its own match is
-// at least as good as anything below it, else you "drill" toward the hotter descendant.
+// A node's heat is the lowest p in its subtree: a week is hot when one atom deep inside it is a strong match. A
+// penalty for the size of the subtree (Simes) was tried and hid real matches in large weeks. A node "reads" when its
+// own match is at least as good as anything below it; otherwise the reader should "drill" to the hotter descendant.
 //
 // Tree structure = parent_coord chain (atom→session*→day) + day→week by TIME CONTAINMENT (days have parent_coord=null; their week
 // is weekOf(start_ts)). weekOf/dayOf are INJECTED so this module is pure + testable without timezone coupling — the verb passes
 // engram's real weekCoord/dayCoord.
 //
-// Plus TWO guaranteed lexical channels: ★ exact contiguous-substring match over atom text (names/verbatim), and
-// ☆ the token-FTS floor (v7) — word-level matches the embedder ranked cold, computed by the caller (query.ts).
+// Two kinds of rows are always shown: ★ an exact phrase in the atom's text, and ☆ the keyword floor, i.e. word
+// matches that the embeddings rank low (computed in query.ts).
 
 import type { Selection } from "./select.ts";
 
@@ -69,16 +68,13 @@ export function bar(p: number, width = 6): string {
   return ("█".repeat(Math.floor(e / 8)) + (e % 8 ? BLOCKS[e % 8] : "")).slice(0, width).padEnd(width);
 }
 
-// Verbatim content shown inline under atom rows: the specific the generic summary smooths away (the dish, the
-// address, the platform list) goes ON the map, not a drill away. The caller passes a QUERY-ANCHORED snippet
-// (v8: window around the query match / the winning chunk), so what appears is the matching passage, not the
-// document's opening lines. Guaranteed (★/☆) rows ALWAYS carry it — they exist because the engine promised
-// visibility, and a summary-only promise measured near-worthless (v7 mining: 265 row-hidden misses, 115 on ☆).
+// Text shown under atom rows: the detail that a summary leaves out (a dish, an address, a list). The caller passes
+// the passage that matches the query, not the start of the document. ★ and ☆ rows always show it, because their
+// summary alone often does not explain why they match.
 const K_ATOM_CONTENT = 3;       // ranked (non-guaranteed) atom rows that carry content, hottest first
 const MAX_CONTENT_ROWS = 8;     // hard bound on content-carrying rows per map (bounds map size)
-const AMBIG_PASSAGES = 3;       // >= this many passage rows = a look-alike map: measured (v8 probe) readers
-                                // quote the wrong sibling passage instead of verifying; warn + direct to read
-const ATOM_CONTENT_CAP = 800;   // per-atom char cap (the caller's snippet is expected to fit; belt here)
+const AMBIG_PASSAGES = 3;       // with this many passage rows, readers quote the wrong one; add a warning
+const ATOM_CONTENT_CAP = 800;   // per-atom char cap (the caller's snippet is expected to fit)
 
 // Render: dates + heat NUMBERS + grain + ★/☆. The map says WHERE to look; ★/☆ + the hottest atoms additionally
 // carry the matching verbatim passage inline so the answer-bearing specific is on the map. One unified list —
@@ -94,7 +90,7 @@ export function renderHeat(opts: {
   contentOf?: (coord: string) => string; // the atom's matching VERBATIM passage (query-anchored snippet) — shown inline under ★/☆ + hottest atom rows. ATOMS only.
   exact?: Set<string>;          // coords of exact text matches → flagged ★ + guaranteed visible
   exactCount?: number;          // total exact matches (for the "narrow" hint)
-  floor?: Set<string>;          // v7 token-FTS floor: word-level matches the embedder ranked cold → flagged ☆ + guaranteed visible (caller excludes ★ coords)
+  floor?: Set<string>;          // keyword floor: word matches that the embeddings rank low → marked ☆ and always shown (caller excludes ★ coords)
   order?: "heat" | "chrono";    // broad = heat (hottest first); windowed = chrono (oldest first)
   show?: number;
   windowLabel?: string;
@@ -106,10 +102,9 @@ export function renderHeat(opts: {
   const out: string[] = [`heatmap for "${query}"${windowLabel ? ` · ${windowLabel}` : ""}  (heat = match strength, higher is hotter · ↓N = something inside is hotter, drill in · ★ = exact text match · ☆ = strong word match · indented text under a row = the matching passage, verbatim · read the node for the full text):`];
 
   if (selection.abstain && exact.size === 0 && floor.size === 0) {
-    // A cold keyword search is NOT proof of absence — the self-null layer only knows the words the
-    // agent typed, which often aren't the words the memory used. The old "likely not in memory"
-    // wording converted that false-negative straight into an agent abstention. Nudge the date-tree
-    // (engram's structural superpower) instead: read the day/event the question names, then judge.
+    // A cold search does not prove that the memory is empty: the agent's words may differ from the words in
+    // the memory. The message must not say "not in memory", because an agent then gives up. It points to
+    // the date tree instead.
     out.push(`  ⚠ no strong keyword match for "${query}"${windowLabel ? ` · ${windowLabel}` : ""} — but a cold search is NOT proof it's absent; the memory often phrases a fact differently than your query. If the question names a time, read that whole period directly — a month (\`<month>.YYYY\`, e.g. \`3.2024\`), a week (\`W.<date>\`, e.g. \`W.7.3.2024\`), or a day (\`<date> 30k\`, e.g. \`7.3.2024 30k\`) — and drill its atoms. Conclude it isn't in memory only after the relevant period reads silent too.${coldSuggestion ? ` — fastest move after a cold search is to READ THE DATE: ${coldSuggestion} 30k (that day), or W.${coldSuggestion} (the week), or ${coldSuggestion.split(".").slice(1).join(".")} (the month).` : ""}`);
     return out.join("\n");
   }
@@ -117,9 +112,9 @@ export function renderHeat(opts: {
   const { descCombined } = combineMinP(nodes, pById, weekOf);
   const nodeByCoord = new Map(nodes.map((n) => [n.coord, n]));
 
-  // Displayed set: the hottest `show` nodes (skipped on a full abstain), PLUS every exact-match node, PLUS the
-  // token-floor nodes (v7) — both guaranteed to appear even if the embedder ranked them cold — capped so a
-  // year-round name can't flood the list. Appended within MAX: guaranteed rows never EVICT a ranked row.
+  // Shown: the hottest `show` nodes (none on a full abstain), plus every exact match, plus the keyword floor.
+  // The total is capped, so a name that appears all year cannot flood the list. The extra rows never replace a
+  // ranked row.
   const MAX = Math.max(show, 16);
   const display: NodeRow[] = [];
   const seen = new Set<string>();
@@ -163,17 +158,14 @@ export function renderHeat(opts: {
     }
   }
 
-  // Ambiguity guard: on a map where several rows carry similar matching passages, the passage is a
-  // CANDIDATE, not an answer — v8 probe measured readers quoting a look-alike sibling and skipping the
-  // drill (verification fell 23%). Conditional: clean maps stay frictionless.
+  // When several rows show similar passages, readers quote the first and do not open it. Say that
+  // a passage is a candidate, but only on such maps.
   if (contentOf && contentShown >= AMBIG_PASSAGES) {
     out.push(`  ⚠ ${contentShown} rows above carry similar matching passages — passages are candidates, not answers. Before answering from any passage, read its node (the date-address on its row) to confirm it is the right one.`);
   }
 
-  // CLUSTERING HINT (2026-08-08): when several displayed hits share one DAY, the answer
-  // usually lives in the day's structure, not the branches — the acid9 Romero lane read
-  // three heat-picked clusters of 21.8 and missed the sibling holding the action table.
-  // Say it plainly: read the whole day (the record tier rides the full-day read).
+  // Several hits on one day: the answer is often in another part of that day, so suggest reading the
+  // whole day. A full-day read also includes the records.
   const dayOf = (c: string): string | null => (displayCoord(c).match(/^(?:W\.)?(\d{1,2}\.\d{1,2}\.\d{4})/) ?? [])[1] ?? null;
   const byDay = new Map<string, number>();
   for (const n of display) { const d = dayOf(n.coord); if (d) byDay.set(d, (byDay.get(d) ?? 0) + 1); }

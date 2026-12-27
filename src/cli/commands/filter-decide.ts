@@ -13,12 +13,9 @@
 // --all shape: pulls every current candidate across both sources and applies
 // the same decision in bulk.
 //
-// Cascade inline by default (Fix 2 in plan):
-//   When the user hides one sender they expect engram to fix the affected
-//   memory immediately, not queue silent work for a future cron. For a
-//   typical 1-50 days, this is 1-15 minutes — tolerable. Pass `cascade:
-//   false` (CLI `--no-cascade`) to revert to the old "queue dirty and exit"
-//   behavior.
+// The cascade runs inline by default: a user who hides a sender expects the affected days to be
+// fixed when the command returns. It can take minutes. `cascade: false` (CLI `--no-cascade`) only
+// marks the days dirty and exits.
 
 import {
   addFilterRules,
@@ -63,8 +60,7 @@ export interface FilterDecideOpts {
   _db?: Database;
   /**
    * Test seam: deterministic narrator. Production omits this and gets the
-   * default ollama narrator (model from ENGRAM_MODEL or QWEN_LOCKED =
-   * the default in src/narrate/default-model.ts).
+   * default Ollama narrator (src/narrate/model.ts).
    */
   _narrate?: NarrateFn;
 }
@@ -194,10 +190,8 @@ export async function runFilterDecide(opts: FilterDecideOpts): Promise<FilterDec
           `  [${info.grain} ${info.index}/${info.total}] ${info.coord} (${secs}s)\n`,
         );
       },
-      // SCOPED cascade: only re-narrate the chain rooted at the days WE
-      // just marked dirty. Pre-existing dirty legos (daemon backlog, manual
-      // edits) stay dirty for those processes to handle — hiding a sender
-      // is a surgical re-narration, not a global cleanup. See plan Fix 2.
+      // Narrate only the days that this command marked dirty. Other dirty legos (daemon backlog,
+      // manual edits) belong to other processes.
       scope: { initialDayCoords: stats.dayCoords },
     });
     const mins = Math.floor(cascade.duration_seconds / 60);
@@ -251,19 +245,12 @@ export async function runFilterDecide(opts: FilterDecideOpts): Promise<FilterDec
 }
 
 /**
- * Mark every DAY lego covering an event that matches one of `rules` as dirty.
- * Under V7, days are the canonical re-clustering boundary: the day handler
- * re-clusters atoms (with filtered events now excluded) and re-narrates the
- * day, then propagateDirty bubbles up to week.
+ * Mark every day lego dirty that covers an event matched by one of `rules`. The day handler then
+ * clusters the remaining atoms again and narrates the day, and propagateDirty marks the week.
+ * `markLegoDirty` does nothing for a lego that is not `done`, so a missing day is harmless.
  *
- * We don't dirty session/week directly: trusting the cascade keeps the
- * dirty-set minimal and idempotent. `markLegoDirty` is a no-op on legos that
- * aren't currently `done`, so a missing day row simply doesn't tick its
- * counter — no harm, no spurious dirty.
- *
- * Bounded by `maxAffected` (default 500) so a rule that retroactively matches
- * many years of history doesn't OOM the dirty queue. Returns `capped=true`
- * when the cap was hit; callers can rerun until cleared.
+ * `maxAffected` (default 500) limits the work when a rule matches years of history. The result
+ * has `capped=true` when the limit was reached; the caller can run it again.
  */
 export function retroactivelyDirtyForFilterRules(
   db: Database,

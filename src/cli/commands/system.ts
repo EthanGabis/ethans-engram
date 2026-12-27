@@ -10,7 +10,6 @@
 //   - user.primary.phone         → "set ✓"         (NEVER the number)
 //   - filter_rules, filter_dismissed, meta  → OMITTED entirely
 //
-// Backward-compat: this file is new (additive), no signature changes elsewhere.
 
 import type { Database } from "bun:sqlite";
 import { handleStatus } from "../../verbs/handlers";

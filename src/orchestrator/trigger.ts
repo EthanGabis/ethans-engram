@@ -20,7 +20,7 @@ import { orchestrate, type OrchestrateOptions } from "./index";
 import type { NarrateFn } from "./drain";
 
 // ---------------------------------------------------------------------------
-// Timing constants. Exported for tests; production values per v6 spec.
+// Timing constants. Exported for tests.
 // ---------------------------------------------------------------------------
 
 export const DEBOUNCE_QUIET_MS = 30_000;
@@ -58,11 +58,9 @@ function maxWaitMs(): number {
 }
 
 /**
- * FIX-A: while a `--full` catchup runs, the catchup drives its OWN drain
- * (orchestratorReplay → orchestrate, which bypasses this module). Suppress the
- * live event-trigger so the fetch's inserts can't spawn a SECOND concurrent
- * drain that races the catchup — the empty/out-of-order-days bug.
- * Set in runDaemon's catchup branch, cleared in its `finally`.
+ * While a catchup runs, it drives its own drain. Switch the live trigger off for that time, so the
+ * events of the fetch cannot start a second drain that narrates days out of order. runDaemon sets
+ * this and clears it in a `finally`.
  */
 export function setCatchupInProgress(v: boolean): void {
   catchupInProgress = v;
@@ -83,7 +81,7 @@ export function triggerOrchestrate(
   narrate: NarrateFn,
   opts: OrchestrateOptions = {},
 ): void {
-  // FIX-A: never arm a live drain during a --full catchup (see setCatchupInProgress).
+  // Never start a live drain during a catchup.
   if (catchupInProgress) return;
 
   // Mark "events arrived during active drain"; drain's completion handler re-triggers
@@ -117,8 +115,8 @@ async function fireOrchestrate(
   if (maxWaitTimer) { clearTimeout(maxWaitTimer); maxWaitTimer = null; }
   debounceStartTs = null;
 
-  // FIX-A: a timer armed BEFORE the catchup started could still fire mid-catchup;
-  // this is the airtight chokepoint — every drain path funnels through here.
+  // A timer that was set before the catchup can still fire during it. Every drain goes through
+  // this function, so the check here is enough.
   if (catchupInProgress) return;
   if (isDraining) return;  // safety belt; another fire-path won
   isDraining = true;

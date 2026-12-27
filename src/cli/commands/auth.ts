@@ -1,15 +1,9 @@
 import { createInterface } from "node:readline/promises";
 
-// Gmail auth lives in src/connectors/gmail/auth.ts as of Phase 1.5. Re-export
-// runAuthGmail + GmailCreds + AuthOpts here so existing call sites (most
-// notably src/cli/index.ts and tests/auth/*) keep working unchanged.
+// Re-exported for src/cli/index.ts and the tests.
 export { runAuthGmail } from "../../connectors/gmail/auth";
 export type { GmailCreds, AuthOpts } from "../../connectors/gmail/auth";
 
-// Calendar auth lives in src/connectors/calendar/auth.ts as of Phase 1.6.
-// Re-export runAuthCalendar + CalendarCreds + CalendarAuthOpts here so
-// existing call sites (src/cli/index.ts, tests/cli/auth-calendar.test.ts)
-// keep working unchanged.
 export { runAuthCalendar } from "../../connectors/calendar/auth";
 export type { CalendarCreds, CalendarAuthOpts } from "../../connectors/calendar/auth";
 

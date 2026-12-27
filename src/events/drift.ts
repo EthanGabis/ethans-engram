@@ -4,18 +4,12 @@
 //   1. received_count >= minReceived (default 3)
 //   2. first_seen_ts <= now - minAgeDays * 86400 (default 14d) — old enough that
 //      we have a stable signal, not a fresh contact
-//   3. NO user-sent reply in the source's `sent` event type within the last
-//      noReplyMonths (default 6mo). Reply detection consults two sources:
-//      - raw_events with the source's `sentTypeSql` predicate (covers any
-//        outbound message we've ingested, regardless of `reply_history` state)
-//      - `reply_history` table (Task 7.1) for historical replies that may not
-//        be in raw_events anymore
+//   3. No reply by the user in the last noReplyMonths (default 6). Two sources count:
+//      - raw_events that match the source's `sentTypeSql`
+//      - the `reply_history` table, for replies that are not in raw_events
 //
-// The two pre-computed SQL fragments (`innerKeySql` / `outerKeySql`) on the
-// adapter avoid the string-rewrite anti-pattern: the inner CTE references the
-// unaliased `payload` column, the outer NOT EXISTS subquery aliases the same
-// table as `e`, so the same JSON expression needs two forms. Pre-computing
-// both keeps SQL composition mechanical instead of substring-replacement.
+// The adapter holds each key expression twice (`innerKeySql` / `outerKeySql`), because the inner
+// query uses `payload` and the outer one uses `e.payload`.
 
 import type { Database } from "bun:sqlite";
 import type { FilterRuleMatch } from "../config";
@@ -61,7 +55,7 @@ export interface DriftOpts {
   minReceived?: number;
   /** Reply look-back window (months). User must NOT have replied within this window. Default 6 months. */
   noReplyMonths?: number;
-  /** Cap candidates. Default 50 — surfacing layer (Task 7.4) caps to 3. */
+  /** Maximum number of candidates, default 50. The snapshot shows at most 3. */
   limit?: number;
   /** Optional override of "now" for tests. */
   nowTs?: number;
@@ -90,14 +84,9 @@ export function runDriftDetection(
   const ageCutoffTs = now - minAgeDays * 86400;
   const replyCutoffTs = now - noReplyMonths * 30 * 86400;
 
-  // Graceful degradation — global safety net only. The REAL per-conversation
-  // safety net is the count gate (received_count >= minReceived) plus the
-  // first-message-age gate (first_seen_ts <= ageCutoffTs) baked into the SQL
-  // HAVING clause below. Those two run per-conversation, so even a partial
-  // history that has NEW chats with full history AND old chats missing tail
-  // content is handled correctly: the NEW chats simply won't meet the count
-  // gate, and the OLD chats whose first message is now beyond our captured
-  // tail won't meet the age gate.
+  // A global check only. The check per conversation is in the HAVING clause below: enough messages
+  // (received_count >= minReceived) and an old enough first message (first_seen_ts <= ageCutoffTs).
+  // A conversation with an incomplete history fails one of the two and is not reported.
   if (historyDepthDays < minAgeDays) return [];
 
   // Query: aggregate received events by conversation_key, apply gates.

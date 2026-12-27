@@ -17,11 +17,8 @@ export interface RenderContext {
   user?: UserIdentity;
 }
 
-// Prefix each row with the local wall-clock time as HH:MM (padded to 7 chars
-// for column alignment, matching the old "+9h14m"-style delta width). The
-// daypart in parentheses still follows; together they give the narrator both
-// precise time and a coarse fuzzy bucket. `refTs` is unused now but kept in
-// the signature so every renderRow call site stays untouched.
+// Prefix each row with the local time as HH:MM, padded to 7 characters, and the part of the day.
+// `refTs` is not used.
 function fmtOffset(ts: number, _refTs: number): string {
   return fmtLocalHM(ts).padEnd(7);
 }
@@ -33,7 +30,7 @@ function fmtOffset(ts: number, _refTs: number): string {
 // engram source (e.g., passive_summary) DO get dayparts — they carry actual
 // event times.
 const ROLLUP_TYPES = new Set<string>([
-  "atom_narrated",       // NEW — atom rollups carry their own time-of-day signal
+  "atom_narrated",       // atom rollups carry their own time-of-day signal
   "tick_narrated",
   "session_narrated",
   "day_narrated",
@@ -84,36 +81,23 @@ export type Renderer = (e: Event, ctx?: RenderContext) => string;
 // so the parent narrator doesn't see (and copy) child-grain cite tokens.
 // Atom content is `sentences.join("\n")` where each sentence starts with a
 // short-id cite block like `#eib0 ` or `#ec6t, #ec6u ` — applied per-line via
-// the /m flag so every sentence gets cleaned, not just the first. /g for all
-// matches; [a-z0-9]+ covers both renew-style short-ids and engram-native
-// positional digits (#1, #2). The parent grain applies its own #N positional
-// cites at its level; child cites would be both temptation (model copies
-// them) and confusion (different grain's numbering).
+// the /m flag so every sentence is cleaned, not only the first. The pattern accepts short ids and
+// numbers (#1, #2). The parent has its own #N cites, and the model would copy or mix up the others.
 const STRIP_CHILD_CITES = /^#[a-z0-9]+(?:,\s*#[a-z0-9]+)*\s+/gm;
 
 /**
  * Rollup rows (engram-source synthetic events representing narrated child legos).
- * CRITICAL: render the CHILD CONTENT (rich) when present, falling back to
- * SUMMARY only if content is missing. Substance must survive the fractal —
- * if we render only summary here, parent grains see vague-of-vague-of-vague.
- * Grain shows as a small bracket prefix; no "engram tick_narrated" verb soup.
+ * Renders the child's content, and its summary only if there is no content: with summaries of
+ * summaries the higher grains lose all detail. The grain is a short prefix in brackets.
  */
 const engramRenderer: Renderer = (e, _ctx) => {
   const p = e.payload as Record<string, unknown>;
-  // Passive-summary events from day_pass's buildPassiveRollup blend carry a
-  // pre-formatted one-liner (e.g., "← email from X: subject", "[cal] Title").
-  // Render that directly — no [rollup] prefix, no summary lookup.
+  // An event with a finished one-line text is rendered as it is.
   if (e.type === "passive_summary") {
     return trim(clean(String(p.one_line ?? "")), 260);
   }
-  // Strip BEFORE clean — clean collapses newlines, so per-line cite anchors
-  // (^...gm) would only match the very first cite after collapsing.
-  // NO LENGTH CAP: child content is curated (PRESERVE SPECIFIC IDENTIFIERS
-  // rule at lower grains keeps it concrete + bounded). Caps here would chop
-  // exactly the identifiers we asked to preserve — see day-3 output where
-  // "increasing D-2026-05-13 content from 3064 to…" was the truncation
-  // marker leaked from a 600-char cap. Qwen3-30B's 262K context handles
-  // the full content fine; ROLLUP_CHARS was a pre-engram-native vestige.
+  // Remove cites before clean(): it joins the lines, and the pattern matches at the start of a line.
+  // No length cap: a child's text is already short, and a cap would cut off names and numbers.
   const raw = String(p.content ?? p.summary ?? "");
   const stripped = raw.replace(STRIP_CHILD_CITES, "");
   const text = clean(stripped);
@@ -126,18 +110,11 @@ const engramRenderer: Renderer = (e, _ctx) => {
   return text;
 };
 
-// PROSE FORMAT (2026-05-14): the `{source} {type}` prefix that used to lead
-// every non-engram row (e.g., `gmail email_received ...`) is now
-// dropped unconditionally. Each connector renderer produces self-describing
-// prose, so the prefix is redundant noise that bloated rows and gave the
-// LLM extra tokens to paraphrase. Kept here as a record of the historical
-// shape; the set is no longer consulted (see renderRow below).
+// Every renderer writes a full sentence, so rows have no `{source} {type}` prefix.
 const SOURCE_HIDDEN_IN_ROW = new Set<string>(["engram"]);
 
 const agentRenderer: Renderer = (e, _ctx) => {
-  // Defensive guard: grouper-level filter in Phase 3 already strips
-  // agent_read events before grouping, but keep this here as belt-and-
-  // suspenders in case the filter is ever bypassed.
+  // The grouper already drops agent_read events; this is a second check.
   if (e.type === "agent_read") return "";
 
   if (e.type.startsWith("note_")) {
@@ -164,13 +141,9 @@ const agentRenderer: Renderer = (e, _ctx) => {
   return bits.join(" ");
 };
 
-// Life-modality renderers (additive). These source names NEVER appear in
-// production data, so prod timelines are byte-identical — they only fire when an
-// ingested device-life corpus (e.g. LifeBench) is narrated via the legacy
-// buildTimelineForGrain("atom") raw-event path. They MIRROR the channel prose of
-// src/narrate/atom-render.ts so a channel reads identically regardless of which
-// render path produced it. `renderRow` throws on any unregistered source, so
-// these MUST exist to keep the new sources from breaking that path.
+// Phone and device sources. No connector produces them; they come from imported data sets such as
+// LifeBench. The text mirrors src/narrate/atom-render.ts, so a channel reads the same on both paths.
+// `renderRow` throws for a source without a renderer.
 function tlUserLabel(ctx?: RenderContext): string {
   return resolveJournalKeeper(ctx?.user) ?? "User";
 }
@@ -202,15 +175,9 @@ const photoRenderer: Renderer = (e, ctx) => {
   const loc = p.location ? ` (at ${trim(clean(String(p.location)), 80)})` : "";
   return `${tlUserLabel(ctx)} took a photo${loc}: "${caption}"`;
 };
-// LOCKED FIX (2026-06-29): the note-body cap was 600, which CHOPPED document/table
-// content out of atoms BEFORE they were stored + embedded (RHELM doc atoms lost
-// their table rows — proven: a gold table row lived in 1 raw_event but 0 narrated
-// legos; re-rendering the same events with the cap lifted recovered it, no LLM).
-// SAME bug-class removed from engram-rollups 2026-05-23 (914d285) but left here.
-// Lifted to NOTE_TEXT_CAP. noteRenderer is ATOM-GRAIN ONLY (day/week roll up child
-// SUMMARIES via legosToSyntheticEvents, never raw notes), and each atom is already
-// bounded by MAX_ATOM_PAYLOAD=50K, so this only enlarges atom-grain render within an
-// existing bound. Env-overridable (ENGRAM_NOTE_CAP) for re-render/bench experiments.
+// The cap on a note's text. A small cap would cut the tables out of a document before it is stored
+// and embedded. Used only for atoms, and MAX_ATOM_PAYLOAD limits the whole atom. ENGRAM_NOTE_CAP
+// overrides it.
 const NOTE_TEXT_CAP = Number(process.env.ENGRAM_NOTE_CAP) || 8000;
 const noteRenderer: Renderer = (e, ctx) => {
   const p = e.payload as Record<string, unknown>;
@@ -258,16 +225,8 @@ function renderRow(e: Event, refTs: number, ctx?: RenderContext): string {
   // Real-event engram-source rows (passive_summary) DO get dayparts.
   const dp = isRollupRow(e) ? null : dayPart(e.ts);
   const dpStr = padDaypart(dp);
-  // Cite markers (previously "(e2j)" base36, briefly "(#15643)" decimal) were
-  // dropped entirely from row rendering. They were opaque to readers, untraceable
-  // to source events, and the narrator LLM was reading short-letter base36 cites
-  // as names ("ec2j asked about..."). Verified via grep that no code parses them
-  // from narration content — purely display-only with negative value.
-  //
-  // Always render body-only — every connector renderer now produces
-  // self-describing prose (e.g., `An email arrived from bob: "..."`).
-  // The historical `${source} ${type}` prefix was redundant once bodies
-  // became explicit sentences. See SOURCE_HIDDEN_IN_ROW above for context.
+  // No cite markers and no source prefix: the model reads a short id such as "ec2j" as a name, and
+  // each renderer already writes a full sentence.
   return `${fmtOffset(e.ts, refTs)} ${dpStr} ${detail}`;
 }
 
@@ -285,9 +244,10 @@ export interface RenderTimelineOptions {
   numberItems?: boolean;
 }
 
-/** Render events as a wall-clock timeline. Each row is prefixed with HH:MM
- *  (local TZ) plus a daypart. `refTs` is accepted for back-compat with older
- *  callers but no longer affects output — every row carries an absolute time. */
+/**
+ * Render events as a timeline. Each row starts with HH:MM (local time) and the part of the day.
+ * `refTs` is accepted but has no effect.
+ */
 export function renderTimeline(
   events: Event[],
   refTs?: number,

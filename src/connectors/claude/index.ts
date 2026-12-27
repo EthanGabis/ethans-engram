@@ -1,7 +1,4 @@
-// Colocated Claude connector. Everything claude-specific (adapter, normalizer,
-// detector, connect/disconnect, renderer) now lives under this folder.
-//
-// Phase 1.1 of the connector-colocation refactor.
+// Claude connector: adapter, normalizer, detector, connect/disconnect and renderer.
 
 import { claudeIngestor } from "./normalize";
 import { claudeRenderer } from "./render";
@@ -9,8 +6,7 @@ import { detectClaude } from "./detect";
 import { connect, disconnect } from "./connect";
 import type { Connector } from "../types";
 
-// Path to the adapter binary, relative to repo root. The daemon resolves this
-// via connectorMap[source].adapterPath (Phase 2.2 removed the legacy stubs).
+// Path to the adapter, relative to the repo root. The daemon runs it.
 const ADAPTER_PATH = "src/connectors/claude/adapter.ts";
 
 export const claudeConnector: Connector = {

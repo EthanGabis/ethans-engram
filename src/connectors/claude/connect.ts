@@ -181,7 +181,7 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
 
   await updateConfig("sources.claude.connected", true);
 
-  // Phase 6: identity seeding — claude provides no email/name source (n/a)
+  // No identity to seed: Claude Code gives no email or name.
   actions.push("identity: n/a (claude provides no email/name source)");
 
   return {

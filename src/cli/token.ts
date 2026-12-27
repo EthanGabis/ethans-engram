@@ -41,14 +41,13 @@ export function resolveToken(token: string): { coord: string; grain: "session" |
     if (!isValidYmd(y, m, d)) return null;
     return { coord: token, grain: prefix === "W" ? "week" : "day" };
   }
-  // Orchestrator datetime format (S-YYYY-MM-DDTHH:MM, optional ~N
-  // disambiguator). Tried before the legacy numeric branch so a new-format
-  // coord doesn't accidentally fall through to the numeric path.
+  // S-YYYY-MM-DDTHH:MM with an optional ~N. Tried before the numeric form, which would
+  // otherwise match the year.
   const stNewM = token.match(/^(S)-(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?:-[0-9a-f]+)?(?:~\d+)?$/);
   if (stNewM) {
     return { coord: token, grain: "session" };
   }
-  // Legacy numeric S- coord (S-<unix_ts>) — kept for pre-cutover DBs.
+  // Numeric S-<unix_ts>, found in older databases.
   const stM = token.match(/^(S)-(\d+)$/);
   if (stM) {
     const [, , ns] = stM;

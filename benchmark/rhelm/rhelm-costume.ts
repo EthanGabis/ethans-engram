@@ -6,8 +6,8 @@
 //                            (turn {turn,timestamp,message_type,user,assistant,research_document?})
 //   emails        → gmail  : ONE .txt = MULTIPLE emails split by a `====` separator; each
 //                            {Sender,Recipient,Subject,Summary}; date from filename (date-level)
-//   attachments   → note   : SECTION-CHUNKED by markdown `##` (html <h2> → `##`), FULL section
-//                            text kept (fidelity = Ethan's choice A); dated via NN→source-conversation
+//   attachments   → note   : split by markdown `##` (html <h2> → `##`), full section
+//                            text kept; dated via NN→source-conversation
 //
 // CONTRACTS (silent-drop if scope field missing):
 //   claude: scope payload.sessionId · FTS payload.text · type user_said|agent_said

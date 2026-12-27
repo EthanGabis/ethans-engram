@@ -1,13 +1,9 @@
-// Coord serialization, parsing, and disambiguation for the orchestrator.
+// Coord serialization, parsing and disambiguation for the orchestrator.
 //
-// New coord format uses local-time datetime strings for human readability.
-// Day and week coords are unchanged from production (D-YYYY-MM-DD, W-YYYY-MM-DD
-// where W is the Sunday-of-week). Atom/session move from opaque
-// `S-1778876100` to readable `S-2026-05-15T20:55` (minute precision for
-// session, second precision for atom).
+// Coords use local time: D-YYYY-MM-DD, W-YYYY-MM-DD (the Sunday of the week), S-2026-05-15T20:55
+// (minutes) for a session and seconds for an atom.
 //
-// Collision handling: if two atoms close in the same second (rare but possible
-// for dense agent orchestration), the disambiguator appends `~2`, `~3`, etc.
+// Two atoms can start in the same second; the disambiguator then appends `~2`, `~3`, etc.
 
 import type { Database } from "bun:sqlite";
 import { dateStrOf, getTZ, sundayDateOf, tsAtLocalMidnight } from "../clock";
@@ -44,17 +40,11 @@ export function serializeCoord(grain: Grain, startTs: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// serializeClusterCoord — CONTENT-ADDRESSED session/cluster coord:
-//   `S-<startMinute>-<atomSetFingerprint>`.
-// A DP node's first segment always starts at the node's own first atom, so a
-// node and its first INTERNAL child share a start-minute. With the minute-only
-// `serializeCoord("session", …)` form they get the SAME coord and MERGE in the
-// DB (children are read back via `WHERE parent_coord=?`, and `upsertClusterLego`
-// is upsert-by-coord — the child's row gets overwritten and its atoms orphan up
-// to the parent). Appending the fingerprint makes a parent ≠ each of its
-// children by construction (a parent's atom set strictly contains each child's),
-// so the collision is impossible, not merely guarded. The minute prefix keeps
-// the coord time-sortable + debuggable. parseCoord accepts the `-<hash>` suffix.
+// serializeClusterCoord — `S-<startMinute>-<atomSetFingerprint>`.
+// A cluster and its first inner cluster start with the same atom, so the minute alone gives both
+// the same coord, and the upsert by coord would then overwrite one with the other. A parent's set
+// of atoms always contains more than each child's, so the fingerprints differ. The minute keeps
+// the coord sortable by time.
 // ---------------------------------------------------------------------------
 export function serializeClusterCoord(startTs: number, fingerprint: string): string {
   return `S-${fmtLocalIsoMin(startTs)}-${fingerprint}`;
@@ -80,8 +70,7 @@ function fmtLocalIsoMin(ts: number): string {
 
 // ---------------------------------------------------------------------------
 // parseCoord — extract grain + body (+ optional disambiguator) from a coord.
-// Returns null for unrecognized shapes. Strict regex per grain — old opaque
-// format (S-1778876100, etc.) returns null since the new DB never has it.
+// Returns null for any other shape, including S-<unix_ts>.
 // ---------------------------------------------------------------------------
 
 export function parseCoord(coord: string): ParsedCoord | null {
@@ -91,9 +80,8 @@ export function parseCoord(coord: string): ParsedCoord | null {
     if (aM[2]) out.disambig = parseInt(aM[2], 10);
     return out;
   }
-  // Session: `S-<minute>` (legacy), `S-<minute>~<n>` (disambiguated), or
-  // `S-<minute>-<hex fingerprint>` (content-addressed; the fingerprint is allowed
-  // but not surfaced — body stays the start-minute, which is all any consumer needs).
+  // Session: `S-<minute>`, `S-<minute>~<n>`, or `S-<minute>-<hex fingerprint>`. The fingerprint is
+  // accepted but not returned; the start minute is all a caller needs.
   const sM = coord.match(/^S-(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?:-[0-9a-f]+)?(?:~(\d+))?$/);
   if (sM) {
     const out: ParsedCoord = { grain: "session", body: sM[1]! };
@@ -132,7 +120,7 @@ export function coordToTsRange(coord: string): { start: number; end: number } | 
 // disambiguate — append `~N` if the base coord already exists in legos.
 // Called within the caller's active write transaction (no nested txn needed).
 // Caps at 100 to prevent runaway loops — a collision rate this high indicates
-// a bug elsewhere (probably wrong timestamp resolution).
+// a wrong timestamp resolution.
 // ---------------------------------------------------------------------------
 
 export function disambiguate(db: Database, coord: string): string {
