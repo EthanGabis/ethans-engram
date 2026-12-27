@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "bun:test";
 import { _resetTZForTest } from "../../src/clock";
-import { dateCoordOfTs } from "../../src/render/snapshot-view";
+import { dateCoordOfTs } from "../../src/render/tree-coord";
 
 const realTz = process.env.ENGRAM_TZ;
 afterEach(() => {

@@ -201,19 +201,6 @@ export function prettyLego(
   return out.join("\n");
 }
 
-export function prettySearchHits(hits: SearchHit[]): string {
-  if (hits.length === 0) return c.dim + "(no matches)" + c.reset;
-  const now = nowSeconds();
-  return hits
-    .map((h) => {
-      const ago = fmtAgo(h.end_ts, now);
-      const snippet = h.snippet.replace(/\[/g, c.yellow).replace(/\]/g, c.reset);
-      const rankStr = h.rank ? `  ${c.dim}(rank ${h.rank.toFixed(2)})${c.reset}` : "";
-      return `${grainBadge(h.grain)} ${c.bold}${h.coord}${c.reset} ${c.dim}${ago}${c.reset}${rankStr}\n  ${c.green}${h.summary}${c.reset}\n  ${c.dim}${snippet}${c.reset}`;
-    })
-    .join("\n\n");
-}
-
 export function prettySubjects(subjects: SubjectCount[]): string {
   if (subjects.length === 0) return c.dim + "(no subjects)" + c.reset;
   const maxCount = Math.max(...subjects.map((s) => s.event_count));

@@ -18,7 +18,6 @@ import { redact } from "../render/redact.ts";
 import { asofCutoff } from "../clock.ts";
 
 export function heatfindIndexed(db: Database): boolean { return vectorCount(db) > 0; }
-export async function heatfindAvailable(db: Database): Promise<boolean> { return heatfindIndexed(db) && (await ollamaReachable()); }
 
 const cosTo = (q: Float32Array, qn: number, v: Float32Array): number => {
   let d = 0, vn = 0; for (let i = 0; i < v.length; i++) { d += q[i]! * v[i]!; vn += v[i]! ** 2; }

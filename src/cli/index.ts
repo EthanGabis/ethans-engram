@@ -69,7 +69,7 @@ import { resolveNoteCoord, renderNoteView, isNoteCoord } from "../render/note-vi
 import { renderTreeViewWithFallback, renderMonthView, renderYearSpine } from "../render/tree-view";
 import { renderSearch } from "../render/search-view";
 import { redact } from "../render/redact";
-import { dateCoordOfTs } from "../render/snapshot-view";
+import { dateCoordOfTs } from "../render/tree-coord";
 import { loadConfig, saveConfig, configPath, DEFAULT_CONFIG } from "../config";
 import { loadDotEnv } from "../dotenv";
 import { NOTE_TYPES } from "../events/predicates";
@@ -247,7 +247,7 @@ function parseFlags(args: string[]): { positional: string[]; flags: Record<strin
  *
  * JSON mode emits `{ok, data, meta?}`; a TTY prints the composed string.
  */
-function renderLegoLegacy(
+function renderLego(
   data: { lego: Lego; children: Lego[]; parent?: Lego; prev?: Lego; next?: Lego; event_ids: string[] },
   flags: Record<string, string | boolean>,
   db: any,
@@ -1431,9 +1431,7 @@ There is no login, so the server accepts only a loopback --host.
       const sessions = positional[1] ?? "30";
       const days = positional[2] ?? "12";
       const weeks = positional[3] ?? "3";
-      const replayPath = process.env.ENGRAM_DIST
-        ? join(process.env.ENGRAM_DIST, "replay.js")
-        : join(import.meta.dir, "..", "..", "scripts", "replay.ts");
+      const replayPath = join(import.meta.dir, "..", "..", "scripts", "replay.ts");
       const model = process.env.ENGRAM_MODEL ?? loadConfig().model;
       console.error(`engram narrate: sessions=${sessions} days=${days} weeks=${weeks}`);
       const proc = spawn(["bun", replayPath, sessions, days, weeks, "--from-db"], {
@@ -1500,9 +1498,7 @@ Flags:
         return;
       }
       if (positional[1]) fail("UNKNOWN_TOKEN", `unknown daemon command: ${positional[1]}. try: engram daemon --help`);
-      const daemonPath = process.env.ENGRAM_DIST
-        ? join(process.env.ENGRAM_DIST, "daemon.js")
-        : join(import.meta.dir, "..", "..", "scripts", "daemon.ts");
+      const daemonPath = join(import.meta.dir, "..", "..", "scripts", "daemon.ts");
       const rest: string[] = [];
       for (const [k, v] of Object.entries(flags)) {
         rest.push(`--${k}`);
@@ -1528,9 +1524,7 @@ Flags:
       const connector = connectorMap[name];
       const relPath = connector?.adapterPath;
       if (!relPath) fail("NO_ADAPTER", `no adapter: ${name}`);
-      const adapterPath = process.env.ENGRAM_DIST
-        ? join(process.env.ENGRAM_DIST, `adapter-${name}.js`)
-        : join(import.meta.dir, "..", "..", relPath);
+      const adapterPath = join(import.meta.dir, "..", "..", relPath);
       if (!existsSync(adapterPath)) fail("NO_ADAPTER", `no adapter: ${name}`);
       const rest = positional.slice(2);
       // pass through any --flags too
@@ -1803,7 +1797,7 @@ Flags:
       if (flags.from) pnArgs.fromCoord = String(flags.from);
       try {
         const r = handlePrevNext(db, pnArgs);
-        renderLegoLegacy(r._legoData, flags, db, r._meta);
+        renderLego(r._legoData, flags, db, r._meta);
         return;
       } catch (e) {
         if (e instanceof HandlerError) fail(e.code, e.message, e.exitCode);

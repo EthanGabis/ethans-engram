@@ -16,7 +16,7 @@
 //    here — resolve them to a date first, then parse.
 
 import type { Database } from "bun:sqlite";
-import { asofCutoff } from "../clock";
+import { asofCutoff, getTZ } from "../clock";
 
 export interface ParsedCoord {
   kind: "week" | "day" | "item";
@@ -184,4 +184,11 @@ export function legoToDateCoord(db: Database, legoCoord: string): string | null 
   const date = legoCoordToDate(cur.coord);
   if (!date) return null;
   return path.length ? `${date}.${path.join(".")}` : date;
+}
+
+/** The date coord "D.M.YYYY" of the local day that contains `ts`. */
+export function dateCoordOfTs(ts: number): string {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: getTZ(), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(ts * 1000));
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${Number(g("day"))}.${Number(g("month"))}.${g("year")}`;
 }

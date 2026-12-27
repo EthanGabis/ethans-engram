@@ -71,9 +71,7 @@ export function defaultVerifySpawn(): VerifySpawnFn {
     if (!relPath) throw new Error(`no adapterPath registered for source: ${source}`);
     // adapterPath is repo-root-relative; types.ts is at src/cli/commands/connect/types.ts
     // so go 4 levels up: connect → commands → cli → src → repo-root.
-    const adapterPath = process.env.ENGRAM_DIST
-      ? join(process.env.ENGRAM_DIST, `adapter-${source}.js`)
-      : join(import.meta.dir, "..", "..", "..", "..", relPath);
+    const adapterPath = join(import.meta.dir, "..", "..", "..", "..", relPath);
     const proc = Bun.spawn(
       ["bun", adapterPath, "--since-ts", String(sinceTs), "--until-ts", String(untilTs)],
       // Without `env`, Bun gives the child the environment from before ~/.engram/.env was loaded.

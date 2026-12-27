@@ -436,14 +436,8 @@ export async function removeFilterRule(key: string): Promise<void> {
 // Filter-dismissed helpers. `filter_dismissed` is the persistent "never
 // re-surface this conversation in PENDING REVIEW" set — saying "no" to a
 // drift candidate writes here; saying "yes" writes to filter_rules instead.
-// All writes route through updateConfig so they share the same withConfigLock
-// serialization as filter_rules (inline saveConfig is forbidden — see
-// src/config.ts:234).
+// Writes go through updateConfig, which takes the same lock as for filter_rules.
 // ---------------------------------------------------------------------------
-
-export function getFilterDismissed(cfg: EngramConfig): FilterDismissed[] {
-  return cfg.filter_dismissed ?? [];
-}
 
 export function dismissedKey(d: FilterDismissed): string {
   return `${d.source}:${d.conversation_key.toLowerCase()}`;

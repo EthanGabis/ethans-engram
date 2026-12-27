@@ -145,18 +145,6 @@ export function markLegoDirty(db: Database, coord: string): boolean {
 }
 
 /**
- * Single-lego dirty check. Returns true iff the lego exists and is in
- * state='dirty'. Used by call sites that need a one-shot probe — for
- * hot-path N-coord sorts, prefer getLegoStates batch query.
- */
-export function isLegoDirty(db: Database, coord: string): boolean {
-  const row = db.query(`SELECT state FROM legos WHERE coord = ?`).get(coord) as
-    | { state: string }
-    | undefined;
-  return row?.state === "dirty";
-}
-
-/**
  * Batch-query lego states for a list of coords. Returns a Map; unknown
  * coords simply don't appear in the map (treat as non-dirty).
  * Used by replay sort helpers to avoid N separate SELECTs per sort pass.

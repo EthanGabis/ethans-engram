@@ -1,21 +1,11 @@
-// Event-driven triggering for orchestrate().
+// Starts orchestrate() after new events, with ENGRAM_ORCHESTRATOR=1.
 //
-// Two paths fire orchestrate without polling on a clock:
+// triggerOrchestrate waits until 30 seconds pass without a new event, and 5 minutes at most, so a
+// burst becomes one drain and a steady stream still gets narrated.
 //
-//   1. triggerOrchestrate (debounced) — called by the daemon after it stores
-//      an event, only with ENGRAM_ORCHESTRATOR=1. Resets a 30-second quiet timer. After 30s of silence,
-//      orchestrate fires. A separate 5-minute max-wait timer fires
-//      regardless, so continuous event streams don't starve narration.
-//
-//   2. startIdleTimer (interval) — fires every minute. Runs closeReadyWindows
-//      (cheap) and triggers a debounced orchestrate if any windows flipped.
-//      This catches idle-closed windows where no new events arrive.
-//
-// Both are module-level state — there's one debounce queue per process.
-// Tests can call clearTriggers() to reset between cases.
+// The state is per process. Tests call clearTriggers() to reset it.
 
 import type { Database } from "bun:sqlite";
-import { closeReadyWindows } from "./state-machine";
 import { orchestrate, type OrchestrateOptions } from "./index";
 import type { NarrateFn } from "./drain";
 
@@ -25,7 +15,6 @@ import type { NarrateFn } from "./drain";
 
 export const DEBOUNCE_QUIET_MS = 30_000;
 export const DEBOUNCE_MAX_WAIT_MS = 300_000;
-export const IDLE_CHECK_MS = 60_000;
 
 // ---------------------------------------------------------------------------
 // Module-level state. ONE orchestrator per process.
@@ -37,7 +26,6 @@ let debounceStartTs: number | null = null;
 let isDraining = false;
 let dirtyAfterDrain = false;
 let catchupInProgress = false;
-let idleInterval: ReturnType<typeof setInterval> | null = null;
 
 // Optional overrides for tests — keeps timing tight in unit tests without
 // real wall-clock waits.
@@ -137,30 +125,6 @@ async function fireOrchestrate(
 }
 
 // ---------------------------------------------------------------------------
-// startIdleTimer — periodic closeReadyWindows + maybe-trigger.
-//
-// Runs every IDLE_CHECK_MS (1 min in production). If any windows flipped
-// pending → dirty as a result of `closeReadyWindows`, kicks a debounced
-// orchestrate. If nothing flipped, no orchestrate is queued (no LLM cost).
-// ---------------------------------------------------------------------------
-
-export function startIdleTimer(
-  db: Database,
-  narrate: NarrateFn,
-  opts: OrchestrateOptions = {},
-  intervalMs: number = IDLE_CHECK_MS,
-): ReturnType<typeof setInterval> {
-  if (idleInterval) clearInterval(idleInterval);
-  idleInterval = setInterval(() => {
-    const flipped = closeReadyWindows(db, Date.now() / 1000);
-    if (flipped.length > 0) {
-      triggerOrchestrate(db, narrate, opts);
-    }
-  }, intervalMs);
-  return idleInterval;
-}
-
-// ---------------------------------------------------------------------------
 // clearTriggers — wipe all module-level state. Called from SIGTERM handler
 // in scripts/daemon.ts. Also used by tests to reset between cases.
 //
@@ -172,7 +136,6 @@ export function startIdleTimer(
 export function clearTriggers(): void {
   if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }
   if (maxWaitTimer) { clearTimeout(maxWaitTimer); maxWaitTimer = null; }
-  if (idleInterval) { clearInterval(idleInterval); idleInterval = null; }
   debounceStartTs = null;
   dirtyAfterDrain = false;
   // Don't touch isDraining — let the in-flight drain finish naturally

@@ -226,7 +226,6 @@ function runScenario(): ScenarioResult {
   for (const [k, v] of Object.entries(process.env)) {
     if (typeof v === "string") childEnv[k] = v;
   }
-  childEnv.ENGRAM_FRACTAL_CLUSTERS = "1";
   childEnv.ENGRAM_TZ = "UTC";
 
   const proc = Bun.spawnSync({

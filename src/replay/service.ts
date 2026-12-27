@@ -76,17 +76,11 @@ function buildUbiquitousKeys(): Set<string> {
   return keys;
 }
 
-// Lazily computed so tests that call resetConfigCache() + loadConfig() see
-// the correct set without module-level evaluation ordering issues.
+// Computed on first use, so that an import of this file does not read the config.
 let _ubiquitousKeys: Set<string> | null = null;
 function getUbiquitousKeys(): Set<string> {
   if (!_ubiquitousKeys) _ubiquitousKeys = buildUbiquitousKeys();
   return _ubiquitousKeys;
-}
-
-/** Call after resetConfigCache() in tests that change user.primary. */
-export function resetUbiquitousKeysCache(): void {
-  _ubiquitousKeys = null;
 }
 
 /**

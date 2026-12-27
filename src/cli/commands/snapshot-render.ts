@@ -17,7 +17,7 @@ import { buildSnapshotData } from "./snapshot";
 import type { TimelineEntry } from "../compact-view";
 import { fmtAgo, nowSeconds } from "../../clock";
 import { renderTreeViewWithFallback } from "../../render/tree-view";
-import { dateCoordOfTs } from "../../render/snapshot-view";
+import { dateCoordOfTs } from "../../render/tree-coord";
 import { loadConfig } from "../../config";
 import { stripInvisible } from "../../render/redact";
 

@@ -170,28 +170,6 @@ export function notesAt(db: Database, legoCoord: string): NoteRow[] {
   ).map(rowToNote);
 }
 
-/** Count of notes homed at this coord OR any of its descendants (for bubbling). */
-export function noteCountUnder(db: Database, legoCoord: string): number {
-  if (!notesTableExists(db)) return 0;
-  // descendants via recursive parent_coord walk down
-  const ids = new Set<string>([legoCoord]);
-  let frontier = [legoCoord];
-  let guard = 0;
-  while (frontier.length && guard++ < 256) {
-    const next: string[] = [];
-    for (const c of frontier) {
-      const kids = db.prepare("SELECT coord FROM legos WHERE parent_coord = ?").all(c) as Array<{ coord: string }>;
-      for (const k of kids) { if (!ids.has(k.coord)) { ids.add(k.coord); next.push(k.coord); } }
-    }
-    frontier = next;
-  }
-  const list = [...ids];
-  if (list.length === 0) return 0;
-  const ph = list.map(() => "?").join(",");
-  const r = db.prepare(`SELECT COUNT(*) n FROM notes WHERE lca_coord IN (${ph})`).get(...list) as { n: number };
-  return r.n;
-}
-
 /** Mark a lego coord and all its ancestors done→dirty so they re-narrate with
  *  the note woven in. Returns the coords that were flipped. */
 export function markDirtyUp(db: Database, legoCoord: string): string[] {
@@ -212,7 +190,3 @@ export function markDirtyUp(db: Database, legoCoord: string): string[] {
   return marked;
 }
 
-export function recentNotes(db: Database, limit = 5): NoteRow[] {
-  if (!notesTableExists(db)) return [];
-  return (db.prepare("SELECT * FROM notes ORDER BY ts DESC LIMIT ?").all(limit) as any[]).map(rowToNote);
-}

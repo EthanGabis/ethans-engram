@@ -9,7 +9,7 @@
 //   1. ENGRAM_ATOM_MODEL env (for experiments)
 //   2. ENGRAM_MODEL env
 //   3. "model" in ~/.engram/config.json
-//   4. QWEN_LOCKED (default-model.ts)
+//   4. DEFAULT_NARRATOR_MODEL (default-model.ts)
 //
 // There is no fallback to another model: if the active one is not available, the error is shown.
 // A weaker model would lower the quality of the memory without notice.
@@ -18,11 +18,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_NARRATOR_MODEL } from "./default-model";
-
-const QWEN_LOCKED = DEFAULT_NARRATOR_MODEL;
-
-// Not the default. Only used when a script names it.
-export const HERMES_LOCKED = "steelpuddles/hermes-4.3-36B:thinking-tools";
 
 function readConfigModel(): string | undefined {
   try {
@@ -39,10 +34,4 @@ export const ATOM_DEFAULT_MODEL =
   process.env.ENGRAM_ATOM_MODEL
   ?? process.env.ENGRAM_MODEL
   ?? readConfigModel()
-  ?? QWEN_LOCKED;
-
-/**
- * Passed so that a model with a thinking mode does not use it. Ollama ignores the option for models
- * without one.
- */
-export const ATOM_THINK_OFF = { think: false } as const;
+  ?? DEFAULT_NARRATOR_MODEL;

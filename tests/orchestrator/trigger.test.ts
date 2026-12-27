@@ -3,7 +3,6 @@ import { Database } from "bun:sqlite";
 import { setupTestDb } from "./test-helpers";
 import {
   triggerOrchestrate,
-  startIdleTimer,
   clearTriggers,
   setCatchupInProgress,
   _setTimingForTest,
@@ -127,26 +126,6 @@ describe("clearTriggers", () => {
 
     await sleep(80);
     expect(calls).toBe(0);  // orchestrate never fired
-  });
-});
-
-describe("startIdleTimer", () => {
-  it("calls closeReadyWindows on each interval", async () => {
-    // Pending atom that will close at asOf=Date.now()/1000+1
-    const startTs = Math.floor(Date.now() / 1000) - 1000;
-    createPending(db, { coord: "A-1", grain: "atom", start_ts: startTs, end_ts: startTs, gap_sec: 1 });
-
-    startIdleTimer(db, trackingNarrate, stubOpts, 30);  // fire every 30ms
-    await sleep(150);  // ~5 ticks
-    // After the first tick, A-1 should have closed and orchestrate fired
-    expect(calls).toBeGreaterThanOrEqual(1);
-  });
-
-  it("does NOT trigger orchestrate if no windows close", async () => {
-    // No legos at all — closeReadyWindows returns empty
-    startIdleTimer(db, trackingNarrate, stubOpts, 30);
-    await sleep(100);
-    expect(calls).toBe(0);
   });
 });
 

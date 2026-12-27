@@ -196,9 +196,7 @@ export function enabledSources(config: EngramConfig): SourceName[] {
       | undefined;
     if (sourceConfig?.connected !== true) continue;
     if (!c.adapterPath) continue;
-    const absPath = process.env.ENGRAM_DIST
-      ? join(process.env.ENGRAM_DIST, `adapter-${c.id}.js`)
-      : join(REPO_ROOT, c.adapterPath);
+    const absPath = join(REPO_ROOT, c.adapterPath);
     if (existsSync(absPath)) out.push(c.id as SourceName);
   }
   return out;
@@ -211,9 +209,7 @@ export function enabledSources(config: EngramConfig): SourceName[] {
 function defaultSpawn(source: SourceName, sinceTs: number, untilTs: number): SpawnedAdapter {
   const relPath = connectorMap[source]?.adapterPath;
   if (!relPath) throw new Error(`no adapterPath registered for source: ${source}`);
-  const adapterPath = process.env.ENGRAM_DIST
-    ? join(process.env.ENGRAM_DIST, `adapter-${source}.js`)
-    : join(REPO_ROOT, relPath);
+  const adapterPath = join(REPO_ROOT, relPath);
   const proc = bunSpawn(
     ["bun", adapterPath, "--since-ts", String(sinceTs), "--until-ts", String(untilTs)],
     // Without `env`, Bun gives the child the environment from before ~/.engram/.env was loaded.
