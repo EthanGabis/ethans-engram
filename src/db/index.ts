@@ -1099,19 +1099,12 @@ export interface GetRawEventsOpts {
  * ENGRAM_CONFIG between calls (loadConfig invalidates its cache on
  * updateConfig).
  *
- * Returns "1=1" (no-op) on any failure — a broken config must NOT take down
- * the read path.
+ * An invalid config file is an error here: without the rules, hidden senders would be visible.
  */
 function resolveConfigFilterSql(): string {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { loadConfig, getFilterRules } = require("../config");
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { compileRulesToSqlPredicate } = require("../events/filter-rules");
-    return compileRulesToSqlPredicate(getFilterRules(loadConfig()));
-  } catch {
-    return "1=1";
-  }
+  const { loadConfig, getFilterRules } = require("../config");
+  const { compileRulesToSqlPredicate } = require("../events/filter-rules");
+  return compileRulesToSqlPredicate(getFilterRules(loadConfig()));
 }
 
 export function getRawEvents(

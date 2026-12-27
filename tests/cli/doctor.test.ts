@@ -380,20 +380,16 @@ describe("doctor — json error envelope", () => {
     writeFileSync(cfgPath, "{ not valid json !!!");
     const lockPath = join(scratch, "daemon.lock");
 
-    // loadConfig catches bad JSON and falls back to defaults — so to trigger
-    // a real error we point dbPath to a directory (openDb will fail).
-    const badDbPath = cfgDir; // is a directory, not a file
-
     process.env.ENGRAM_CONFIG = cfgPath;
     const { stdout } = captureOutput(() =>
-      runDoctor({ json: true, _home: home, _dbPath: badDbPath, _lockPath: lockPath })
+      runDoctor({ json: true, _home: home, _dbPath: dbPath, _lockPath: lockPath })
     );
     delete process.env.ENGRAM_CONFIG;
 
     const parsed = JSON.parse(stdout);
     expect(parsed.ok).toBe(false);
     expect(typeof parsed.error).toBe("string");
-    expect(parsed.error.length).toBeGreaterThan(0);
+    expect(parsed.error).toContain("is not valid JSON");
   });
 });
 

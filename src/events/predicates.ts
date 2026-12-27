@@ -19,13 +19,8 @@ export const NOTE_TYPES = ["alias","decision","correction","observation","projec
 let cachedFilterRules: FilterRule[] | null = null;
 
 function getFilterRulesCached(): FilterRule[] {
-  if (cachedFilterRules !== null) return cachedFilterRules;
-  try {
-    cachedFilterRules = getFilterRules(loadConfig()) ?? [];
-  } catch {
-    cachedFilterRules = [];
-  }
-  return cachedFilterRules!;
+  cachedFilterRules ??= getFilterRules(loadConfig());
+  return cachedFilterRules;
 }
 
 /** Drop the filter-rules cache. Call after user adds/removes a hide rule

@@ -111,19 +111,11 @@ export function loadConfig(): EngramConfig {
     cached = result;
     return result;
   }
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf-8"));
-    const migrated = applyConnectedMigration(parsed, path);
-    const userMigrated = applyUserPrimaryMigration(migrated, path);
-    const result: EngramConfig = { ...DEFAULT_CONFIG, ...userMigrated };
-    cached = result;
-    return result;
-  } catch (e) {
-    console.error(`warning: config at ${path} is invalid; using defaults.`);
-    const result: EngramConfig = DEFAULT_CONFIG;
-    cached = result;
-    return result;
-  }
+  const migrated = applyConnectedMigration(readRawConfig(path), path);
+  const userMigrated = applyUserPrimaryMigration(migrated, path);
+  const result: EngramConfig = { ...DEFAULT_CONFIG, ...userMigrated };
+  cached = result;
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -303,13 +295,22 @@ function atomicWriteJson(path: string, data: unknown): void {
   renameSync(tmp, path);
 }
 
+/** Throws when the file is not a JSON object. Defaults would drop the user's hide rules, and the
+ *  next write would delete them from the file. */
 function readRawConfig(path: string): Record<string, any> {
   if (!existsSync(path)) return {};
+  const text = readFileSync(path, "utf-8");
+  let parsed: unknown;
+  let reason = "expected an object";
   try {
-    return JSON.parse(readFileSync(path, "utf-8")) as Record<string, any>;
-  } catch {
-    return {};
+    parsed = JSON.parse(text);
+  } catch (err) {
+    reason = err instanceof Error ? err.message : String(err);
   }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`config at ${path} is not valid JSON (${reason}). Correct the file and try again.`);
+  }
+  return parsed as Record<string, any>;
 }
 
 function setDottedPath(obj: Record<string, any>, key: string, value: unknown): void {
