@@ -84,7 +84,7 @@ LATEST on this — the memory's last words (statuses live here, not in old plans
 
 **It reads the original words.** The agent opens a hot address down to the `▣` record. It then checks the last word on the topic, because a plan from March is not the result in May.
 
-**It writes back.** A note that names two or more addresses connects those memories. It appears at each of them, and `find` returns it too ([`notes.ts`](src/db/notes.ts)).
+**It writes back.** A note that names two or more addresses connects those memories. It appears at each of them, and `find` returns it too ([`notes.ts`](src/db/notes.ts)). If it is linked to a day, its exact words also go into that day's summary the next time the day is written.
 
 ```console
 $ engram note "Lukas left game night early on 10 February after a training ride; a week later
@@ -100,7 +100,7 @@ $ engram 17.2.2024.1.8
 
 ![Heat moves from a moment up to its day and week, and a note links two moments](paper/figures/heat.svg)
 
-The benchmark below did not test the map or the notes. Its reader could open addresses and use `find`, but it could not use `map` or write notes.
+The benchmark below did not test the map or the notes. Its reader could open addresses and use `find`, but it could not use `map` or write notes. Its search index held the text of the records too; the daemon indexes only the summaries.
 
 ## Benchmark
 

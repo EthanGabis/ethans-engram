@@ -42,7 +42,7 @@ Engram is a TypeScript program with one SQLite database. A daemon collects event
 
 ## 3.1 Events and atoms
 
-Each source has a connector that converts its data to one event format: time, source, type, payload and the people or objects involved. Events go into an append-only table. Ingestion is idempotent, so a source can be read again without duplicates. All higher levels are derived and can be rebuilt from this table.
+Each source has a connector that converts its data to one event format: time, source, type, payload and the people or objects involved. Events go into an append-only table. Ingestion is idempotent, so a source can be read again without duplicates. All summaries are derived and can be rebuilt from this table. Only the linking notes of agents (Section 3.6) are stored apart from it.
 
 An *atom* is the smallest unit with a summary: a short run of related events from one source. A small rule table defines atoms. For example, an email atom is a burst within one thread that ends after 15 minutes of silence. An atom from a coding session ends after 15 minutes, at a new user prompt, or at ten events. Each commit is its own atom.
 
@@ -56,7 +56,7 @@ $$100 + 5\max(0,\,10-k) + 10^4\max(0,\,5-k) + 30\max\!\left(0,\,\ln\tfrac{g}{600
 
 and a split at a gap of $h$ seconds at depth $d$ earns a reward of $\ln(\min(h, 3600))/(d+1)^2$, with $d$ capped at 4. The first term makes each cluster expensive, because each one needs a model call. The next two discourage small clusters. The last discourages clusters that span a long pause. The day itself is free, since it always exists.
 
-![**Figure 1.** From sources to agent. Solid arrows show data. Dashed arrows show where the local model writes text. Code decides all boundaries.](figures/pipeline.svg)
+![**Figure 1.** From sources to agent. Solid arrows show data. Dashed arrows show where the local model writes text. The blue arrow on the right shows the notes that agents write back. Code decides all boundaries.](figures/pipeline.svg)
 
 The search considers the 16 largest gaps in each range as possible boundaries. If that gives no valid tree, it adds evenly spaced positions. The result is therefore the best tree among these candidates, not among all possible trees. I chose the constants by inspecting my own data. They are not learned, and I have no ablation that shows their effect on answers.
 
@@ -70,17 +70,17 @@ When an event arrives late, Engram writes only the affected part of the tree aga
 
 ## 3.4 Reading
 
-Every node has an address made from its date: `29.5.2026` is a day, `29.5.2026.2` is its second child, and `W.29.5.2026` is the week that contains it. A read returns the node's summary and the tree below it. The agent sets a token budget. With a small budget it sees headlines, and with a larger one it sees verbatim records. The records are marked `▣`, and the usage guide tells the agent to take quotes, counts and results from them and not from the summaries.
+Every node has an address made from its date: `29.5.2026` is a day, `29.5.2026.2` is its second child, and `W.29.5.2026` is the week that contains it. A read returns the node's summary and the tree below it. The agent sets a token budget. Engram spends the budget from the top down: first more nodes, the higher levels and the newest first, then full summaries instead of headlines, then the verbatim records. With a small budget the agent sees headlines, and with a larger one it sees records. The records are marked `▣`, and the usage guide tells the agent to take quotes, counts and results from them and not from the summaries.
 
 An agent does not have to know that the memory exists. A Claude Code plugin runs when a session starts, and again after the context is compacted. It adds a short briefing with the main commands and the tree of the current day, or of the nearest day that has a summary.
 
 ## 3.5 Search and the heat map
 
-Search returns places in the tree. Engram embeds each summary with a local model, `qwen3-embedding:4b`, and for atoms also the text of the records in chunks. The vectors are stored in the same SQLite file.
+Search returns places in the tree. Engram embeds each summary with a local model, `qwen3-embedding:4b`, and stores the vectors in the same SQLite file. A full build of the index can also embed the text of the records. The benchmark used such a build. The daemon in the published code embeds only the summaries of new nodes, so a detail that a summary leaves out can be found by its words but not by its meaning.
 
-Raw similarity favors general text: a long, varied day is a little similar to every question. Engram corrects for this. For each node it keeps the distribution of its similarity to the other summaries in memory, without those from the same day. The score of a query is the share of that distribution that is at least as similar. A low share means that the match is unusual *for this node*.
+Raw similarity favors general text: a long, varied day is a little similar to every question. Engram corrects for this. For each node it keeps the distribution of its similarity to the other summaries in memory, without those from the same day. The score of a query is the share of that distribution that is at least as similar. A low share means that the match is unusual *for this node*. Only the 128 highest similarities, the mean and the spread are stored for each node, so the index grows in proportion to the memory.
 
-Engram shows this share as *heat*, $-\log_{10} p$, so a share of one in a hundred has heat 2. A node takes the highest heat among itself and everything below it. One strong moment therefore makes its day and its week hot, and an agent can follow the heat down from the week to the record (Figure 2). Each search row also says whether something below it is hotter than the node itself.
+With similarities to $n$ other summaries, of which $b$ are at least as high as the query's, the share is $p = (1+b)/(n+1)$. Engram shows it as *heat*, $-\log_{10} p$, so a share of one in a hundred has heat 2. A node takes the highest heat among itself and everything below it. One strong moment therefore makes its day and its week hot, and an agent can follow the heat down from the week to the record (Figure 2). Each search row also says whether something below it is hotter than the node itself.
 
 There are two views of the same heat. `find` lists the hottest places. `map` shows one topic over the whole memory: a strip of months, then the hot weeks in time order with their headlines and their hottest record, then the newest records on the topic. The agent can add a date to zoom into one month, week or day. The newest records are there because the strongest match is often an early plan, and a later record can show that the plan changed. A third command, `last`, returns only those newest records.
 
@@ -88,11 +88,15 @@ Two word-based methods add exact phrase matches and a small number of keyword ma
 
 ## 3.6 Notes and the loop
 
-Reading alone leaves the memory as it was. An agent that has worked out how two events relate can write a note and name their addresses. The note is stored with links to those places and does not change the summaries. When any of the linked places is read again, the note is shown there, and search returns it as well. A note without an address is linked to the place that the agent read last. Notes can have a type, for example a decision, a correction, or an alias that says that two names are the same person.
+Reading alone leaves the memory as it was. An agent that has worked out how two events relate can write a note and name their addresses. The note is stored with links to those places. When a linked place is read again, the note is shown there, and a search for its words returns it as well. A note without an address is linked to the place that the agent read last. A note on a cluster is linked to the day of that cluster, because clusters can change.
+
+A note costs no model call. The local model never rewrites it, because the agent that wrote it is usually the stronger model. If a note is linked to a day, code adds its exact words to the summary of that day the next time the day is written.
 
 These links add a graph to the tree. The tree says when things happened. The links say which things belong together, although they happened apart. The agent chooses every link, so the graph is only as good as the notes that agents write.
 
 ![**Figure 2.** Heat for the topic "Lukas rides" in the memory of a simulated RHELM person. Darker is hotter, and empty weeks have no data. The heat of one moment (2.2 on 10 February) becomes the heat of its day and its week. Clusters are left out. The note at the bottom links two moments and appears at both.](figures/heat.svg)
+
+There is a second kind of note, with a type: for example a decision, a correction, or an alias that says that two names are the same person. A typed note is an event in the log. It becomes an atom of the day on which it was written, and it does not link places.
 
 The usage guide asks an agent that has answered from memory to leave at least one note before it stops. This closes a loop: an agent reads, answers and writes, and the next agent starts from what the last one understood. The guide asks for this, but Engram does not enforce it. I have not measured whether notes improve later answers.
 
@@ -106,7 +110,7 @@ Events, summaries and vectors stay on the user's machine, and the writing and em
 
 RHELM has ten simulated people. Each has a history of conversations, emails and documents, between 500,000 and one million tokens long. The benchmark asks 1,305 questions of seven types. Two of the types are traps. In *hallucination* questions, the event in the question did not happen as described. In *misleading* questions, the user asks for help with a plan that conflicts with their situation, such as a concert with standing room only when they have a chronic back injury, and the system should object.
 
-I converted each history to Engram events without summarizing or dropping anything, and ran the normal pipeline. A reader model, `gpt-4.1-mini-2025-04-14`, then received each question with Engram's standard usage guide and could make up to six turns of tool calls. The reader could only read: it could open addresses and use `find`, but it could not use `map` or `last`, or write notes. Reads were cut off at the question's date, and each tool result at 40,000 characters. The reader ran with the API's default sampling, without a fixed seed, which is one reason for two runs. RHELM's own prompt graded the answers with `gpt-4o-2024-11-20`. The RHELM authors report that their model-based grading agreed with human graders on 98.3% of 175 samples.
+I converted each history to Engram events without summarizing or dropping anything, and ran the normal pipeline. A reader model, `gpt-4.1-mini-2025-04-14`, then received each question with Engram's standard usage guide and could make up to six turns of tool calls. The reader could only read: it could open addresses and use the older read commands, mainly `find`, but it could not use `map` or `last`, or write notes. The search index held the text of the records as well as the summaries (Section 3.5). Reads were cut off at the question's date, and each tool result at 40,000 characters. The reader ran with the API's default sampling, without a fixed seed, which is one reason for two runs. RHELM's own prompt graded the answers with `gpt-4o-2024-11-20`. The RHELM authors report that their model-based grading agreed with human graders on 98.3% of 175 samples.
 
 I ran the full set twice, in July 2026, for 2,610 graded answers with no API errors. The interval comes from resampling questions. The baselines are published numbers that I did not rerun.
 
@@ -158,7 +162,7 @@ On misleading questions, Engram got one of 130 answers right. The typical failur
 
 **The map and the notes are not evaluated.** The benchmark reader could not use them (Section 4.1). Each question also started without any knowledge of the others, so the runs say nothing about a memory that improves as agents write to it.
 
-**The published code differs from the measured code.** Development continued after the benchmark runs. The repository contains the raw answers and verdicts, but a new run could give a different score, and I have not repeated the full sequence from a fresh copy.
+**The published code differs from the measured code.** Development continued after the benchmark runs. The search index differs too: in daily use it holds only summaries, and in the benchmark it also held the text of the records. I have not measured how much this changes the score. The repository contains the raw answers and verdicts, but a new run could give a different score, and I have not repeated the full sequence from a fresh copy.
 
 **Other runs are not reported.** I also ran other versions on some of the RHELM characters, and earlier engines on other question-answering benchmarks. I do not report those scores.
 
