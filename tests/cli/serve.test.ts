@@ -26,29 +26,32 @@ const note = { type: "decision", text: "x" };
 
 describe("engram serve", () => {
   it("does not write on GET, because a link in an email can open that address", async () => {
+    const before = noteCount();
     const res = await fetch(`${base}/api/note?type=decision&text=planted`, { headers: { "Sec-Fetch-Site": "none" } });
     expect(res.status).toBe(405);
-    expect(noteCount()).toBe(0);
+    expect(noteCount()).toBe(before);
   });
 
   it("does not write on a POST that is not JSON, which a plain form can send", async () => {
+    const before = noteCount();
     const res = await fetch(`${base}/api/note`, {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
       body: JSON.stringify(note),
     });
     expect(res.status).toBe(405);
-    expect(noteCount()).toBe(0);
+    expect(noteCount()).toBe(before);
   });
 
   it("writes on a JSON POST and still answers reads on GET", async () => {
+    const before = noteCount();
     const res = await fetch(`${base}/api/note`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(note),
     });
     expect(res.status).toBe(200);
-    expect(noteCount()).toBe(1);
+    expect(noteCount()).toBe(before + 1);
     expect((await fetch(`${base}/api/stats`)).status).toBe(200);
   });
 
