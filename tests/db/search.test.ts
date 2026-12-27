@@ -80,6 +80,45 @@ describe("searchRawEvents", () => {
     expect(hits.length).toBe(0);
   });
 
+  const SOURCES: [source: string, type: string, payload: Record<string, unknown>][] = [
+    ["openclaw", "user_said", { text: "zebra" }],
+    ["codex", "agent_said", { text: "zebra" }],
+    ["calendar", "event_scheduled", { title: "zebra review", location: "Room 4" }],
+    ["calendar", "event_scheduled", { title: "Review", location: "zebra room" }],
+    ["sms", "sms_received", { body: "zebra" }],
+    ["note", "note_saved", { title: "zebra", text: "x" }],
+  ];
+
+  it.each(SOURCES)("indexes a new %s event at once: %s %o", (source, type, payload) => {
+    const db = makeDb();
+    insertEvent(db, ev({ source, type, payload } as any));
+    expect(searchRawEvents(db, "zebra").map((h) => h.source)).toEqual([source]);
+  });
+
+  it("indexes the events of a database that has an older trigger, once", () => {
+    const dir = mkdtempSync(join(tmpdir(), "engram-fts-old-"));
+    const path = join(dir, "t.db");
+    try {
+      const old = openDb(path);
+      old.run("DROP TRIGGER raw_events_fts_insert");
+      old.run(`CREATE TRIGGER raw_events_fts_insert AFTER INSERT ON raw_events WHEN new.source = 'claude'
+               BEGIN INSERT INTO raw_events_fts (id, source, type, ts, text)
+                 VALUES (new.id, new.source, new.type, new.ts, json_extract(new.payload, '$.text')); END`);
+      insertEvent(old, ev({ source: "claude", type: "user_said", payload: { text: "zebra" } }));
+      for (const [source, type, payload] of SOURCES) insertEvent(old, ev({ source, type, payload } as any));
+      expect(searchRawEvents(old, "zebra")).toHaveLength(1);
+      old.close();
+
+      for (let open = 1; open <= 2; open++) {
+        const db = openDb(path);
+        expect(searchRawEvents(db, "zebra")).toHaveLength(SOURCES.length + 1);
+        db.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("idempotent backfill does not duplicate on reopen", () => {
     const dir = mkdtempSync(join(tmpdir(), "engram-fts-test-"));
     const path = join(dir, "t.db");

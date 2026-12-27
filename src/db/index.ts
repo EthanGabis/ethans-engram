@@ -12,6 +12,7 @@ import { ensurePrivateDir, makePrivate } from "../private-files";
 import { onEventInserted as orchestratorOnEventInserted } from "../orchestrator/state-machine";
 // Inline schema.sql at module-load time — removes a per-call fs read on every `openDb()`.
 import SCHEMA_SQL from "./schema.sql" with { type: "text" };
+import { ensureEventIndex } from "./event-index";
 
 // Resolve fresh on each call so tests (and any runtime that mutates env after
 // module load) get the path they expect. Previously cached at module-load
@@ -47,49 +48,7 @@ export function openDb(path: string = defaultDbPath()): Database {
     // and every reader also filters on an indexed column.
     db.exec(`ALTER TABLE raw_events ADD COLUMN superseded INTEGER`);
   }
-  // Idempotent FTS backfill for pre-existing raw events.
-  // Runs once per DB lifetime; subsequent opens see ftsCount == targetCount and skip.
-  const ftsRow = db.query(`SELECT COUNT(*) AS n FROM raw_events_fts`).get() as { n: number };
-  const targetRow = db.query(`
-    SELECT COUNT(*) AS n FROM raw_events
-    WHERE (source = 'claude' AND type IN ('user_said', 'agent_said'))
-       OR (source = 'gmail'  AND type LIKE 'email_%')
-       OR (source = 'git'    AND type = 'commit_pushed')
-       OR (source = 'agent'  AND type LIKE 'note_%')
-       OR source IN ('sms', 'call', 'push', 'photo', 'note', 'health')
-  `).get() as { n: number };
-  if (ftsRow.n < targetRow.n) {
-    db.exec(`
-      INSERT INTO raw_events_fts (id, source, type, ts, text)
-      SELECT id, source, type, ts,
-        CASE
-          WHEN source = 'claude' AND type IN ('user_said', 'agent_said')
-            THEN json_extract(payload, '$.text')
-          WHEN source = 'gmail'  AND type LIKE 'email_%'
-            THEN COALESCE(json_extract(payload, '$.subject'), '') || ' ' ||
-                 COALESCE(json_extract(payload, '$.snippet'), '')
-          WHEN source = 'git'    AND type = 'commit_pushed'
-            THEN json_extract(payload, '$.message')
-          WHEN source = 'agent'  AND type LIKE 'note_%'
-            THEN json_extract(payload, '$.text')
-          WHEN source = 'sms'    THEN json_extract(payload, '$.body')
-          WHEN source = 'call'   THEN json_extract(payload, '$.contact')
-          WHEN source = 'push'   THEN COALESCE(json_extract(payload, '$.title'), '') || ' ' ||
-                                       COALESCE(json_extract(payload, '$.text'), '')
-          WHEN source = 'photo'  THEN json_extract(payload, '$.caption')
-          WHEN source = 'note'   THEN COALESCE(json_extract(payload, '$.title'), '') || ' ' ||
-                                       COALESCE(json_extract(payload, '$.text'), '')
-          WHEN source = 'health' THEN json_extract(payload, '$.text')
-        END
-      FROM raw_events
-      WHERE ((source = 'claude' AND type IN ('user_said', 'agent_said'))
-          OR (source = 'gmail'  AND type LIKE 'email_%')
-          OR (source = 'git'    AND type = 'commit_pushed')
-          OR (source = 'agent'  AND type LIKE 'note_%')
-          OR source IN ('sms', 'call', 'push', 'photo', 'note', 'health'))
-        AND id NOT IN (SELECT id FROM raw_events_fts);
-    `);
-  }
+  ensureEventIndex(db);
   return db;
 }
 

@@ -116,44 +116,13 @@ END;
 
 -- FTS5 over raw event text payloads.
 -- Indexed: text. UNINDEXED: id, source, type, ts.
--- Populated via INSERT trigger; delete trigger for cleanup.
+-- The insert trigger is in event-index.ts. The delete trigger is below.
 -- No UPDATE trigger — raw_events payloads are append-only in practice.
 CREATE VIRTUAL TABLE IF NOT EXISTS raw_events_fts USING fts5(
   id UNINDEXED, source UNINDEXED, type UNINDEXED, ts UNINDEXED,
   text,
   tokenize = 'unicode61 remove_diacritics 2'
 );
-
-CREATE TRIGGER IF NOT EXISTS raw_events_fts_insert AFTER INSERT ON raw_events
-WHEN (
-  CASE
-    WHEN new.source = 'claude' AND new.type IN ('user_said', 'agent_said')
-      THEN json_extract(new.payload, '$.text')
-    WHEN new.source = 'gmail'  AND new.type LIKE 'email_%'
-      THEN COALESCE(json_extract(new.payload, '$.subject'), '') || ' ' ||
-           COALESCE(json_extract(new.payload, '$.snippet'), '')
-    WHEN new.source = 'git'    AND new.type = 'commit_pushed'
-      THEN json_extract(new.payload, '$.message')
-    WHEN new.source = 'agent'  AND new.type LIKE 'note_%'
-      THEN json_extract(new.payload, '$.text')
-    ELSE NULL
-  END
-) IS NOT NULL
-BEGIN
-  INSERT INTO raw_events_fts (id, source, type, ts, text)
-  VALUES (new.id, new.source, new.type, new.ts,
-    CASE
-      WHEN new.source = 'claude' AND new.type IN ('user_said', 'agent_said')
-        THEN json_extract(new.payload, '$.text')
-      WHEN new.source = 'gmail'  AND new.type LIKE 'email_%'
-        THEN COALESCE(json_extract(new.payload, '$.subject'), '') || ' ' ||
-             COALESCE(json_extract(new.payload, '$.snippet'), '')
-      WHEN new.source = 'git'    AND new.type = 'commit_pushed'
-        THEN json_extract(new.payload, '$.message')
-      WHEN new.source = 'agent'  AND new.type LIKE 'note_%'
-        THEN json_extract(new.payload, '$.text')
-    END);
-END;
 
 CREATE TRIGGER IF NOT EXISTS raw_events_fts_delete AFTER DELETE ON raw_events
 BEGIN
