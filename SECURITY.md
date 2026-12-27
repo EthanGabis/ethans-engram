@@ -31,7 +31,7 @@ Out of scope: software that already runs as your user, and a person with adminis
 - **Prompt injection.** Other people write part of your memory. Engram removes terminal escape codes and invisible characters, tells the agent at session start that memory is data, and leaves names that contain shell characters out of the commands it suggests. This lowers the risk; it does not remove it. An instruction in an email can survive a summary. Do not give an agent that reads this memory permission to run dangerous commands without your approval.
 - **No encryption.** The database and the credentials are plain files. Use FileVault. Backups that you make have the protection of the place where you put them.
 - **Loopback is shared.** While `engram serve` runs, other accounts and programs on the same computer can read the memory through its port. On a shared computer, stop it after use.
-- **Small redaction.** Engram masks your own phone number. It does not find passwords or other secrets inside your messages.
+- **Small redaction.** Engram masks your own phone number in what the agent reads. Before the local model sees a text, Engram also replaces phone numbers in international format, and 4- to 8-digit numbers in the previews of emails from automated senders. It does not find passwords or other secrets inside your messages.
 - **Installer.** If Bun is missing, `scripts/install.sh` downloads and runs the official Bun installer. Install Bun yourself first to avoid this.
 
 ## Dependencies

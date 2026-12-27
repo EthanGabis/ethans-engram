@@ -29,7 +29,7 @@ The demo uses ten fictional people from Microsoft's [RHELM](https://arxiv.org/ab
 
 ```mermaid
 flowchart LR
-  S["Claude Code · Codex · OpenClaw<br/>git · Gmail · Calendar"] -->|connectors| E[("raw events<br/>SQLite")]
+  S["Claude Code · OpenClaw<br/>git · Gmail · Calendar"] -->|connectors| E[("raw events<br/>SQLite")]
   E -->|"per-source rules"| A[atoms]
   A -->|"time-gap clustering"| C[clusters]
   C --> D[days]
@@ -43,7 +43,7 @@ flowchart LR
 
 **2. Atoms become a tree.** A day with 200 atoms is too long to read. A dynamic program groups them into nested clusters of at most 11 children. It places boundaries at real pauses in activity and minimizes the number of clusters, because each one costs a model call. No model is involved ([`tree-clustering.ts`](src/orchestrator/tree-clustering.ts)).
 
-**3. A local model writes each level, bottom-up.** Atoms first, then clusters, days and weeks. Output is validated before it is stored, and known secret patterns are removed before the model sees the text. When an old event arrives late, only its ancestors are rewritten ([`state-machine.ts`](src/orchestrator/state-machine.ts), [`drain.ts`](src/orchestrator/drain.ts)).
+**3. A local model writes each level, bottom-up.** Atoms first, then clusters, days and weeks. Output is validated before it is stored. Phone numbers in international format are removed before the model sees the text; Engram does not look for passwords or keys. When an old event arrives late, only its ancestors are rewritten ([`state-machine.ts`](src/orchestrator/state-machine.ts), [`drain.ts`](src/orchestrator/drain.ts)).
 
 **4. Search returns places, not snippets.** `find` combines embedding similarity with word matches. Each node's score is calibrated against its own background similarity, so a long, generic day does not win every query. Heat moves up the tree, and the agent sees which day or week to open ([`heatfind/`](src/heatfind)).
 

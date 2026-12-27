@@ -135,7 +135,7 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
       source: "claude",
       actions,
       message:
-        "In Claude Code, run: /plugin marketplace add ethangabis/engram, " +
+        "In Claude Code, run: /plugin marketplace add https://github.com/EthanGabis/ethans-engram.git, " +
         "then /plugin install engram@engram. Then re-run engram connect claude.",
       requires_user_action: true,
     };

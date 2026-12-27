@@ -57,7 +57,7 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
       source: "codex",
       actions,
       message:
-        "In Codex, run: /plugin marketplace add ethangabis/engram, " +
+        "In Codex, run: /plugin marketplace add https://github.com/EthanGabis/ethans-engram.git, " +
         "then /plugin install engram@engram. Then re-run engram connect codex.",
       requires_user_action: true,
     };

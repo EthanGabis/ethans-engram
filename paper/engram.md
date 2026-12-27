@@ -65,7 +65,7 @@ A local model, `qwen3.6:35b-a3b` with 4-bit quantization, writes the summaries f
 
 The body of an atom is not generated. Code renders it directly from the source events. The list of children under a cluster, day or week is also built by code, so a child stays reachable even if the summary above it does not mention it. The model's output must match a fixed format. For atoms, a cited event number must exist. Invalid output is retried a limited number of times. These checks catch malformed output. They do not prove that a summary is true.
 
-When an event arrives late, Engram writes only the affected part of the tree again. New events can change the clusters of the current day, so some summaries are written more than once. Text that matches known secret patterns is removed before the model sees it.
+When an event arrives late, Engram writes only the affected part of the tree again. New events can change the clusters of the current day, so some summaries are written more than once. Phone numbers in international format are replaced before the model sees the text, and so are 4- to 8-digit numbers in the previews of emails from automated senders. Engram does not search for passwords, keys or other secrets.
 
 ## 3.4 Reading
 

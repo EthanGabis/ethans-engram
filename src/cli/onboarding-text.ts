@@ -107,7 +107,7 @@ briefing; present them by name with \`AskUserQuestion\` and hide the ones they d
 | Source | How to connect | Human action required |
 |---|---|---|
 | claude | \`engram connect claude\` | In Claude Code: \`/plugin marketplace add https://github.com/EthanGabis/ethans-engram.git\` then \`/plugin install engram@engram\`. Tell you when done. |
-| codex | \`engram connect codex\` | In Codex: same marketplace add, then \`/plugin install engram@engram\`. Tell you when done. |
+| codex (reads memory only; its sessions are not imported) | \`engram connect codex\` | In Codex: same marketplace add, then \`/plugin install engram@engram\`. Tell you when done. |
 | openclaw | \`engram connect openclaw\` | Restart the OpenClaw gateway after install. |
 | git | \`engram connect git --discover\`, then \`--roots=\` with their picks | See below the table. |
 | gmail | Secret handoff below, then \`engram connect gmail\` | App Password via \`engram auth gmail\`. |
