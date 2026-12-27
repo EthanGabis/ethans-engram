@@ -5,7 +5,7 @@
 The page replays 14 real agent runs over the memories of ten fictional [RHELM](https://arxiv.org/abs/2605.31086) characters. You see each `engram` command, what came back, the answer, and in some runs a dashboard that the agent built.
 
 - **Recorded, not live.** The runs are from July and August 2026. The page makes no model calls, so you cannot type your own question.
-- **Selected, not edited.** I chose runs that ended cleanly. The text of the answers is unchanged, mistakes included. Empty events, session ids and internal notes were removed.
+- **Selected, not edited.** I chose runs that ended cleanly. The text of the answers is unchanged, mistakes included. Empty events and session ids were removed. Five runs also show notes from the program that ran the agent, for example when it asked the agent to correct an answer.
 - **Cost and token counts are from the recording.** They are the model API cost and an estimate of the memory text (characters / 4) for that one run. They are not a benchmark.
 - **Faster than real time.** A long run is compressed to 24 seconds. The page shows the real duration.
 - **The date is a cutoff.** The agent could read only memory from before the "as of" date.
