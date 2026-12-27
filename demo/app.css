@@ -59,7 +59,7 @@ body {
    .header's placement exactly. */
 #nav-frost {
   position: absolute;
-  top: var(--space-3); left: calc(var(--space-3) + var(--embed-left, 0px)); right: calc(var(--space-3) + var(--embed-right, 0px));
+  top: calc(var(--embed-safe-top, 0px) + var(--space-3)); left: calc(var(--space-3) + var(--embed-left, 0px)); right: calc(var(--space-3) + var(--embed-right, 0px));
   height: var(--topnav-height);
   border-radius: var(--glass-radius-heavy);
   z-index: 28;
@@ -179,11 +179,12 @@ html.glass-3d [data-glass]::after { opacity: 0.5; }   /* grain still reads on gl
 
 /* Floating navbar: out of flow, above the scrollers — messages and cards slide UNDER it
    and its backdrop-filter frosts them. --nav-clear is the padding the scrollers use to rest content below it. */
-/* --embed-left and --embed-right: a page that embeds the demo sets them to keep room for its own buttons in this row. */
-:root { --nav-clear: calc(var(--topnav-height) + var(--space-3) * 2); }
+/* --embed-left and --embed-right: a page that embeds the demo sets them to keep room for its own buttons in this row.
+   --embed-safe-top and --embed-safe-bottom: the parts that a phone browser's bars cover. The background goes on behind them. */
+:root { --nav-clear: calc(var(--embed-safe-top, 0px) + var(--topnav-height) + var(--space-3) * 2); }
 .header {
   position: absolute;
-  top: var(--space-3); left: calc(var(--space-3) + var(--embed-left, 0px)); right: calc(var(--space-3) + var(--embed-right, 0px));
+  top: calc(var(--embed-safe-top, 0px) + var(--space-3)); left: calc(var(--space-3) + var(--embed-left, 0px)); right: calc(var(--space-3) + var(--embed-right, 0px));
   z-index: 30;
   padding: 0 var(--space-4);
   height: var(--topnav-height);
@@ -269,7 +270,7 @@ html.glass-3d [data-glass]::after { opacity: 0.5; }   /* grain still reads on gl
 /* ── Dropdown ─────────────────────────────────────────────────────────────── */
 
 .dropdown {
-  position: absolute; top: calc(var(--topnav-height) + var(--space-4)); right: var(--space-4);
+  position: absolute; top: calc(var(--embed-safe-top, 0px) + var(--topnav-height) + var(--space-4)); right: var(--space-4);
   width: 340px; max-height: 70vh; overflow-y: auto;
   padding: var(--space-2);
   z-index: 40;
@@ -310,7 +311,7 @@ html.glass-3d [data-glass]::after { opacity: 0.5; }   /* grain still reads on gl
 /* ── Gallery ──────────────────────────────────────────────────────────────── */
 
 .gallery { flex: 1; min-height: 0; overflow-y: auto;
-  padding: calc(var(--nav-clear) + var(--space-2)) 0 var(--space-12); }
+  padding: calc(var(--nav-clear) + var(--space-2)) 0 calc(var(--space-12) + var(--embed-safe-bottom, 0px)); }
 .gallery[hidden] { display: none; }
 
 .hero { text-align: center; padding: var(--space-8) var(--space-4) var(--space-10); }
@@ -776,7 +777,7 @@ html.glass-3d .intro:hover {
 
 /* ── Composer ─────────────────────────────────────────────────────────────── */
 
-.composer { flex: 0 0 auto; padding: 0 var(--space-4) calc(var(--space-4) + var(--space-3)); }
+.composer { flex: 0 0 auto; padding: 0 var(--space-4) calc(var(--space-4) + var(--space-3) + var(--embed-safe-bottom, 0px)); }
 .composer-inner {
   max-width: min(var(--container-chat), 100%); margin: 0 auto;
   display: flex; align-items: center; gap: var(--space-2);
@@ -921,9 +922,9 @@ html.glass-3d .composer-inner:focus-within {
   .main, .main[data-split='1'] { grid-template-columns: 1fr; padding: var(--space-2) var(--space-2) 0; }
   .pane { display: none !important; }
   .hero h1 { font-size: var(--text-3xl); }
-  :root { --nav-clear: calc(var(--topnav-height) + var(--space-2) * 2); }
-  .header { top: var(--space-2); left: calc(var(--space-2) + var(--embed-left, 0px)); right: calc(var(--space-2) + var(--embed-right, 0px)); gap: var(--space-2); padding: 0 var(--space-3); }
-  #nav-frost { top: var(--space-2); left: calc(var(--space-2) + var(--embed-left, 0px)); right: calc(var(--space-2) + var(--embed-right, 0px)); }
+  :root { --nav-clear: calc(var(--embed-safe-top, 0px) + var(--topnav-height) + var(--space-2) * 2); }
+  .header { top: calc(var(--embed-safe-top, 0px) + var(--space-2)); left: calc(var(--space-2) + var(--embed-left, 0px)); right: calc(var(--space-2) + var(--embed-right, 0px)); gap: var(--space-2); padding: 0 var(--space-3); }
+  #nav-frost { top: calc(var(--embed-safe-top, 0px) + var(--space-2)); left: calc(var(--space-2) + var(--embed-left, 0px)); right: calc(var(--space-2) + var(--embed-right, 0px)); }
 }
 
 @media (max-width: 599px) {

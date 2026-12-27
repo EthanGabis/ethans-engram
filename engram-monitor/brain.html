@@ -17,11 +17,12 @@
   #atmos{position:fixed;inset:0;z-index:1;pointer-events:none;
     background:radial-gradient(70% 70% at 50% 45%, transparent 55%, rgba(1,1,9,.78) 100%)}
   /* the fractal UI surfaces INSIDE the brain as you dive in (opacity driven by textReveal) */
-  /* --embed-top and --embed-right: a page that embeds the monitor sets them to keep room for its own buttons */
-  #ui{position:fixed;inset:var(--embed-top,0px) 0 0;width:100%;height:calc(100% - var(--embed-top,0px));border:0;z-index:4;opacity:0;pointer-events:none;display:none}
+  /* --embed-top and --embed-right: a page that embeds the monitor sets them to keep room for its own buttons;
+     --embed-safe-top and --embed-safe-bottom: the parts that a phone browser's bars cover */
+  #ui{position:fixed;inset:calc(var(--embed-top,0px) + var(--embed-safe-top,0px)) 0 auto;width:100%;height:calc(100% - var(--embed-top,0px) - var(--embed-safe-top,0px) - var(--embed-safe-bottom,0px));border:0;z-index:4;opacity:0;pointer-events:none;display:none}
   #scrim{position:fixed;inset:0;z-index:3;pointer-events:none;background:#03070d;opacity:0}
   /* live build HUD — always on (outside AND inside the brain), bottom-right */
-  #hud{ white-space:nowrap; position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:8; pointer-events:none; text-align:left;
+  #hud{ white-space:nowrap; position:fixed; bottom:calc(14px + var(--embed-safe-bottom,0px)); left:50%; transform:translateX(-50%); z-index:8; pointer-events:none; text-align:left;
     font:11px ui-monospace,Menlo,monospace; color:#c4ccdb; line-height:1.9; letter-spacing:.5px;
     text-shadow:0 0 8px rgba(1,1,9,.92);
     padding:10px 17px; border-radius:11px;                                 /* glass-card label = CSS twin of glassPanel() — WHITE */
@@ -35,10 +36,10 @@
   #hud .live{ color:#ffffff; text-shadow:0 0 9px rgba(255,255,255,.75) } #hud .idle{ color:#7a828f }
   /* "ENGRAM MONITOR" title — solid white vector letters.
      NO css 3d transform (kept the canvas un-resampled = razor sharp); glow via drop-shadow only. */
-  #title{ position:fixed; top:5vh; left:0; width:100%; z-index:5; pointer-events:none; display:block;
+  #title{ position:fixed; top:calc(5vh + var(--embed-safe-top,0px)); left:0; width:100%; z-index:5; pointer-events:none; display:block;
     filter:drop-shadow(0 2px 8px rgba(0,0,0,.6)) }
   /* the way in: a real button, so it works with touch and keyboard */
-  #entry{ position:fixed; bottom:104px; left:0; right:0; z-index:8; text-align:center; pointer-events:none }
+  #entry{ position:fixed; bottom:calc(104px + var(--embed-safe-bottom,0px)); left:0; right:0; z-index:8; text-align:center; pointer-events:none }
   #enter{ pointer-events:auto; cursor:pointer; font:600 14px ui-monospace,Menlo,monospace; color:#04121a; letter-spacing:.5px;
     padding:13px 24px; border:0; border-radius:10px; background:#7ff6ff; box-shadow:0 0 26px rgba(30,252,255,.45) }
   #enter:hover{ background:#c4fbff }
@@ -47,7 +48,7 @@
   #status:empty{ display:none }
   #status{ width:fit-content; margin:0 auto 14px; padding:8px 14px; border-radius:8px; background:rgba(1,1,9,.88); max-width:min(520px,88vw); font:13px/1.55 ui-monospace,Menlo,monospace; color:#eef2fb }
   /* ── "session start" button + briefing overlay = what the agent gets injected at session start ── */
-  #briefBtn{ position:fixed; top:max(16px, calc(var(--embed-top,0px) / 2 - 10px)); right:calc(18px + var(--embed-right,0px)); z-index:8; pointer-events:auto; cursor:pointer;
+  #briefBtn{ position:fixed; top:calc(var(--embed-safe-top,0px) + max(16px, calc(var(--embed-top,0px) / 2 - 10px))); right:calc(18px + var(--embed-right,0px)); z-index:8; pointer-events:auto; cursor:pointer;
     font:11px ui-monospace,Menlo,monospace; color:#fff; letter-spacing:1px; text-transform:uppercase;
     padding:8px 14px; border-radius:9px; text-shadow:0 0 8px rgba(255,255,255,.6);
     background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),

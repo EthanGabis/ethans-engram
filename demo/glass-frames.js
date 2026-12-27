@@ -56,7 +56,7 @@ const GLUE_MARGIN = COARSE ? 1400 : 600;  // CSS px painted beyond the viewport 
 const GLUE_SLACK = COARSE ? 700 : 150;    // recenter when scroll gets this close to an edge
 const GRAIN_TILE = 100;    // CSS px — matches #grain-root background-size
 const GRAIN_ALPHA = 0.12;  // matches #grain-root opacity (multiply blend)
-const NAV_STRIP_H = 110;   // CSS px — the above-content canvas strip the navbar pane lives on
+const NAV_STRIP_H = 110;   // CSS px, plus --embed-safe-top — the above-content canvas strip the navbar pane lives on
 const NAV_PANE_ALPHA = 0.35; // navbar pane transparency. At 0.65 a dark headline kept only
                              // ~1/3 contrast under the bright refraction — mathematically
                              // ghosting, perceptually invisible. The pane is the TINT over
@@ -1005,20 +1005,23 @@ export function startGlassFrames(fixedCanvas, getSources) {
   document.documentElement.appendChild(lvhProbe);
   let maxInnerH = 0;
   function viewportH() {
+    if (window.parent !== window) return window.innerHeight;   // in a frame there are no browser bars, and lvh is not the frame's height
     maxInnerH = Math.max(maxInnerH, window.innerHeight, document.documentElement.clientHeight);
     return lvhProbe.offsetHeight || maxInnerH;
   }
 
-  let lastW = -1, lastH = -1;
+  const navStripH = () => NAV_STRIP_H + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--embed-safe-top')) || 0);
+  let lastW = -1, lastH = -1, lastNavH = -1;
   function resize() {
     W = window.innerWidth;
     H = viewportH();
     const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
     // The bar-animation resize storm lands here and leaves as a no-op: W, H and dpr are
     // all invariant under browser-chrome movement now.
-    if (W === lastW && H === lastH && nextDpr === dpr) return;
+    const navH = navStripH();
+    if (W === lastW && H === lastH && navH === lastNavH && nextDpr === dpr) return;
     const dprChanged = nextDpr !== dpr;
-    lastW = W; lastH = H;
+    lastW = W; lastH = H; lastNavH = navH;
     dpr = nextDpr;
     // ONE number for the viewport height, published to CSS. The fluid layer, the grain and
     // this canvas must all agree exactly: the shader samples the backdrop as
@@ -1033,9 +1036,9 @@ export function startGlassFrames(fixedCanvas, getSources) {
     fixedCanvas.style.height = H + 'px';
     if (navCtx) {
       navCtx.canvas.width = Math.round(W * dpr);
-      navCtx.canvas.height = Math.round(NAV_STRIP_H * dpr);
+      navCtx.canvas.height = Math.round(navH * dpr);
       navCtx.canvas.style.width = W + 'px';
-      navCtx.canvas.style.height = NAV_STRIP_H + 'px';
+      navCtx.canvas.style.height = navH + 'px';
     }
     viewRect.right = W; viewRect.bottom = H;
     // Only a dpr change forces glued backing stores to re-scale; W/H changes reach them
