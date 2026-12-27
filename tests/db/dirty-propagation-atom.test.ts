@@ -162,7 +162,7 @@ describe("cascadeDirty: new raw event inside existing atom range → DELETE atom
     expect(getState(db, atomCoord)).toBe("done");
 
     const newEvent = makeClaudeEvent(BASE_TS + 300);
-    cascadeDirty(db, newEvent, true);
+    cascadeDirty(db, newEvent);
 
     const surviving = db
       .query(`SELECT * FROM legos WHERE coord = ?`)
@@ -200,7 +200,7 @@ describe("cascadeDirty: new raw event inside existing atom range → DELETE atom
     upsertLego(db, makeAtomLego(atomStart, atomEnd, "done", [1]));
 
     const newEvent = makeClaudeEvent(BASE_TS + 200);
-    const dirtied = cascadeDirty(db, newEvent, true);
+    const dirtied = cascadeDirty(db, newEvent);
 
     expect(dirtied).toContain(atomCoord);
   });
@@ -222,7 +222,7 @@ describe("cascadeDirty: full cascade integration — atom deleted, day dirtied",
     upsertLego(db, makeDayLego(BASE_TS, "done"));
 
     const newEvent = makeClaudeEvent(BASE_TS + 30);
-    cascadeDirty(db, newEvent, true);
+    cascadeDirty(db, newEvent);
 
     // Atom is deleted.
     const atomRow = db.query(`SELECT * FROM legos WHERE coord = ?`).get(atomCoord) as any;

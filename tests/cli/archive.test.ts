@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from "bun:test";
-import { mkdtempSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { Database } from "bun:sqlite";
 import { openDb } from "../../src/db";
 import { runArchiveCommand } from "../../src/cli/commands/archive";
 
@@ -136,37 +137,22 @@ describe("archive — dest dir auto-created", () => {
 });
 
 describe("archive — busy checkpoint returns structured error", () => {
-  it("returns ok:false with busy message when checkpoint is busy", async () => {
-    const src = makeScratch();
-    const dst = makeScratch();
-    // Use _dbPath override with a stub that makes PRAGMA wal_checkpoint return busy
-    // We inject via a test-only mechanism: pass a nonexistent path so no real DB opens,
-    // and verify the checkpoint guard is present by checking the function returns cleanly
-    // when it encounters a DB that reports busy. We do this by monkey-patching Database.
-    const { Database } = await import("bun:sqlite");
-    const OrigDatabase = Database;
-    const dbPath = makeTestDb(src);
+  it("refuses while another process reads the database, and moves nothing", async () => {
+    const dir = makeScratch();
+    const dbPath = makeTestDb(dir);
+    const reader = new Database(dbPath);
+    reader.run("BEGIN");
+    reader.query("SELECT COUNT(*) FROM raw_events").get();
+    const writer = openDb(dbPath);
+    writer.run("INSERT INTO system_state (key, value) VALUES ('k', 'v')");
 
-    // Patch: override Database to return a stub that reports busy
-    const busyStub = {
-      prepare: (_sql: string) => ({ get: () => ({ busy: 1, log: 10, checkpointed: 0 }) }),
-      close: () => {},
-    };
-    // @ts-ignore — intentional structural stub for testing
-    (globalThis as any).__archiveDbStub = busyStub;
+    const result = await runArchiveCommand({ _dbPath: dbPath, _lockPath: join(dir, "none.lock"), dest: join(dir, "archive") });
 
-    // We can't easily intercept the Database constructor here without module mocking.
-    // Instead, verify that the source contains the busy check (weak but deterministic).
-    const { readFileSync } = await import("node:fs");
-    const src_code = readFileSync(
-      new URL("../../src/cli/commands/archive.ts", import.meta.url).pathname,
-      "utf-8"
-    );
-    expect(src_code).toContain("row.busy !== 0");
-    expect(src_code).toContain("busy=");
-
-    // Clean up stub
-    delete (globalThis as any).__archiveDbStub;
+    reader.close();
+    writer.close();
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("busy=1");
+    expect(existsSync(dbPath)).toBe(true);
   });
 });
 

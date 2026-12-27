@@ -22,7 +22,6 @@ import {
   defaultVerifySpawn,
   verifyAdapter,
 } from "../../cli/commands/connect/types";
-import { detectGit } from "./detect";
 import { discoverGitRoots } from "./discovery";
 
 const HELP_TEXT = `engram connect git

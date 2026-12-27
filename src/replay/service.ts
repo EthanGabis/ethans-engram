@@ -49,7 +49,7 @@ import { DAY_SYSTEM_PROMPT, buildDayUserPrompt } from "../narrate/day-prompt";
 import { WEEK_SYSTEM_PROMPT, buildWeekUserPrompt } from "../narrate/week-prompt";
 import { callOllamaForGrain } from "../narrate/ollama-json";
 import { stripGeneratedNoise } from "../narrate/script-sanitize";
-import { parseStrictJson, validateHeadline, validateExampleEcho, type LengthBounds, type ValidationFailure } from "../narrate/validate";
+import { parseStrictJson, validateHeadline, validateExampleEcho, type ValidationFailure } from "../narrate/validate";
 // Feedback text for a retry; it works for every grain.
 import { buildRetryFeedback } from "../narrate/atom-prompt";
 
@@ -277,16 +277,6 @@ function sourcePointers(events: Event[]): { files: string[]; uuids: string[] } {
   return { files: [...files], uuids };
 }
 
-// ---------------------------------------------------------------------------
-// Length bounds per non-atom grain.
-// ---------------------------------------------------------------------------
-
-const GRAIN_LENGTH_BOUNDS: Record<Exclude<Grain, "atom" | "subject">, LengthBounds> = {
-  session: { summaryMax: 800,  totalMax: 3000 },
-  day:     { summaryMax: 1500, totalMax: 6000 },
-  week:    { summaryMax: 2000, totalMax: 8000 },
-};
-
 /**
  * Count the number of `#N ` prefixed items in a rendered timeline string.
  * Each item line starts with `#N ` (cite prefix). Used to derive itemCount
@@ -348,7 +338,6 @@ export async function defaultNarrate(req: NarrateRequest): Promise<NarrateRespon
   let attempts = 0;
   let userToUse = user;
   const itemCount = countItems(req.timeline);
-  const bounds = GRAIN_LENGTH_BOUNDS[req.grain];
   while (true) {
     const callT0 = Date.now();
     const outcome = await callOllamaForGrain(system, userToUse, { traceCtx: { coord: req.coord, grain: req.grain } });

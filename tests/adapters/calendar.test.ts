@@ -1,7 +1,7 @@
 // Tests for the calendar adapter (scripts/adapters/calendar.ts).
 // Uses inline iCal fixtures — no fixture files needed.
 
-import { describe, expect, test, beforeEach, afterEach, mock } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { parseIcal } from "../../src/connectors/calendar/adapter";
 

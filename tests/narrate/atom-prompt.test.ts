@@ -1,6 +1,4 @@
 import { describe, test, expect } from "bun:test";
-import { readFileSync } from "fs";
-import { join } from "path";
 import { ATOM_SYSTEM_PROMPT, buildAtomUserPrompt, buildRetryFeedback } from "../../src/narrate/atom-prompt";
 import type { UserIdentity } from "../../src/types";
 

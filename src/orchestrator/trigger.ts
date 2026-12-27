@@ -84,19 +84,18 @@ export function triggerOrchestrate(
   if (debounceStartTs === null) {
     debounceStartTs = now;
     if (maxWaitTimer) clearTimeout(maxWaitTimer);
-    maxWaitTimer = setTimeout(() => fireOrchestrate(db, narrate, opts, "max-wait"), maxWaitMs());
+    maxWaitTimer = setTimeout(() => fireOrchestrate(db, narrate, opts), maxWaitMs());
   }
 
   // Reset quiet timer on every event arrival
   if (pendingTimer) clearTimeout(pendingTimer);
-  pendingTimer = setTimeout(() => fireOrchestrate(db, narrate, opts, "quiet"), quietMs());
+  pendingTimer = setTimeout(() => fireOrchestrate(db, narrate, opts), quietMs());
 }
 
 async function fireOrchestrate(
   db: Database,
   narrate: NarrateFn,
   opts: OrchestrateOptions,
-  _reason: "quiet" | "max-wait",
 ): Promise<void> {
   // Clear both timers atomically — the OTHER one might fire while we're draining
   if (pendingTimer) { clearTimeout(pendingTimer); pendingTimer = null; }

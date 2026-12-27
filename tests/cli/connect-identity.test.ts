@@ -505,7 +505,7 @@ describe("git connect identity seeding: no repos configured", () => {
     makeGitConfig(home, []);
 
     const db = makeDb();
-    const res = await runConnect({
+    await runConnect({
       source: "git",
       home,
       db,

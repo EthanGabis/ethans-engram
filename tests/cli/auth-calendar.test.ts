@@ -147,7 +147,7 @@ test("auth calendar — timeout does not write creds", async () => {
   const { runAuthCalendar } = await import("../../src/cli/commands/auth");
 
   // Simulate AbortError (timeout)
-  const fetchFn = async (_url: string, init?: RequestInit): Promise<Response> => {
+  const fetchFn = async (_url: string): Promise<Response> => {
     const err = new Error("fetch timed out");
     err.name = "TimeoutError";
     throw err;

@@ -4,7 +4,7 @@
 import { describe, it, expect } from "bun:test";
 import { openDb, insertEvent, getRawEvents, getRawEventsForDisplay, dbCoverage, upsertLego } from "../../src/db";
 import { buildCompactLegoView } from "../../src/cli/compact-view";
-import type { Event, Lego } from "../../src/types";
+import type { Lego } from "../../src/types";
 
 function makeDb() {
   return openDb(":memory:");

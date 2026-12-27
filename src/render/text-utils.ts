@@ -46,6 +46,3 @@ export function clean(s: string): string {
 export const USER_CHARS = 320;
 export const AGENT_CHARS = 460;
 
-// Engram-source rollup row content can be much larger (the day's full
-// narrative), so it needs a bigger budget than session/event rows.
-export const ROLLUP_CHARS = 600;

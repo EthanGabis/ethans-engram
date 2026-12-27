@@ -341,7 +341,6 @@ describe("replay() dirtyOnly across grains", () => {
     // has non-empty priorText when we rebuild (prev + parent).
     // Use BASE_TS offsets so parentCoordOf(session) → real dayCoord, and
     // getPrevLego finds the prior session by end_ts ordering.
-    const dayStart = Math.floor(BASE_TS / 86400) * 86400;
     const prevSessionEnd = BASE_TS - 3600; // 1h before dirty session starts
     seedLego(db, {
       coord: "S-prev-session",

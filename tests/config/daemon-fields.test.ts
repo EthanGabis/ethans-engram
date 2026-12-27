@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import type { EngramConfig } from "../../src/config";
-import { getDaemonConfig, loadConfig, resetConfigCache } from "../../src/config";
+import { getDaemonConfig, resetConfigCache } from "../../src/config";
 
 describe("daemon + calendar config fields", () => {
   beforeEach(() => resetConfigCache());

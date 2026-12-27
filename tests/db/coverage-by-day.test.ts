@@ -4,7 +4,6 @@
 import { describe, it, expect } from "bun:test";
 import { openDb, insertEvent, dbCoverageByDay } from "../../src/db";
 import { dayCoord } from "../../src/grouper/day";
-import type { Event } from "../../src/types";
 
 function makeDb() {
   return openDb(":memory:");

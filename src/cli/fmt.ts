@@ -2,7 +2,7 @@
 // when stdout is a terminal; flat JSON when piped.
 
 import type { Lego, Subject } from "../types";
-import type { RawEventRow, SearchHit, SubjectCount } from "../db";
+import type { RawEventRow, SubjectCount } from "../db";
 import { fmtLocal, fmtAgo, nowSeconds } from "../clock";
 import type { CompactLegoView } from "./compact-view";
 import type { EventDrilldownView } from "./event-view";

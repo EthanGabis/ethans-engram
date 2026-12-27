@@ -14,7 +14,6 @@ function resolveTZ(): string {
   if (process.env.ENGRAM_TZ) return process.env.ENGRAM_TZ;
   try {
     // require() avoids a circular ESM dependency (config does not import clock).
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { loadConfig } = require("./config") as typeof import("./config");
     const tz = loadConfig().user.timezone;
     if (tz) return tz;

@@ -127,25 +127,6 @@ function extractTextFromContent(content: unknown): string {
   return parts.join("\n");
 }
 
-function extractToolUses(
-  content: unknown,
-): Array<{ name: string; input: unknown; id: string }> {
-  if (!Array.isArray(content)) return [];
-  const out: Array<{ name: string; input: unknown; id: string }> = [];
-  for (const block of content) {
-    if (!block || typeof block !== "object") continue;
-    const b = block as Record<string, unknown>;
-    if (b.type === "tool_use") {
-      out.push({
-        name: String(b.name ?? "unknown"),
-        input: b.input ?? {},
-        id: String(b.id ?? ""),
-      });
-    }
-  }
-  return out;
-}
-
 function baseSubjects(line: any, modelName?: string, userActor?: string): Subject[] {
   const subjects: Subject[] = [];
   if (line.sessionId) {
@@ -269,6 +250,3 @@ export const claudeIngestor: Ingestor = {
     return events;
   },
 };
-
-// Kept for reference; not invoked in MVP.
-void extractToolUses;

@@ -106,7 +106,6 @@ export function parseIcal(
 
   for (const entry of Object.values(parsed)) {
     if ((entry as { type?: string }).type !== "VEVENT") continue;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const ev = entry as any;
 
     // I10: Skip entire event if STATUS:CANCELLED

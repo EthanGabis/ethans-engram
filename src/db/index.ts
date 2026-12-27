@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { homedir } from "node:os";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import type { Event, Lego, Subject } from "../types";
 import { dayCoord, dayCoordToTsRange } from "../grouper/day";
@@ -293,7 +293,7 @@ export function deleteAtomLegoCoveringEventTs(db: Database, ts: number): string 
  *
  * Used only with ENGRAM_ORCHESTRATOR=0. The orchestrator uses `onEventInserted` instead.
  */
-export function cascadeDirty(db: Database, event: Event, _wasInserted: boolean): string[] {
+export function cascadeDirty(db: Database, event: Event): string[] {
   const dirtied: string[] = [];
   const ts = event.ts;
 
@@ -439,7 +439,7 @@ export function insertEvent(db: Database, event: Event, opts: { cascade?: boolea
         // in ensurePendingAtomForEvent (matches production detectAtoms).
         dirtied = orchestratorOnEventInserted(db, { ...event, id: eventId });
       } else {
-        dirtied = cascadeDirty(db, event, wasInserted);
+        dirtied = cascadeDirty(db, event);
       }
     }
 

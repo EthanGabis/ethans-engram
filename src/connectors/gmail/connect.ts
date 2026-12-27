@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { updateConfig, loadConfig, saveConfig } from "../../config";
+import { updateConfig, loadConfig } from "../../config";
 import { nowSeconds } from "../../clock";
 import {
   getUserIdentity,

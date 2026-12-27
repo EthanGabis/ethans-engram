@@ -14,7 +14,6 @@ import { Database } from "bun:sqlite";
 import {
   headlineOf,
   estTok,
-  buildFocusTree,
   frontierFill,
   renderTreeView,
   type FrontierNode,

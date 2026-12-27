@@ -10,7 +10,6 @@ import {
   openDb,
   upsertLego,
   naturalKey,
-  type RawEventRow,
 } from "../../src/db/index";
 import {
   buildTimelineForGrain,

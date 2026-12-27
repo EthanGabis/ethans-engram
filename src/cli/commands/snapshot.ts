@@ -13,9 +13,6 @@
 
 import { runningDaemonPid } from "../../daemon-lock";
 import type { Database } from "bun:sqlite";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import type { Lego } from "../../types";
 import {
   getLatestLego,

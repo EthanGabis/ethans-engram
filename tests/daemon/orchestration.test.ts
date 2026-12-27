@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { openDb, getLastPollTs } from "../../src/db";
 import { DEFAULT_CONFIG, type EngramConfig } from "../../src/config";
-import { clearSimulatedTime, nowSeconds } from "../../src/clock";
+import { clearSimulatedTime } from "../../src/clock";
 import { runDaemon, type SpawnFn, type ReplayFn, type SpawnedAdapter, type SourceName } from "../../scripts/daemon";
 import { replay, type NarrateFn, type NarrateResponse } from "../../src/replay/service";
 import type { ReplayResult } from "../../src/replay/service";
@@ -478,7 +478,7 @@ describe("runDaemon — parallel live fanout", () => {
     let releaseAll!: () => void;
     const allReleased = new Promise<void>((r) => (releaseAll = r));
 
-    const spawnFn: SpawnFn = (source) => {
+    const spawnFn: SpawnFn = () => {
       spawnCount += 1;
       async function* iter(): AsyncGenerator<string> {
         // Yield nothing, but hold until release so the lines iter stays pending.

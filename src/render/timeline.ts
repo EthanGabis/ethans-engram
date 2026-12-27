@@ -11,7 +11,7 @@
 import type { Event, UserIdentity } from "../types";
 import { fmtLocalHM, getTZ } from "../clock";
 import { connectorMap } from "../connectors";
-import { trim, clean, ROLLUP_CHARS, resolveJournalKeeper } from "./text-utils";
+import { trim, clean, resolveJournalKeeper } from "./text-utils";
 
 export interface RenderContext {
   user?: UserIdentity;
@@ -109,9 +109,6 @@ const engramRenderer: Renderer = (e, _ctx) => {
   // when an agent drills down from a parent narration.
   return text;
 };
-
-// Every renderer writes a full sentence, so rows have no `{source} {type}` prefix.
-const SOURCE_HIDDEN_IN_ROW = new Set<string>(["engram"]);
 
 const agentRenderer: Renderer = (e, _ctx) => {
   // The grouper already drops agent_read events; this is a second check.

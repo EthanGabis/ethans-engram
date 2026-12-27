@@ -53,13 +53,11 @@ function phoneVariants(phone: string | undefined | null): string[] {
   // digits for the subscriber number (heuristic but avoids mangling short
   // numbers). We take the LONGEST CC match (3 > 2 > 1) so e.g. 972 beats 97.
   for (const ccLen of [3, 2, 1]) {
-    const cc = digits.slice(0, ccLen);
     const subscriber = digits.slice(ccLen);
     if (subscriber.length >= 7 && subscriber.length <= 12) {
       variants.push(`0${subscriber}`);
       break; // only one national form — longest CC wins
     }
-    void cc; // appease linter
   }
 
   // Sort longest-first so the +prefix form is tried before the bare digits

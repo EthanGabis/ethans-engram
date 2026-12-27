@@ -6,7 +6,7 @@
 // redact(). displayCoord / redact / embed are injectable so this unit-tests without a full prod DB.
 
 import type { Database } from "bun:sqlite";
-import { embed as realEmbed, ollamaReachable } from "./embed.ts";
+import { embed as realEmbed } from "./embed.ts";
 import { p as scoreP } from "./baseline.ts";
 import { select } from "./select.ts";
 import { chunkText } from "./chunk.ts";
