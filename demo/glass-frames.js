@@ -1,132 +1,68 @@
-// glass-frames.js — the panel material: WebGL2 refraction through rounded-rect SDFs.
-//
-// WHY THIS AND NOT A 3D SCENE: canvasui's Glass Object is built to float ONE hero object in
-// a studio (perspective camera, orbit controls, PMREM room, model auto-fit). Bending it into
-// a 2D panel material meant supplying pixel-aligned camera math, per-panel geometry, clipping
-// planes and scroll sync — each of which produced its own bug. Panels are rectangles; the
-// honest tool is a shader that refracts the page's own backdrop through rounded-rect SDFs.
-// (Glass Object stays in demo/glass-object.js for the gallery hero mark, its actual use case.)
-//
-// What makes it read as GLASS and not a blur:
-//   • the bevel bends the backdrop outward (real ior-style displacement, ~22px at the rim)
-//   • chromatic dispersion — R and B split apart along the bevel
-//   • the interior is a subtle lens: slightly magnified, sharper and more saturated than the
-//     page shows the same fluid, as if the pane focuses what's behind it
-//   • fresnel rim + a directional bevel light from the upper-left + a specular gleam
-//   • a cool-white veil toward the centre so text stays legible
-//
-// ── GLUED ARCHITECTURE (v32) ─────────────────────────────────────────────────
-// A fixed fullscreen canvas can never track a compositor-threaded scroll: the DOM moves the
-// same vsync, the canvas repaints from getBoundingClientRect one BeginMainFrame later (a hard
-// ≥1-frame offset at momentum speed), and the macOS rubber-band translation is INVISIBLE to
-// JS entirely — panes floating 90px off their frames mid-bounce.
-// So the glass is split by scroll context:
-//   • #glass-layer (fixed, z1, under the grain): panels with no scrollable ancestor —
-//     header, composer, dashboard pane. These can't lag; behavior identical to before.
-//   • one GLUED canvas injected INSIDE each scroller (.gallery, #thread): absolutely
-//     positioned in content space, z-index:-1 (paints in #app's negative layer: above the
-//     page background, below all content), sized to the viewport + GLUE_MARGIN each side,
-//     repositioned+repainted only when the scroll leaves that window. The COMPOSITOR moves
-//     it with the content — zero offset at any scroll speed, and the rubber-band bounce
-//     carries it too. Panel geometry is measured RELATIVE to the canvas, which makes it
-//     scroll-invariant; only the texture-sampling origin (uOrigin) changes with scroll.
-//   • Glued canvases sit above the fixed #grain-root, so the shader reapplies the grain
-//     film itself (same multiply math as the DOM layer) to keep panes identical.
-//
-// THE TEXTURE PATH (what the panes refract): white base + each fluid layer at its live
-// crossfade opacity, downscaled to texScale and gaussian-blurred. Two implementations of the
-// SAME math per context:
-//   • GPU (default): upload fluid canvases → downsample → separable two-pass gaussian →
-//     source-over composite, all in that context. Same σ (blurCss·scratch/W, same rounding),
-//     same transparent-outside edge falloff as ctx.filter, same min(1, opacity·alphaBoost).
-//   • CPU (fallback + A/B reference): the original canvas-filter path, verbatim. Any GL
-//     failure drops to it silently — a white page is the one unacceptable failure.
-// The SDF pass renders only when inputs changed: texture tick (~15fps), panel geometry, or
-// scroll origin. The check runs every rAF, so nothing ever trails.
+// glass-frames.js: the glass panels. A WebGL2 shader draws the page's own background, refracted,
+// inside rounded rectangles.
+// The canvas and the scroll: a fixed canvas follows a scroll at least one frame late, because the
+// compositor moves the content before JavaScript runs. So there is one canvas per scroll context:
+// - #glass-layer, fixed, for panels that do not scroll.
+// - a strip above the content, for the header.
+// - one "glued" canvas inside each scroller, as part of its content, so that the compositor moves
+//   glass and text together. It covers the viewport and GLUE_MARGIN on each side, and is moved and
+//   drawn again only near its edge. Panel positions are relative to the canvas; only the origin for
+//   the background texture changes with the scroll.
+// The background texture: white, plus the fluid canvas at its live opacity, made smaller and
+// blurred. This runs on the GPU, or with the 2D canvas filter when the GPU path fails. Both use the
+// same blur.
+// The glass is drawn only when the texture, a panel or the scroll origin changed.
 
 const MAX = 24;
-// iOS momentum scroll runs on the COMPOSITOR: JS sees the scroll position late and in
-// big steps, so a fling can cross hundreds of px between rAF ticks. The desktop numbers
-// (600/150) assume per-frame tracking via the wheel glide; on touch they let the canvas
-// edge creep into view mid-fling — a grey band cutting across the cards. Touch gets
-// a window deep enough that a late update still recenters before the edge shows; on a
-// phone the whole gallery usually FITS in one canvas (ch + 2800), where no edge exists.
+// A fling on a touch screen can scroll hundreds of pixels between two frames. With the desktop
+// margins the edge of the canvas becomes visible, so touch devices get a larger window.
 const COARSE = matchMedia('(pointer: coarse)').matches;
-const GLUE_MARGIN = COARSE ? 1400 : 600;  // CSS px painted beyond the viewport each side
-const GLUE_SLACK = COARSE ? 700 : 150;    // recenter when scroll gets this close to an edge
-const GRAIN_TILE = 100;    // CSS px — matches #grain-root background-size
-const GRAIN_ALPHA = 0.12;  // matches #grain-root opacity (multiply blend)
-const NAV_STRIP_H = 110;   // CSS px, plus --embed-safe-top — the above-content canvas strip the navbar pane lives on
-const NAV_PANE_ALPHA = 0.35; // navbar pane transparency. At 0.65 a dark headline kept only
-                             // ~1/3 contrast under the bright refraction — mathematically
-                             // ghosting, perceptually invisible. The pane is the TINT over
-                             // the frost, not the body.
+const GLUE_MARGIN = COARSE ? 1400 : 600;  // CSS px on each side of the viewport
+const GLUE_SLACK = COARSE ? 700 : 150;    // CSS px from the edge at which the window moves
+const GRAIN_TILE = 100;    // CSS px, the background-size of #grain-root
+const GRAIN_ALPHA = 0.12;  // the opacity of #grain-root
+const NAV_STRIP_H = 110;   // CSS px, without --embed-safe-top
+const NAV_PANE_ALPHA = 0.35; // low, so that the header does not hide the blurred content below it
 
-// All lengths in CSS px (multiplied by devicePixelRatio at upload).
-// Values were tuned live by eye: pure refraction —
-// wide bevel, no veil, no rim lighting, colour turned all the way up so the pane
-// visibly condenses the fluid behind it. (A 0.10 base wash in the shader still keeps
-// text legible; `veil` only adds on top of it.)
+// Lengths are in CSS px. The upload multiplies them by the pixel ratio.
 const FRAME = {
-  bevel: 26,        // px band where the surface curves away
-  refract: 22,      // px the backdrop shifts at the very edge
-  dispersion: 3.5,  // px of R/B separation at the rim
-  lens: 0.027,      // interior magnification (fraction toward panel centre)
-  veil: 0,          // no extra wash — the glass stays vivid
-  saturation: 2,    // interior colour boost — the pane "condenses" what's behind it
-  edgeLight: 0,     // no lit bevel
-  fresnel: 0.15,    // slight rim lift
-  gleam: 0.08,      // the faintest specular breath
-  blurCss: 13,      // backdrop blur inside the glass; the page shows 16 — slightly clearer
-  alphaBoost: 2.5,  // fluid fully present through the pane
-  lightDir: [0.921, 0.391],  // to-light, y-down screen space (barely used at these settings)
-  // VISUAL BASELINE: this texScale + the paintBackdrop look is
-  // what he approved. Two "cheap blur" replacements (single down→up resample; mip chain)
-  // both read pixelated through the glass and were reverted. The GPU gaussian reproduces
-  // the exact same math — do NOT swap in approximations that change σ or resolution.
+  bevel: 26,        // width of the curved edge
+  refract: 22,      // shift of the background at the edge
+  dispersion: 3.5,  // distance between red and blue at the edge
+  lens: 0.027,      // magnification of the interior
+  veil: 0,          // extra white wash; the shader always adds 0.10 to keep text readable
+  saturation: 2,
+  edgeLight: 0,
+  fresnel: 0.15,
+  gleam: 0.08,
+  blurCss: 13,      // the page itself uses 16px
+  alphaBoost: 2.5,
+  lightDir: [0.921, 0.391],  // towards the light, with y down
+  // Lower values look pixelated through the glass.
   texScale: 0.3,
-  // Texture repaints every texEveryNFrames·2 rAFs. 1 ≈ 30fps pane interiors at 60Hz —
-  // retried 2026-07-29 AFTER the crossfade retirement + scissored draws bought the
-  // headroom (the first 30fps attempt, before those, made the page laggy: every tick
-  // also redraws every canvas, then still fullscreen passes). If it chokes again, 2.
+  // The texture is updated every 2 * texEveryNFrames frames at 60 Hz. A higher value costs less.
   texEveryNFrames: 1,
 
-  // ── Hover tilt (elements marked [data-tilt]) ──
-  // The slab leans back INTO the wallpaper under the cursor, and the cursor becomes the
-  // light source. Every term is gated on the hover ramp, so the resting look — the locked
-  // values above — is untouched. Tune these; they are the whole feel.
-  // Geometry has to be STRONG or the two halves stop reading as one object: tilted text
-  // shows a few degrees instantly (fine detail), while the same few degrees move a big
-  // rounded rect's silhouette about 4px, which nobody sees — the frame then looks static
-  // under moving content. A tighter perspective is what buys the silhouette real travel
-  // (12°/620px ≈ 19px at the leading edge, ~5× the old 7°/900px).
-  // THE LEAN MUST FIT IN THE GUTTER. The grid gap is 16px, so a card may travel at most
-  // ~8px past its own box before it collides with its neighbour — and a rounded pane
-  // intruding into a flat one reads as a rendering fault, not as depth. Near-edge travel is
-  // x·cos(θ)/(1 − (x·cos(θ)·sin(θ) + z)/P): at 11° with NO lift that is 7.8px, just inside.
-  // The forward `translateZ` was the expensive part (it grows the whole card, ~13px of
-  // travel at 12°/+14) — dropped to 0. The corner under the cursor still comes toward you;
-  // it is a see-saw about the centre now rather than the whole slab advancing. Raising
-  // tiltDeg or tiltLift again means widening `.grid { gap }` to match.
-  tiltDeg: 11,         // lean at the corners, degrees
-  tiltPersp: 620,      // CSS px; written verbatim into the DOM transform so both agree
-  tiltLift: 0,         // translateZ while hovered — POSITIVE grows the slab into its
-                       // neighbours' gutters; negative sinks it into the wallpaper
-  // NO extra lighting terms: the hovered pane keeps exactly the fresnel/gleam/rim
-  // above, and the only thing hover changes is the DIRECTION they are lit from, which swings
-  // to the cursor. An added specular layer read as a lamp switching on and was cut.
-  tiltShade: 0.34,     // how hard the edge turned AWAY from the cursor darkens
-  tiltEase: 14,        // approach rate /s while hovering — how fast it follows the cursor
-  tiltEaseOut: 4,      // approach rate /s on RELEASE — lower = gentler settle (τ = 1/rate,
-                       // so 4 ≈ 250ms per e-fold, ~0.9s to visually flat)
+  // Hover tilt, for elements with [data-tilt].
+  // The tilt must fit in the gap of the grid. A card may move at most half of the gap (12px) past
+  // its own box, or it covers its neighbour. At 11 degrees without lift the near edge moves 7.8px:
+  // x·cos(θ) / (1 − (x·cos(θ)·sin(θ) + z) / P). A larger tiltDeg or tiltLift needs a larger gap in
+  // `.grid`.
+  tiltDeg: 11,         // degrees at the corners
+  tiltPersp: 620,      // CSS px, also used in the CSS transform
+  tiltLift: 0,         // translateZ; a positive value makes the card larger
+  // Hover adds no light. It only changes the direction of the light, towards the cursor.
+  tiltShade: 0.34,     // how much the edge away from the cursor darkens
+  tiltEase: 14,        // approach rate per second while the cursor is on the card
+  tiltEaseOut: 4,      // the same after the cursor leaves
 };
 
 const VERT = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
 
-// p is CANVAS-LOCAL top-left px. uOrigin = the canvas's viewport position (device px) —
-// (0,0) for the fixed canvas, live scroll position for glued ones. The backdrop texture
-// always represents the full viewport (uViewRes), so sampling adds the origin back.
+// p is in pixels of the canvas, from the top left. uOrigin is the position of the canvas in the
+// viewport: (0,0) for a fixed canvas, the scroll position for a glued one. The texture covers the
+// whole viewport.
 const FRAG = `#version 300 es
 precision highp float;
 out vec4 o;
@@ -146,22 +82,14 @@ uniform float uBevel, uRefr, uDisp, uLens, uVeil, uSat;
 uniform float uEdge, uFres, uGleam;
 uniform vec2 uLight;
 
-// ── Hover tilt ───────────────────────────────────────────────────────────────
-// ONE panel at a time leans back into the wallpaper. uTiltH is the same projective
-// transform CSS is applying to that element's DOM box (perspective → translateZ →
-// rotateX → rotateY), so the pane's silhouette and the text on top of it agree exactly
-// instead of drifting apart. uTiltInvH inverse-projects each fragment back onto the
-// tilted plane, which is what makes the SDF, the bevel and the refraction all tilt.
-// uTiltRot is the rotation alone, for normals. Every term is gated by uTiltAmt, so at
-// rest (uTiltIdx = -1) this shader is byte-identical to the untilted one.
-// TWO slots, not one: [0] is the pane under the cursor, [1] is the pane you just left,
-// still easing back to flat. With a single slot, moving between two cards in the grid
-// snapped the old one from 11° to 0 in one frame — the only abrupt thing left in the
-// interaction. Unused slots MUST be uploaded as -1; an unset int uniform reads 0 and
-// would claim panel 0.
+// ── Hover tilt ──
+// uTiltH is the projection that CSS applies to the element, so glass and text agree. uTiltInvH maps
+// a fragment back to the plane of the panel, and uTiltRot turns the normals. There are two slots:
+// [0] is the panel under the cursor, [1] the one that the cursor left, which moves back to flat. An
+// unused slot must be -1, because an unset uniform is 0 and would select panel 0.
 uniform int uTiltIdx[2];
 uniform mat3 uTiltH[2], uTiltInvH[2], uTiltRot[2];
-uniform vec2 uTiltDir[2];  // cursor offset from the panel centre = where the light comes from
+uniform vec2 uTiltDir[2];  // from the centre of the panel to the cursor
 uniform float uTiltAmt[2];
 uniform float uTiltShade;
 
@@ -171,8 +99,7 @@ float sdBox(vec2 p, vec2 b, float r){
 }
 vec3 bg(vec2 px){ return texture(uTex, clamp((px + uOrigin)/uViewRes, 0.0, 1.0)).rgb; }
 
-// Screen offset (from the panel centre) → the point on the panel's own plane.
-// Which tilt slot owns this panel, or -1 for a flat one.
+// The tilt slot of a panel, or -1.
 int tiltSlot(int i){
   if (i == uTiltIdx[0]) return 0;
   if (i == uTiltIdx[1]) return 1;
@@ -182,13 +109,12 @@ vec2 toLocal(int s, vec2 rel, out bool ok){
   ok = true;
   if (s >= 0){
     vec3 q = uTiltInvH[s] * vec3(rel, 1.0);
-    if (q.z < 1e-4){ ok = false; return rel; }   // behind the camera at absurd angles
+    if (q.z < 1e-4){ ok = false; return rel; }   // behind the camera
     return q.xy / q.z;
   }
   return rel;
 }
-// …and back again, so a refraction computed in the glass's own space lands in the right
-// place on the backdrop.
+// From the plane of the panel back to the screen.
 vec2 toScreen(int s, vec2 loc){
   if (s >= 0){
     vec3 q = uTiltH[s] * vec3(loc, 1.0);
@@ -198,12 +124,9 @@ vec2 toScreen(int s, vec2 loc){
 }
 
 void main(){
-  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);   // top-left origin, y down
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);   // from the top left, y down
 
-  // Nearest-silhouette wins, EXCEPT the tilted pane, which is physically in front: the
-  // hover pulls it toward the viewer and grows it, so it overlaps its neighbours' boxes.
-  // Without this the shader would keep picking whichever rounded rect happened to be
-  // closer and a neighbour would paint straight over the card under the cursor.
+  // The nearest panel wins, but a tilted panel is in front: it can cover its neighbours.
   float best = 1e9; int hit = -1;
   bool hitFront = false;
   for (int i=0;i<${MAX};i++){
@@ -215,8 +138,7 @@ void main(){
     vec2 lp = toLocal(tiltSlot(i), p - (r.xy + r.zw*0.5), ok);
     if (!ok) continue;
     float d = sdBox(lp, r.zw*0.5, uRad[i]);
-    // Only the ACTIVE lean (slot 0) claims front position; the one easing out must not
-    // occlude the card the cursor has moved on to.
+    // Only slot 0 is in front. The panel that moves back must not cover the one under the cursor.
     if (i == uTiltIdx[0] && d <= 1.0){ best = d; hit = i; hitFront = true; }
     else if (!hitFront && d < best){ best = d; hit = i; }
   }
@@ -225,42 +147,40 @@ void main(){
   vec4 r = uRect[hit];
   vec2 c = r.xy + r.zw*0.5;
   vec2 rel = p - c;
-  int hs = tiltSlot(hit);                // which lean owns the panel we landed on
+  int hs = tiltSlot(hit);
   bool okHit;
-  vec2 loc = toLocal(hs, rel, okHit);    // the fragment, in the panel's own plane
+  vec2 loc = toLocal(hs, rel, okHit);    // the fragment in the plane of the panel
   float rad = uRad[hit];
   float d = best;
 
-  // Outward direction from the SDF gradient, in panel space.
+  // The outward direction, from the gradient of the distance.
   float e = 1.0;
   float gx = sdBox(loc+vec2(e,0.), r.zw*0.5, rad) - sdBox(loc-vec2(e,0.), r.zw*0.5, rad);
   float gy = sdBox(loc+vec2(0.,e), r.zw*0.5, rad) - sdBox(loc-vec2(0.,e), r.zw*0.5, rad);
   vec2 g = normalize(vec2(gx,gy) + 1e-5);
 
-  float t = clamp(-d / uBevel, 0.0, 1.0);   // 0 at the edge → 1 in the interior
+  float t = clamp(-d / uBevel, 0.0, 1.0);   // 0 at the edge, 1 in the interior
   float s = 1.0 - t;                        // 1 at the edge
-  float slope = s*s;                        // quadratic bevel profile — reads as a ground edge
+  float slope = s*s;
 
-  // Refraction: the bevel samples outward (light bends toward the normal through the tilt),
-  // the interior is a gentle lens toward the centre (magnification). Computed in panel
-  // space, then projected — so on a tilted pane the whole optical field tilts with it.
+  // The edge samples the background outwards, and the interior magnifies it a little. The offset is
+  // computed in the plane of the panel and then projected, so it tilts with the panel.
   vec2 offL = g * (slope * uRefr) - loc * (uLens * t);
 
-  // Dispersion: R bends least, B most — only where the bevel curves.
+  // Dispersion: red and blue separate at the edge.
   vec2 daL = g * (uDisp * slope);
   vec3 col;
   col.r = bg(c + toScreen(hs, loc + offL + daL)).r;
   col.g = bg(c + toScreen(hs, loc + offL)).g;
   col.b = bg(c + toScreen(hs, loc + offL - daL)).b;
 
-  // The pane condenses colour, then a cool veil keeps text legible over it.
+  // More saturation, then a light wash to keep text readable.
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(lum), col, uSat);
   col = mix(col, vec3(0.93, 0.945, 1.0), uVeil * t + 0.10);
 
-  // Lighting. n leans outward on the bevel, faces the viewer in the interior — and on the
-  // tilted pane it is carried round by the panel's own rotation, which is what makes the
-  // highlight sweep as the slab turns rather than sitting painted on the surface.
+  // The normal points outwards at the edge and to the viewer in the interior. A tilted panel turns
+  // it.
   vec3 nL = normalize(vec3(g * slope, mix(0.35, 1.0, t)));
   vec3 n = nL;
   vec3 L = normalize(vec3(uLight, 0.62));
@@ -268,65 +188,53 @@ void main(){
   float tAmt = (hs >= 0) ? uTiltAmt[hs] : 0.0;
   if (tAmt > 0.0){
     n = normalize(mix(nL, uTiltRot[hs] * nL, tAmt));
-    // THE LIGHT COMES FROM THE CURSOR. Nothing else is added — the pane keeps the same
-    // fresnel, gleam and rim it always had; only the direction they are lit from swings
-    // round to the cursor. Tilt and light are both functions of the same cursor vector,
-    // which is what makes them agree instead of drifting apart.
+    // The light comes from the cursor.
     vec2 cl = normalize(uTiltDir[hs] + 1e-5);
     ldir = normalize(mix(ldir, cl, tAmt));
     L = normalize(vec3(ldir, 0.62));
   }
   float facing = dot(normalize(g), ldir) * slope;
-  col += max(facing, 0.0) * uEdge;                      // lit bevel (upper-left)
-  col -= max(-facing, 0.0) * uEdge * 0.17;              // shadow bevel (lower-right), subtle
-  col += pow(s, 3.0) * uFres;                           // fresnel — rim lifts toward white
+  col += max(facing, 0.0) * uEdge;                      // lit edge
+  col -= max(-facing, 0.0) * uEdge * 0.17;              // dark edge
+  col += pow(s, 3.0) * uFres;                           // the edge gets lighter
   vec3 H = normalize(L + vec3(0.,0.,1.));
   col += pow(max(dot(n,H),0.0), 28.0) * uGleam * (0.15 + 0.85*slope); // gleam
-  // Hairline highlight right at the edge, brightest on the lit side.
+  // A thin line at the edge, brightest on the lit side.
   float rim = smoothstep(2.2, 0.4, abs(d + 1.2));
   float lambert = dot(normalize(g), ldir);
   col += rim * (0.08 + 0.22 * max(lambert, 0.0));
 
-  // The lit edge cannot be seen by ADDING light here: the backdrop is near-white and the
-  // rim already clips at 1.0, so swinging the direction changed nothing on screen (probed:
-  // 255,255,255 either way). So on the hovered pane the far side is taken DOWN instead —
-  // the edge turned away from the cursor darkens, and the lit edge reads by contrast.
-  // Same single light direction, still nothing added; gated on the hover ramp, so the
-  // resting look is byte-for-byte what it was.
+  // The background is almost white, so more light is not visible. The edge away from the cursor
+  // gets darker instead.
   if (tAmt > 0.0){
     col -= rim * tAmt * uTiltShade * max(-lambert, 0.0);
   }
 
-  // Glued canvases paint ABOVE the fixed #grain-root, so reapply its film here with the
-  // same math as mix-blend-mode:multiply at 0.12: out = below·(0.88 + 0.12·grain).
-  // uGrainAmt is 0 on the fixed canvas (the DOM grain still covers it).
+  // This canvas is above #grain-root, so the shader adds the grain: the same as mix-blend-mode:
+  // multiply. uGrainAmt is 0 on the fixed canvas, which is below it.
   if (uGrainAmt > 0.0) {
     vec3 gr = texture(uGrainTex, (p + uOrigin) / uGrainDiv).rgb;
     col *= (1.0 - uGrainAmt) + uGrainAmt * gr;
   }
 
-  // Anti-aliased outer boundary, scaled by the panel's OWN alpha so a shader pane can
-  // dissolve with its DOM instead of popping in at full strength (see collect()).
+  // The panel's own opacity, so that the glass can fade with its text.
   float a = (1.0 - smoothstep(-0.8, 0.8, d)) * uAlpha[hit];
   o = vec4(col * a, a);                                 // premultiplied
 }`;
 
-// ── Backdrop pipeline shaders (GPU path) ────────────────────────────────────
+// ── Shaders for the background texture ──
 const QUAD_VERT = `#version 300 es
 in vec2 p; out vec2 vUv;
 void main(){ vUv = p * 0.5 + 0.5; gl_Position = vec4(p, 0., 1.); }`;
 
-// Downsample: one bilinear tap, same as drawImage's default 'low' smoothing.
+// One bilinear sample.
 const COPY_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 o; uniform sampler2D uSrc;
 void main(){ o = texture(uSrc, vUv); }`;
 
-// Separable gaussian, canvas-filter semantics: taps outside the image are transparent
-// black but still count in the normalization — that's what fades the edges, exactly like
-// ctx.filter = blur(). Taps land on whole texels, so LINEAR sampling reads exact texels.
-// uGain applies the layer's globalAlpha on the V pass (premultiplied scale), letting the
-// pass blend straight into the composite target with ONE / ONE_MINUS_SRC_ALPHA.
+// A Gaussian blur in two passes, the same as the blur() filter of a 2D canvas: samples outside the
+// image are transparent but count in the sum. uGain is the opacity of the layer.
 const BLUR_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 o;
@@ -335,10 +243,8 @@ uniform vec2 uDir;
 uniform float uSigma;
 uniform int uTaps;
 uniform float uGain;
-uniform float uFlipY;   // 1 only on the shared producer's final pass — a WebGL canvas
-                        // presents y-flipped vs our top-left texture convention, and the
-                        // vertical gaussian is symmetric, so flipping the sample = flipping
-                        // the output, exactly.
+// 1 in the last pass of the shared producer: a WebGL canvas is upside down compared with these textures.
+uniform float uFlipY;
 void main(){
   vec2 uv0 = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uFlipY));
   float twoS2 = 2.0 * uSigma * uSigma;
@@ -357,7 +263,7 @@ void main(){
 /**
  * @param {HTMLCanvasElement} fixedCanvas   the existing #glass-layer
  * @param {() => Array<{canvas: HTMLCanvasElement, opacity: number}>} getSources
- * @returns {{pause:(on:boolean)=>void}|null}  null when WebGL2 is missing — caller keeps CSS glass
+ * @returns {{pause:(on:boolean)=>void}|null}  null without WebGL2; the page keeps its CSS glass
  */
 export function startGlassFrames(fixedCanvas, getSources) {
   let W = 0, H = 0, dpr = 1;
@@ -367,7 +273,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
   grainImg.src = 'grain.png';
   grainImg.onload = () => { for (const c of ctxs) c.loadGrain(); };
 
-  // ── One rendering context (canvas + GL + texture pipeline + panel slots) ──
+  // One canvas with its GL context, textures and panels.
   function makeCtx(canvasEl, scroller) {
     const gl = canvasEl.getContext('webgl2', {
       alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true,
@@ -425,7 +331,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap || gl.CLAMP_TO_EDGE);
       return t;
     }
-    const tex = makeTex();          // CPU-path texture (scratch canvas uploads)
+    const tex = makeTex();          // for the CPU path
 
     const U = (n) => gl.getUniformLocation(prog, n);
     const u = {
@@ -477,7 +383,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
     };
     ctx.sizeScratch();
 
-    // ── CPU texture path (fallback + A/B reference) — the original, verbatim ──
+    // The CPU path.
     ctx.paintBackdrop = (sources = getSources()) => {
       sctx.save();
       sctx.filter = 'none';
@@ -500,7 +406,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
       ctx.backdropTex = tex;
     };
 
-    // ── GPU texture path ──
+    // The GPU path.
     let progCopy, progBlur, quadVao, ub;
     let fboA, fboB, fboOut;
     const layerTex = new Map();
@@ -567,7 +473,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
       const blurPx = Math.max(1, Math.round(FRAME.blurCss * (sw / W)));
       const taps = Math.min(64, Math.ceil(blurPx * 3));
       gl.disable(gl.BLEND);
-      gl.disable(gl.SCISSOR_TEST);   // draw() scoping must never clip the texture passes
+      gl.disable(gl.SCISSOR_TEST);   // draw() turns it on
       gl.activeTexture(gl.TEXTURE0);
       gl.bindVertexArray(quadVao);
       gl.viewport(0, 0, sw, sh);
@@ -647,7 +553,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
       gl.uniform1f(u.edge, FRAME.edgeLight);
       gl.uniform1f(u.fres, FRAME.fresnel);
       gl.uniform1f(u.gleam, FRAME.gleam);
-      // Both slots every frame: an unset int uniform reads 0 and would claim panel 0.
+      // An unset uniform is 0 and would select panel 0.
       uIdx[0] = ctx.tiltIdx0; uIdx[1] = ctx.tiltIdx1;
       gl.uniform1iv(u.tiltIdx, uIdx);
       if (ctx.tiltIdx0 >= 0 || ctx.tiltIdx1 >= 0) {
@@ -655,14 +561,14 @@ export function startGlassFrames(fixedCanvas, getSources) {
         gl.uniformMatrix3fv(u.tiltH, false, uH);
         gl.uniformMatrix3fv(u.tiltInvH, false, uInvH);
         gl.uniformMatrix3fv(u.tiltRot, false, uRot);
-        gl.uniform2fv(u.tiltDir, uDir);    // direction only — scale is irrelevant
+        gl.uniform2fv(u.tiltDir, uDir);    // only the direction matters
         gl.uniform1fv(u.tiltAmt, uAmt);
         gl.uniform1f(u.tiltShade, FRAME.tiltShade);
       } else {
         uAmt[0] = 0; uAmt[1] = 0;
         gl.uniform1fv(u.tiltAmt, uAmt);
       }
-      // Glued AND strip canvases paint above the fixed #grain-root — reapply the film.
+      // These canvases are above #grain-root.
       gl.uniform1f(u.grainAmt, (ctx.glued || ctx.strip) && ctx.grainTex ? GRAIN_ALPHA : 0);
       gl.uniform1f(u.grainDiv, GRAIN_TILE * dpr);
       gl.activeTexture(gl.TEXTURE1);
@@ -670,12 +576,8 @@ export function startGlassFrames(fixedCanvas, getSources) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, ctx.backdropTex);
       gl.bindVertexArray(vao);
-      // One scissored draw PER PANEL instead of one fullscreen pass: pixels outside every
-      // panel used to run the whole 24-rect loop just to discard — on the glued gallery
-      // canvas that was ~14M device px shaded to paint ~6M. The shader is untouched (the
-      // in-shader nearest-panel select still resolves overlaps), so output is identical;
-      // the scissor only skips pixels that would have discarded. The tilted panel gets a
-      // generous pad — its projected silhouette leans outside the base rect.
+      // One draw per panel, cut to its box. A single full-screen draw spends most of its time on
+      // pixels outside the panels. A tilted panel reaches outside its box, so it gets more room.
       gl.enable(gl.SCISSOR_TEST);
       const ch = canvasEl.height, cw = canvasEl.width;
       for (let i = 0; i < ctx.n; i++) {
@@ -693,8 +595,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
       gl.disable(gl.SCISSOR_TEST);
     };
 
-    // Adopt the shared producer's ImageBitmap — one cheap GPU copy instead of running the
-    // whole upload+blur chain in this context.
+    // Copies the shared background into this context.
     let bmpTex = null, bmpW = 0, bmpH = 0;
     ctx.adoptBitmap = (bmp) => {
       if (!bmpTex) bmpTex = makeTex();
@@ -712,14 +613,11 @@ export function startGlassFrames(fixedCanvas, getSources) {
     return ctx;
   }
 
-  // ── Contexts ──────────────────────────────────────────────────────────────
+  // ── Contexts ──
   const ctxs = [];
   const fixedCtx = makeCtx(fixedCanvas, null);
-  // The NAV STRIP: a thin fixed canvas ABOVE the page content (z29, under the header's
-  // text at z30) so the floating navbar can be SHADER glass while content scrolls beneath
-  // it — the main fixed canvas paints under the whole DOM, where a floating pane would be
-  // walked over by passing messages. Panels route here via data-glass="nav". Aligned to
-  // the viewport origin, so fixed-ctx coordinate math applies verbatim.
+  // The strip for the header: a fixed canvas above the content (z-index 29) and below the text of
+  // the header (30).
   let navCtx = null;
   {
     const app = document.getElementById('app');
@@ -731,41 +629,31 @@ export function startGlassFrames(fixedCanvas, getSources) {
       navCtx = makeCtx(el, null);
       if (navCtx) {
         navCtx.strip = true;
-        // Semi-transparent pane: the #nav-frost backdrop-blur layer sits UNDER this strip
-        // and blurs passing content; the refraction renders over it at partial alpha so
-        // the frosted ghosts show THROUGH the glass — blur and refraction at once.
+        // #nav-frost blurs the content below this strip, so the glass must let it through.
         navCtx.paneAlpha = NAV_PANE_ALPHA;
         ctxs.push(navCtx);
       }
       else el.remove();
     }
   }
-  if (!fixedCtx) return null;              // no WebGL2 at all — caller keeps CSS glass
+  if (!fixedCtx) return null;              // no WebGL2; the page keeps its CSS glass
   ctxs.push(fixedCtx);
 
-  const gluedByScroller = new Map();       // scroller el → ctx (fixedCtx when creation failed)
+  const gluedByScroller = new Map();       // scroller → its context, or fixedCtx when that failed
   function gluedCtxFor(scroller) {
     let c = gluedByScroller.get(scroller);
     if (c) return c;
-    // Phones glue too: without it, iOS momentum flicks (compositor-fast, no wheel glide)
-    // spill the refraction outside the frames. A v36 gate routed mobile to the fixed
-    // canvas fearing WebKit context eviction — but the dead-background mystery turned out
-    // to be dye dissipation (v37), and all our contexts render actively, so LRU eviction
-    // has nothing to reap. Peak count: 2 fluid (mid-fade) + fixed + 2 glued = 5.
     const el = document.createElement('canvas');
     el.className = 'glass-glued';
     el.setAttribute('aria-hidden', 'true');
     scroller.prepend(el);
     c = makeCtx(el, scroller);
-    if (!c) { el.remove(); c = fixedCtx; }  // context limit etc. → old fixed behavior
+    if (!c) { el.remove(); c = fixedCtx; }  // for example, too many contexts
     else {
       c.padB = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
       ctxs.push(c);
-      // Size and seed it RIGHT NOW. This ctx is created from inside collect(), i.e. after
-      // this frame's maintainWindow pass has already run, so without these two lines its
-      // cssH is still 0 and every panel in the scroller gets culled for a frame — one
-      // frame with the CSS material already stripped by .glass-3d and no pane drawn yet.
-      // That empty frame is the flash on load, when the gallery first paints.
+      // collect() creates this context after the canvases were sized in this frame. Without these
+      // two lines the panels are missing for one frame, which shows as a flash.
       maintainWindow(c);
       c.paintTexture();
     }
@@ -773,12 +661,10 @@ export function startGlassFrames(fixedCanvas, getSources) {
     return c;
   }
 
-  // ── Shared backdrop producer ──────────────────────────────────────────────
-  // Every context used to run the whole upload+blur chain itself — the same viewport
-  // backdrop computed 3-4× per tick, because GL contexts cannot share textures. They CAN
-  // share ImageBitmaps: ONE offscreen context computes the blurred composite once and
-  // every canvas adopts it with a cheap GPU copy. Per-ctx pipelines remain as the
-  // fallback (no OffscreenCanvas WebGL2, or a mid-life producer failure).
+  // ── Shared background ──
+  // GL contexts cannot share textures, but they can share an ImageBitmap. One offscreen context
+  // computes the background once, and each canvas copies it. When that is not possible, each
+  // context computes its own.
   function createProducer() {
     if (typeof OffscreenCanvas === 'undefined') return null;
     let osc, g;
@@ -909,8 +795,6 @@ export function startGlassFrames(fixedCanvas, getSources) {
   }
   let producer = createProducer();
 
-  // One texture pass for ALL contexts: the producer's bitmap when available, else each
-  // context runs its own pipeline (exact same math either way).
   function updateTextures(sources) {
     let bmp = null;
     if (producer) {
@@ -928,16 +812,13 @@ export function startGlassFrames(fixedCanvas, getSources) {
     if (bmp) bmp.close();
   }
 
-  // Size + reposition a glued canvas so it always covers the scroller viewport plus
-  // GLUE_MARGIN each side. Style writes happen BEFORE the frame's geometry reads.
+  // Sizes and places a glued canvas. The style writes come before the reads of this frame.
   function maintainWindow(ctx) {
     const s = ctx.scroller;
     const cw = s.clientWidth, ch = s.clientHeight;
-    if (!cw || !ch) return;                        // hidden view — nothing to do
-    // Content height EXCLUDING this canvas. The canvas is an abs-positioned child, so its
-    // own box extends the scroller's scrollable range — and it feeds back: sizing off
-    // scrollHeight (which the canvas inflates) meant a thread reset left the OLD range
-    // scrollable, thousands of px of empty space past the new conversation.
+    if (!cw || !ch) return;                        // the view is hidden
+    // The height of the content without this canvas. scrollHeight includes the canvas, so the empty
+    // space below a shorter thread would stay.
     let sh = 0;
     for (const k of s.children) {
       if (k === ctx.canvas) continue;
@@ -946,24 +827,17 @@ export function startGlassFrames(fixedCanvas, getSources) {
     }
     sh += ctx.padB || 0;
     const top = s.scrollTop;
-    // GROW-ONLY height (shrinks only when the content itself shrinks). ch tracks the
-    // ICB, which iOS animates with the URL bar — sizing winH off live ch re-allocated
-    // (= wiped) this canvas repeatedly during every bar transition. Keeping the max the
-    // window has ever needed makes bar jitter a no-op; a slightly tall canvas inside the
-    // scroll content is free.
+    // The height does not shrink while the content stays the same. On iOS, clientHeight changes
+    // with the browser bars, and each new size clears the canvas.
     const winH = Math.min(sh, Math.max(ctx.cssH, ch + 2 * GLUE_MARGIN));
     if (ctx.cssW !== cw || ctx.cssH !== winH) {
-      // ≥50ms between backing-store reallocations: the dashboard split animates grid
-      // tracks for 500ms and this canvas re-allocated its whole ~50MB buffer EVERY frame
-      // of it. Skipped frames self-heal — the next quiet frame still sees the mismatch
-      // and lands the exact final size. Mid-animation the canvas is ≤50ms stale while
-      // everything is morphing anyway; steady state is byte-identical.
+      // At most one new size in 50 ms. The split animates the width for 500 ms, and each new size
+      // allocates the whole canvas again. A later frame sets the final size.
       const nowR = performance.now();
       if (nowR - (ctx.lastRealloc || 0) < 50) return;
       ctx.lastRealloc = nowR;
       ctx.cssW = cw; ctx.cssH = winH;
-      // Assigning canvas.width ALWAYS wipes the buffer, even to the same value — only
-      // touch the backing store when the device-pixel size really changed.
+      // A write to canvas.width clears the canvas, even with the same value.
       const bw = Math.round(cw * dpr), bh = Math.round(winH * dpr);
       if (ctx.canvas.width !== bw) ctx.canvas.width = bw;
       if (ctx.canvas.height !== bh) ctx.canvas.height = bh;
@@ -986,22 +860,16 @@ export function startGlassFrames(fixedCanvas, getSources) {
     }
   }
 
-  // THE VIEWPORT HEIGHT IS THE LARGE VIEWPORT, MEASURED, AND FROZEN DURING SCROLL.
-  // `max(innerHeight, clientHeight)` was NOT stable on iOS: both numbers animate with the
-  // URL bar, in both directions, so every bar transition fired a cascade — fixed canvas
-  // wiped, every glued canvas force-reallocated, and --vph resizing #fluid-root, which
-  // makes the fluid lib rebuild its framebuffers and WIPES THE DYE (the full-screen
-  // flash). A 1px probe with height:100lvh reads the bar-hidden viewport height, which
-  // does not move while the chrome animates; it changes only on real window resizes and
-  // rotation, where the resize path SHOULD run. Desktop: lvh === innerHeight, unchanged
-  // behavior. No-lvh fallback: the largest innerHeight ever seen (grow-only).
+  // The height of the viewport without the browser bars. On iOS, innerHeight changes while the bars
+  // move, and each change would clear the canvases and the dye. 100lvh changes only with the
+  // window. Without lvh, the largest height so far is used.
   const lvhProbe = document.createElement('div');
   lvhProbe.style.cssText =
     'position:fixed;top:0;left:0;width:1px;height:100lvh;visibility:hidden;pointer-events:none;';
   document.documentElement.appendChild(lvhProbe);
   let maxInnerH = 0;
   function viewportH() {
-    if (window.parent !== window) return window.innerHeight;   // in a frame there are no browser bars, and lvh is not the frame's height
+    if (window.parent !== window) return window.innerHeight;   // a frame has no browser bars, and lvh is not its height
     maxInnerH = Math.max(maxInnerH, window.innerHeight, document.documentElement.clientHeight);
     return lvhProbe.offsetHeight || maxInnerH;
   }
@@ -1012,19 +880,14 @@ export function startGlassFrames(fixedCanvas, getSources) {
     W = window.innerWidth;
     H = viewportH();
     const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
-    // The bar-animation resize storm lands here and leaves as a no-op: W, H and dpr are
-    // all invariant under browser-chrome movement now.
+    // The movement of the browser bars ends here, because it does not change these values.
     const navH = navStripH();
     if (W === lastW && H === lastH && navH === lastNavH && nextDpr === dpr) return;
     const dprChanged = nextDpr !== dpr;
     lastW = W; lastH = H; lastNavH = navH;
     dpr = nextDpr;
-    // ONE number for the viewport height, published to CSS. The fluid layer, the grain and
-    // this canvas must all agree exactly: the shader samples the backdrop as
-    // (px + uOrigin) / uViewRes, so if the fluid layer is even slightly taller or shorter
-    // than H the refraction reads the wrong part of the background — which is what a CSS
-    // `100lvh` next to a JS-measured H produced, a hard horizontal seam with the layers
-    // missing below it.
+    // The fluid layer, the grain and this canvas must have exactly the same height. If not, the
+    // glass shows the wrong part of the background.
     document.documentElement.style.setProperty('--vph', H + 'px');
     fixedCanvas.width = Math.round(W * dpr);
     fixedCanvas.height = Math.round(H * dpr);
@@ -1037,34 +900,26 @@ export function startGlassFrames(fixedCanvas, getSources) {
       navCtx.canvas.style.height = navH + 'px';
     }
     viewRect.right = W; viewRect.bottom = H;
-    // Only a dpr change forces glued backing stores to re-scale; W/H changes reach them
-    // naturally through maintainWindow's own comparisons. The old blanket cssW=0 wiped
-    // every glued canvas on every resize event — the other half of the mobile flicker.
+    // maintainWindow handles a new width or height. Only a new pixel ratio needs a reset.
     for (const c of ctxs) {
       c.sizeScratch(); if (dprChanged) c.cssW = 0; c.dirty = true;
       if (c.glued) c.padB = parseFloat(getComputedStyle(c.scroller).paddingBottom) || 0;
     }
-    styleCache = new WeakMap();   // media queries can change radii — recompute
+    styleCache = new WeakMap();   // media queries can change the radii
     glassNodes = null;
   }
 
-  // ── Hover tilt ────────────────────────────────────────────────────────────
-  // The slab leans back into the wallpaper under the cursor. Both halves of the illusion
-  // live here on purpose: the CSS transform written onto the DOM node and the homography
-  // handed to the shader are computed from the SAME angles, so the text and the glass can
-  // never disagree. Only ONE element tilts at a time, so this costs three small matrices,
-  // not per-panel state.
-  //
+  // ── Hover tilt ──
+  // The CSS transform and the matrices for the shader come from the same angles, so that text and
+  // glass agree.
   // The transform is `perspective(P) translateZ(z) rotateX(a) rotateY(b)` about the centre.
-  // With M = Rx(a)·Ry(b), a local point (x,y,0) goes to x·m0 + y·m1 where
+  // With M = Rx(a)·Ry(b), a point (x,y,0) goes to x·m0 + y·m1, where
   //   m0 = (cb, sa·sb, -ca·sb),  m1 = (0, ca, sa)
-  // and CSS then divides by w = 1 - (Z+z)/P. That is exactly a homography:
+  // and CSS divides by w = 1 - (Z+z)/P. As a homography:
   //   H = [ cb,       0,      0       ]
   //       [ sa·sb,    ca,     0       ]
   //       [ ca·sb/P, -sa/P,   1 - z/P ]
-  // TWO leans: `lean` is the pane under the cursor, `fading` is the one you just left,
-  // still easing back to flat. One slot meant moving between grid cards snapped the old
-  // card from 11° to 0 in a single frame.
+  // `lean` is the panel under the cursor. `fading` is the one that the cursor left.
   const makeLean = () => ({
     node: null, a: 0, b: 0, amt: 0, lx: 0, ly: 0,
     H: new Float32Array(9), invH: new Float32Array(9), rot: new Float32Array(9),
@@ -1072,16 +927,14 @@ export function startGlassFrames(fixedCanvas, getSources) {
   const lean = makeLean();
   const fading = makeLean();
   const target = { a: 0, b: 0, amt: 0, lx: 0, ly: 0 };
-  let tiltMoved = true;        // did anything change since the last draw?
-  // Packed uploads, allocated once: [slot0, slot1].
+  let tiltMoved = true;        // since the last draw
+  // Both slots, one after the other.
   const uH = new Float32Array(18), uInvH = new Float32Array(18), uRot = new Float32Array(18);
   const uDir = new Float32Array(4), uAmt = new Float32Array(2), uIdx = new Int32Array(2);
   const borderCache = new WeakMap();
 
-  // The UNTRANSFORMED viewport box. getBoundingClientRect() on a 3D-transformed element
-  // returns the axis-aligned bounds of the PROJECTED quad, which is not what the homography
-  // takes as input — feeding it back in would compound the tilt every frame. offsetLeft/Top
-  // and offsetWidth/Height are transform-independent, so they stay honest under any lean.
+  // The box without the tilt. getBoundingClientRect() returns the bounds of the tilted shape, and
+  // the tilt would then add to itself in each frame. The offset properties ignore transforms.
   const boxOf = (left, top, width, height) =>
     ({ left, top, width, height, right: left + width, bottom: top + height });
 
@@ -1107,46 +960,38 @@ export function startGlassFrames(fixedCanvas, getSources) {
 
   function aimTilt(r, clientX, clientY) {
     if (!r.width || !r.height) return;
-    // -1 … 1 across the face. The side under the cursor is the side that goes AWAY.
+    // From -1 to 1 across the panel.
     const nx = Math.max(-1, Math.min(1, (clientX - (r.left + r.width / 2)) / (r.width / 2)));
     const ny = Math.max(-1, Math.min(1, (clientY - (r.top + r.height / 2)) / (r.height / 2)));
-    // The slab leans TOWARD the cursor: the corner you point at rises to meet you,
-    // the opposite corner sinks. Flip both signs to send it away again.
-    target.a = ny * FRAME.tiltDeg;       // cursor high → the top edge comes forward
-    target.b = -nx * FRAME.tiltDeg;      // cursor right → the right edge comes forward
-    target.lx = clientX - (r.left + r.width / 2);   // light position, panel-relative
+    // The corner under the cursor comes forward.
+    target.a = ny * FRAME.tiltDeg;       // cursor at the top: the top edge comes forward
+    target.b = -nx * FRAME.tiltDeg;      // cursor at the right: the right edge comes forward
+    target.lx = clientX - (r.left + r.width / 2);   // the light, relative to the panel
     target.ly = clientY - (r.top + r.height / 2);
     target.amt = 1;
   }
 
-  // Slack around the base box — absorbs sub-pixel noise at the boundary.
+  // Room for rounding at the edge.
   const HYST = 1.5;
   const inBox = (r, x, y) =>
     x >= r.left - HYST && x <= r.right + HYST && y >= r.top - HYST && y <= r.bottom + HYST;
 
-  // The whole tilt/cursor-light system only exists on a device with a real pointer. There
-  // is no hover on a phone, so none of this should be installed there at all —
-  // some mobile browsers synthesise mouse-type pointer events, and a per-event pointerType
-  // check let those through as a tilt and a lighting change nobody asked for.
+  // Some mobile browsers send pointer events of type "mouse", so the check is on the device and not
+  // on each event.
   const HAS_POINTER = matchMedia('(hover: hover) and (pointer: fine)').matches;
   if (HAS_POINTER && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     document.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
 
-      // Hit-test the UNTRANSFORMED box, never e.target's rendered shape. The tilt MOVES
-      // the card, so testing the tilted silhouette feeds back into itself: near an edge the
-      // lean carries the card out from under the cursor, the hover drops, the card returns
-      // flat, the cursor is over it again — a stable oscillation, i.e. the border jitter.
-      // The base box cannot move as a result of the tilt, so the loop cannot close.
+      // Tests the box without the tilt. With the tilted shape, the tilt can move the card away from
+      // the cursor, the hover ends, the card moves back, and the edge jitters.
       let node = null, rect = null;
       if (lean.node) {
         const r = baseRect(lean.node);
         if (inBox(r, e.clientX, e.clientY)) { node = lean.node; rect = r; }
       }
       if (!node) {
-        // Acquiring still goes through the DOM (cheap, and it respects stacking), but the
-        // candidate only counts if the cursor is inside its base box too — otherwise the
-        // sliver between a tilted silhouette and its own layout box would re-acquire.
+        // The DOM finds the candidate, but the cursor must also be inside its flat box.
         const cand = e.target?.closest?.('[data-tilt]');
         if (cand) {
           const r = baseRect(cand);
@@ -1156,10 +1001,8 @@ export function startGlassFrames(fixedCanvas, getSources) {
       if (!node) { target.amt = 0; return; }
 
       if (node !== lean.node) {
-        // Hand the outgoing card to the fading slot so it can ease back instead of being
-        // snapped flat the instant the cursor crosses the gutter. A third card arriving
-        // while one is still fading drops the older one — two slots is all the shader has,
-        // and by then it is nearly flat anyway.
+        // The old card moves back to flat in the second slot. If that slot is in use, its card is
+        // dropped.
         if (lean.node) {
           if (fading.node && fading.node !== lean.node) releaseLean(fading);
           Object.assign(fading, {
@@ -1167,14 +1010,13 @@ export function startGlassFrames(fixedCanvas, getSources) {
           });
         }
         lean.node = node;
-        lean.a = 0; lean.b = 0; lean.amt = 0;          // start flat, lean in from there
+        lean.a = 0; lean.b = 0; lean.amt = 0;          // starts flat
         aimTilt(rect, e.clientX, e.clientY);
-        lean.lx = target.lx; lean.ly = target.ly;      // light starts AT the cursor
+        lean.lx = target.lx; lean.ly = target.ly;      // the light starts at the cursor
         return;
       }
       aimTilt(rect, e.clientX, e.clientY);
     }, { passive: true });
-    // A pane that stays tilted after the pointer has gone reads as a stuck animation.
     document.addEventListener('pointerleave', () => { target.amt = 0; });
     window.addEventListener('blur', () => { target.amt = 0; });
   }
@@ -1197,22 +1039,17 @@ export function startGlassFrames(fixedCanvas, getSources) {
     L.ly += (to.ly - L.ly) * k;
   }
 
-  // Write one lean's CSS transform and fill its three matrices for the shader.
-  // NOT `a * amt`: multiplying two decaying exponentials halves the effective time
-  // constant, so the release ran at twice the rate tiltEase claimed and snapped back.
-  // `a` already starts at 0 on acquire and targets 0 on release, so it carries the whole
-  // ramp by itself; amt is only the light/lift gate.
+  // Writes the CSS transform and the three matrices. The angles are not multiplied by `amt`: they
+  // already go to 0 by themselves, and the product would move back twice as fast.
   function writeLean(L, front) {
     const z = FRAME.tiltLift * L.amt;
-    // The DOM half of the depth problem: cards paint in document order, so a later sibling
-    // would draw over the one the cursor pulled forward. The fading card sits just under it.
+    // Cards paint in document order, so a later card would cover the tilted one.
     L.node.style.zIndex = front ? '5' : '4';
     L.node.style.transform =
       `perspective(${FRAME.tiltPersp}px) translateZ(${z.toFixed(2)}px) ` +
       `rotateX(${L.a.toFixed(3)}deg) rotateY(${L.b.toFixed(3)}deg)`;
 
-    // Same angles → the matrices the shader uses. P is in DEVICE px here because the
-    // shader's panel space is device px; the DOM string above is CSS px. Same transform.
+    // P is in device px here, as the panels in the shader are. The CSS above uses CSS px.
     const ar = L.a * Math.PI / 180, br = L.b * Math.PI / 180;
     const sa = Math.sin(ar), ca = Math.cos(ar), sb = Math.sin(br), cb = Math.cos(br);
     const P = FRAME.tiltPersp * dpr;
@@ -1232,7 +1069,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
     const R3 = [cb, 0, sb,
                 sa * sb, ca, -sa * cb,
                 -ca * sb, sa, ca * cb];                       // Rx·Ry, row-major
-    // GLSL mat3 is column-major: transpose on the way in.
+    // GLSL matrices are column-major.
     for (let r = 0; r < 3; r++) for (let cI = 0; cI < 3; cI++) {
       L.H[cI * 3 + r] = h[r * 3 + cI];
       L.invH[cI * 3 + r] = inv[r * 3 + cI];
@@ -1242,7 +1079,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
 
   const ZERO = { a: 0, b: 0, amt: 0, lx: 0, ly: 0 };
 
-  // Copy one lean's matrices into the packed [slot0, slot1] uniform arrays.
+  // Copies the matrices into the arrays for both slots.
   function packLean(L, slot) {
     const o = slot * 9;
     if (!L.node) { uAmt[slot] = 0; uDir[slot * 2] = 0; uDir[slot * 2 + 1] = 0; return; }
@@ -1254,8 +1091,6 @@ export function startGlassFrames(fixedCanvas, getSources) {
   function stepTilt(dt) {
     const before = metric(lean) + metric(fading) * 31;
     if (lean.node) {
-      // Leaving eases out on its own, slower rate — a hover that snaps back reads as a
-      // cancelled animation rather than a slab settling.
       const held = target.amt > 0;
       approach(lean, held ? target : { ...ZERO, lx: lean.lx, ly: lean.ly },
                held ? FRAME.tiltEase : FRAME.tiltEaseOut, dt);
@@ -1270,17 +1105,16 @@ export function startGlassFrames(fixedCanvas, getSources) {
     tiltMoved = Math.abs(before - (metric(lean) + metric(fading) * 31)) > 1e-4;
   }
 
-  // ── Panel geometry, cached ────────────────────────────────────────────────
-  // getComputedStyle (radius + the clip-ancestor walk) is cached per node, refreshed every
-  // ~0.5s and on resize. Per frame only getBoundingClientRect runs, with change detection.
+  // ── Panel geometry ──
+  // Radius and clip ancestor come from getComputedStyle. They are cached and read again every
+  // STYLE_TTL frames and after a resize.
   const STYLE_TTL = 30;
   let styleTick = 0;
-  let styleCache = new WeakMap();       // node → {rad, clipEl, scrollable}
+  let styleCache = new WeakMap();       // node → { rad, clipEl, scrollable, nav }
   let glassNodes = null;
-  const clipRects = new Map();          // per-frame memo: clipEl → rect
+  const clipRects = new Map();          // clipEl → rect, for this frame
 
-  // Only mutations that add/remove glass panels invalidate the list — streamed text and
-  // flow-window lines mutate the DOM constantly and must not trigger re-queries.
+  // Only added or removed panels reset the list. Streamed text changes the DOM all the time.
   const mo = new MutationObserver((recs) => {
     for (const rec of recs) {
       if (rec.type === 'attributes') { glassNodes = null; return; }
@@ -1326,8 +1160,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
     const lean1 = fading.node && fading.amt > 0.002 ? fading.node : null;
 
     for (const node of glassNodes) {
-      // The tilted node is measured WITHOUT its transform — see baseRect(). Feeding the
-      // projected bounds back into the homography would compound the lean every frame.
+      // A tilted panel is measured without its transform, see baseRect().
       const r = (node === lean0 || node === lean1)
         ? baseRect(node) : node.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
@@ -1337,9 +1170,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
         : st.scrollable ? gluedCtxFor(st.clipEl) : fixedCtx;
       if (ctx.n >= MAX) continue;
 
-      // The canvas's own viewport rect: origin for local coords + texture sampling.
-      // Measured once per frame per ctx (rubber-band moves neither this nor the panels —
-      // they stay consistent, which is exactly why glued panes never detach).
+      // The position of the canvas in the viewport, once per frame.
       if (ctx.glued && !ctx.rectDone) {
         const cr = ctx.canvas.getBoundingClientRect();
         ctx.originX = cr.left * dpr; ctx.originY = cr.top * dpr;
@@ -1349,8 +1180,8 @@ export function startGlassFrames(fixedCanvas, getSources) {
       const ox = ctx.glued ? ctx.ox : 0, oy = ctx.glued ? ctx.oy : 0;
 
       if (ctx.glued) {
-        // Cull against the painted window (NOT the viewport): the whole canvas must hold
-        // correct glass so scrolls and bounces reveal painted panes, never blanks.
+        // Compared with the canvas, not with the viewport: panels outside the viewport must be
+        // drawn before a scroll shows them.
         const ly = r.top - oy;
         if (ly + r.height < -50 || ly > ctx.cssH + 50) continue;
       } else {
@@ -1370,19 +1201,14 @@ export function startGlassFrames(fixedCanvas, getSources) {
       put(ctx.rects, n*4+2, r.width * dpr);
       put(ctx.rects, n*4+3, r.height * dpr);
       if (ctx.glued && st.clipEl === ctx.scroller) {
-        // NO uniform clip on glued panes — the browser already clips this canvas to the
-        // scroller LIVE on the compositor. Mirroring the scroller's current viewport box
-        // here (the old behavior) BAKED the fold into the pixels: everything below the
-        // on-screen edge painted empty, so the moment the compositor scrolled ahead of a
-        // repaint (iOS momentum, emulated touch drag) the baked guillotine slid into view
-        // as a washed band creeping up from the bottom of the screen. Painting the panes
-        // IN FULL is the entire point of the pre-painted window.
+        // No clip: the browser already clips this canvas. A clip at the current edge of the
+        // viewport would leave the panels below it empty, and a fast scroll shows that.
         put(ctx.clips, n*4,   -1e8);
         put(ctx.clips, n*4+1, -1e8);
         put(ctx.clips, n*4+2,  1e8);
         put(ctx.clips, n*4+3,  1e8);
       } else if (ctx.glued) {
-        // A clip ancestor INSIDE the scroller is real geometry, not the fold — keep it.
+        // A clip ancestor inside the scroller.
         put(ctx.clips, n*4,   (cb.left - ox) * dpr);
         put(ctx.clips, n*4+1, (cb.top - oy) * dpr);
         put(ctx.clips, n*4+2, (cb.right - ox) * dpr);
@@ -1394,17 +1220,12 @@ export function startGlassFrames(fixedCanvas, getSources) {
         put(ctx.clips, n*4+3, Math.min(H, cb.bottom) * dpr);
       }
       put(ctx.rads, n, st.rad * dpr);
-      // Which slot is leaning, so the shader can inverse-project just that one.
       if (node === lean0 || node === lean1) {
         if (node === lean0) ctx.tiltIdx0 = n; else ctx.tiltIdx1 = n;
         if (tiltMoved) ctx.dirty = true;
       }
-      // Panel alpha: 1 unless the node is mid-fade. Gated on the `data-fade` attribute
-      // (a free check) so the steady state never pays for getComputedStyle — the whole
-      // point of the v31 collect() caching. Anything that wants its GLASS to dissolve
-      // with its DOM sets data-fade for the duration of the animation; `put` marks the
-      // ctx dirty on every change, so the fade drives full-rate redraw while it runs
-      // and costs nothing once it's off.
+      // 1, or the live opacity while the node has `data-fade`. The attribute check is free;
+      // getComputedStyle in each frame is not.
       put(ctx.alphas, n,
         (node.hasAttribute('data-fade')
           ? (parseFloat(getComputedStyle(node).opacity) || 0)
@@ -1428,25 +1249,23 @@ export function startGlassFrames(fixedCanvas, getSources) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, ((now || 0) - lastLoopT) / 1000) || 0.016;
     lastLoopT = now || 0;
-    stepTilt(dt);                                           // writes the DOM transform…
-    for (const c of ctxs) if (c.glued) maintainWindow(c);   // …with the other style writes
-    collect();                                              // then geometry reads
-    // TIME-based texture cadence, not frame-count: frame%N doubles the work on a 120Hz
-    // display for zero extra smoothness (the fluid itself is 60fps-gated). The −2ms slack
-    // keeps 60Hz displays landing cleanly on alternate frames.
+    stepTilt(dt);                                           // writes styles,
+    for (const c of ctxs) if (c.glued) maintainWindow(c);   // writes styles,
+    collect();                                              // then reads the geometry
+    // By time and not by frame count, so that a 120 Hz screen does not do the work twice. The 2 ms
+    // of slack keep a 60 Hz screen on every second frame.
     const texMs = 16.6 * FRAME.texEveryNFrames * 2 - 2;
     const texTick = (now || 0) - lastTexT >= texMs;
     if (texTick) { lastTexT = now || 0; updateTextures(getSources()); }
     for (const c of ctxs) {
       if (c.geomChanged) c.dirty = true;
-      // Scroll moves the glued canvas through the viewport: the texture-sampling origin
-      // shifts, so the interior tracks the fixed fluid exactly as it always did.
+      // A scroll moves the canvas over the background.
       if (c.glued && (c.originX !== c.lastOx || c.originY !== c.lastOy)) c.dirty = true;
       if (c.dirty) { c.dirty = false; c.draw(); }
     }
   }
 
-  for (const c of ctxs) c.paintTexture();   // first frame refracts white, not an empty texture
+  for (const c of ctxs) c.paintTexture();   // white, until the first texture is ready
   loop();
   document.documentElement.classList.add('glass-3d');
 

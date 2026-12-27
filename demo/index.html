@@ -20,12 +20,9 @@
 
 <div id="app">
 
-  <!-- The navbar FLOATS over the scrollers AND stays shader glass: data-glass="nav"
-       routes its pane to the .glass-nav strip canvas, which renders ABOVE the page
-       content (and below this header's own text) — the main glass canvas paints under
-       the whole DOM and a floating pane there would be walked over by passing messages. -->
-  <!-- Frost layer under the navbar pane: blurs content passing beneath the pill; the
-       shader pane draws over it at partial alpha so the ghosts show through the glass. -->
+  <!-- data-glass="nav" draws the glass of the header on its own canvas above the content. The main
+       glass canvas is below the content, which scrolls under the header. -->
+  <!-- Blurs the content that scrolls under the header. -->
   <div id="nav-frost" aria-hidden="true"></div>
   <header class="header g1" data-glass="nav">
     <button id="brand" class="brand" aria-label="Back to the gallery">
@@ -34,7 +31,6 @@
 
     <div class="header-spacer"></div>
 
-    <!-- The credibility line: checkable facts, in the header itself. -->
     <div id="live-banner" class="live-banner" hidden>
       <span class="live-dot" aria-hidden="true"></span>
       <span class="seg"><b>recorded runs</b></span>
@@ -63,7 +59,7 @@
 
   <main id="main" class="main" data-split="0">
 
-    <!-- Gallery ─────────────────────────────────────────────────────────── -->
+    <!-- Gallery -->
     <section id="gallery" class="gallery">
       <div class="hero">
         <h1>Engram</h1>
@@ -72,7 +68,7 @@
       <div id="grid" class="grid"></div>
     </section>
 
-    <!-- Conversation ────────────────────────────────────────────────────── -->
+    <!-- Conversation -->
     <section id="convo" class="convo" hidden>
       <div id="thread" class="thread">
         <div id="thread-inner" class="thread-inner"></div>
@@ -88,10 +84,8 @@
 
     </section>
 
-    <!-- Dashboard pane ──────────────────────────────────────────────────── -->
+    <!-- Dashboard pane -->
     <aside id="pane" class="pane" hidden aria-label="Generated dashboard">
-      <!-- One row above the sheet: dashboard name(s), the built-from-memory label right
-           beside them, controls pushed to the top-right. -->
       <div class="pane-top">
         <div id="pane-tabs" class="pane-tabs" role="tablist" aria-label="Dashboards" hidden></div>
         <div class="pane-foot">
@@ -101,9 +95,7 @@
           <button id="pane-close" class="pane-btn">close</button>
         </div>
       </div>
-      <!-- No data-glass: the iframe is an opaque white document that covers this box
-           completely, so the refracting slab behind it was only ever visible while the
-           dashboard hadn't arrived yet — an empty pane sitting in the split. -->
+      <!-- No data-glass: the dashboard is opaque and covers this box. -->
       <div class="pane-frame">
         <iframe id="pane-iframe" sandbox="allow-scripts" title="Dashboard"></iframe>
       </div>

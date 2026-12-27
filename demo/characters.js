@@ -1,14 +1,11 @@
-// characters.js — the ten benchmark lives.
-//
-// Every field here is REAL: names and ids match the RHELM corpus directory names used verbatim
-// in DB filenames, event counts and spans come from the narrated DBs, and each blurb was written
-// from that character's own week-one narration — not invented. Keep it that way; a fabricated
-// detail on the gallery is the first thing a careful visitor would catch.
+// characters.js: the ten characters of the RHELM benchmark.
+// Names and ids are those of the dataset. Event counts and dates come from Engram's databases. Each
+// blurb is written from Engram's summary of the character's first week.
 
 export const CHARACTERS = [
   {
     id: 'Martin_Keller',
-    rawTokens: 1190000,  // 4,756,074 payload chars / 4 (measured 2026-07-28, source != agent)
+    rawTokens: 1190000,  // 4,756,074 characters of event text / 4, without the source `agent`
     name: 'Martin Keller',
     role: 'Embedded systems engineer',
     blurb:
@@ -28,7 +25,7 @@ export const CHARACTERS = [
   },
   {
     id: 'Elena_Morales',
-    rawTokens: 530000,   // 2,115,717 chars / 4
+    rawTokens: 530000,   // 2,115,717 / 4
     name: 'Elena Morales',
     role: 'Early childhood educator',
     blurb:
@@ -46,7 +43,7 @@ export const CHARACTERS = [
   },
   {
     id: 'Jonas_Richter',
-    rawTokens: 750000,   // 3,012,214 chars / 4
+    rawTokens: 750000,   // 3,012,214 / 4
     name: 'Jonas Richter',
     role: 'Digital policy advocate',
     blurb:
@@ -64,7 +61,7 @@ export const CHARACTERS = [
   },
   {
     id: 'David_R._Ellis',
-    rawTokens: 1180000,  // 4,710,756 chars / 4
+    rawTokens: 1180000,  // 4,710,756 / 4
     name: 'David R. Ellis',
     role: 'Educator & financial literacy writer',
     blurb:
@@ -82,7 +79,7 @@ export const CHARACTERS = [
   },
   {
     id: 'David_Reyes',
-    rawTokens: 1470000,  // 5,873,250 chars / 4
+    rawTokens: 1470000,  // 5,873,250 / 4
     name: 'David Reyes',
     role: 'Ecological field researcher',
     blurb:
@@ -102,7 +99,7 @@ export const CHARACTERS = [
   },
   {
     id: 'Dr._Alastair_McEwan',
-    rawTokens: 630000,   // 2,523,958 chars / 4
+    rawTokens: 630000,   // 2,523,958 / 4
     name: 'Dr. Alastair McEwan',
     role: 'Field archaeologist',
     blurb:
@@ -120,7 +117,7 @@ export const CHARACTERS = [
   },
   {
     id: 'Dr._Elena_Markovic',
-    rawTokens: 950000,   // 3,807,069 chars / 4
+    rawTokens: 950000,   // 3,807,069 / 4
     name: 'Dr. Elena Markovic',
     role: 'Aerospace systems engineer',
     blurb:
@@ -138,7 +135,7 @@ export const CHARACTERS = [
   },
   {
     id: 'Dr._Elias_Romero',
-    rawTokens: 850000,   // 3,413,477 chars / 4
+    rawTokens: 850000,   // 3,413,477 / 4
     name: 'Dr. Elias Romero',
     role: 'Public health researcher',
     blurb:
@@ -158,7 +155,7 @@ export const CHARACTERS = [
   },
   {
     id: 'Dr._Marcus_Ellison',
-    rawTokens: 1020000,  // 4,094,208 chars / 4
+    rawTokens: 1020000,  // 4,094,208 / 4
     name: 'Dr. Marcus Ellison',
     role: 'Sociologist',
     blurb:
@@ -176,7 +173,7 @@ export const CHARACTERS = [
   },
   {
     id: 'Justice_Arvind_Prakash_Mehra',
-    rawTokens: 810000,   // 3,223,992 chars / 4
+    rawTokens: 810000,   // 3,223,992 / 4
     name: 'Justice Arvind Prakash Mehra',
     role: 'Judge',
     blurb:
@@ -196,12 +193,12 @@ export const CHARACTERS = [
   },
 ];
 
-// "1.2M" / "530K" — raw-token counts are approximations (payload chars / 4), shown with ≈.
+// 1190000 → "1.2M", 530000 → "530K"
 export function fmtTokens(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(n / 1e3) + 'K';
 }
 
-// Initials for the avatar chip — "Dr. Elena Markovic" → "EM", not "DE".
+// "Dr. Elena Markovic" → "EM"
 export function initials(name) {
   return name
     .replace(/^(Dr\.|Justice|Mr\.|Mrs\.|Ms\.)\s+/i, '')

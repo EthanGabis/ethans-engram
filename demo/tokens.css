@@ -1,181 +1,59 @@
-/* Design tokens: colors, type, spacing, and motion for the demo. */
+/* tokens.css: colours, type, spacing and motion for the demo. */
 
 :root {
+  /* Colours */
+  --color-bg-base:            #ffffff;
+  --color-bg-elevated:        rgba(255, 255, 255, 0.92);
+  --color-border-subtle:      rgba(0, 0, 0, 0.06);
+  --color-accent:             #7B61FF;
+  --color-accent-muted:       rgba(123, 97, 255, 0.15);
+  --color-accent-glow:        rgba(123, 97, 255, 0.35);
+  --color-accent-dim:         rgba(123, 97, 255, 0.12);
+  --color-text-primary:       #0f0f1a;
+  --color-text-secondary:     #3d3d5c;
+  --color-text-muted:         #7070a0;
 
-  /* ===========================================================================
-     COLORS — Base Palette
-     Dark-first. #0a0a0f is near-black with a blue undertone — not pure black.
-     =========================================================================== */
-
-  --color-bg-base:            #ffffff;                    /* Fluid canvas base */
-  --color-bg-elevated:        rgba(255, 255, 255, 0.92);  /* Elevated glass elements */
-
-
-  /* ===========================================================================
-     COLORS — Borders
-     =========================================================================== */
-
-  --color-border-subtle:      rgba(0, 0, 0, 0.06);        /* Hairline dividers */
-
-
-  /* ===========================================================================
-     COLORS — Accent System (Indigo)
-     One accent color. Use sparingly for focus, CTAs, and active states.
-     =========================================================================== */
-
-  --color-accent:             #7B61FF;                    /* Purple — primary accent */
-  --color-accent-muted:       rgba(123, 97, 255, 0.15);   /* Subtle fill (active nav bg) */
-  --color-accent-glow:        rgba(123, 97, 255, 0.35);   /* Glow halos, focused inputs */
-  --color-accent-dim:         rgba(123, 97, 255, 0.12);   /* Accent dim variant */
-
-
-  /* ===========================================================================
-     COLORS — Text
-     =========================================================================== */
-
-  --color-text-primary:       #0f0f1a;                    /* Primary content (dark) */
-  --color-text-secondary:     #3d3d5c;                    /* Secondary/supporting text */
-  --color-text-muted:         #7070a0;                    /* Muted/disabled text */
-
-
-  /* ===========================================================================
-     COLORS — Semantic States
-     All semantic colors pair with grain overlay at 5% via badge components.
-     =========================================================================== */
-
-
-
-
-
-
-
-  /* ===========================================================================
-     GRADIENTS
-     Primary: indigo → violet → fuchsia. Learning energy.
-     Never use more than one prominent gradient per view section.
-     =========================================================================== */
-
-
-
-
-
-
-
-
-  /* ===========================================================================
-     GLASS SYSTEM
-     Liquid glass for overlay and secondary surfaces only.
-     NOT for primary content, data tables, or chunk inspector.
-     =========================================================================== */
-
-  /* ── Glass Background Fills ── (cool-blue tinted, NOT pure white) */
-  --glass-bg:                 rgba(235, 238, 255, 0.55);  /* Tier 2: surface panels */
-  --glass-bg-light:           rgba(235, 238, 255, 0.40);  /* Tier 4: wisps (pills, badges) */
-
-  /* ── Glass Background Gradients ── (tinted directional light) */
+  /* CSS glass, for items that the shader does not draw */
+  --glass-bg:                 rgba(235, 238, 255, 0.55);
+  --glass-bg-light:           rgba(235, 238, 255, 0.40);
   --glass-bg-gradient:        linear-gradient(135deg, rgba(235,238,255,0.58) 0%, rgba(230,235,255,0.45) 100%);
   --glass-bg-gradient-heavy:  linear-gradient(135deg, rgba(240,242,255,0.72) 0%, rgba(235,238,255,0.62) 100%);
-
-  /* ── Standard Borders ── (subtle dark instead of white) */
-  --glass-border-light:       rgba(0, 0, 30, 0.05);       /* Light glass border */
-  --glass-border-hover:       rgba(0, 0, 30, 0.12);       /* Hover glass border */
-
-  /* ── Asymmetric Borders ── (bright top/left, dark bottom/right) */
+  --glass-border-light:       rgba(0, 0, 30, 0.05);
+  --glass-border-hover:       rgba(0, 0, 30, 0.12);
   --glass-border-top:         rgba(255, 255, 255, 0.70);
   --glass-border-left:        rgba(255, 255, 255, 0.45);
   --glass-border-bottom:      rgba(0, 0, 30, 0.08);
   --glass-border-right:       rgba(0, 0, 30, 0.05);
-
-  /* Inner highlight insets */
   --glass-inset:              inset 0 1px 1px rgba(255, 255, 255, 0.50);
   --glass-inset-strong:       inset 0 1px 2px rgba(255, 255, 255, 0.70);
-
-  /* Blur + saturate filters */
   --glass-blur-light:         blur(10px) saturate(140%);
   --glass-blur-heavy:         blur(24px) saturate(160%);
-
-  /* ── Shadows ── (stronger indigo + contact shadow) */
   --glass-shadow:             0 8px 32px rgba(31,38,135,0.18), 0 2px 6px rgba(0,0,30,0.06), var(--glass-inset);
   --glass-shadow-hover:       0 12px 40px rgba(31,38,135,0.20), 0 3px 10px rgba(0,0,30,0.07), var(--glass-inset-strong);
-
-  /* Button text stroke */
-
-  /* Border radii */
-  --glass-radius:             16px;                       /* Cards, AI bubbles */
-  --glass-radius-light:       12px;                       /* Tooltips, small dropdowns */
-  --glass-radius-heavy:       20px;                       /* Sidebar, modals */
-
-
-  /* ===========================================================================
-     INTERACTIVE STATES
-     =========================================================================== */
-
+  --glass-radius:             16px;
+  --glass-radius-light:       12px;
+  --glass-radius-heavy:       20px;
   --color-interactive-bg:       rgba(0, 0, 0, 0.04);
   --color-interactive-bg-hover: rgba(0, 0, 0, 0.07);
   --color-interactive-border:   rgba(0, 0, 0, 0.12);
 
-
-  /* ===========================================================================
-     TYPOGRAPHY — Display Fonts
-     =========================================================================== */
-
+  /* Type. The fonts are not loaded; without them the system font is used. */
   --font-display: 'Clash Display', 'Syne', system-ui, sans-serif;
-  /* --font-mono already exists above — kept as is */
-
-
-  /* ===========================================================================
-     MOTION — Additional
-     =========================================================================== */
-
-
-
-  /* ===========================================================================
-     LAYOUT — Additional
-     =========================================================================== */
-
-
-
-  /* ===========================================================================
-     GRAIN
-     Opacity values — actual grain applied via CSS ::after pseudo-elements.
-     =========================================================================== */
-
-
-
-  /* ===========================================================================
-     TYPOGRAPHY
-     UI: Inter | Code/Math: JetBrains Mono
-     Both loaded via next/font — no CDN, no FOUT.
-     =========================================================================== */
-
-  /* Font stacks */
   --font-sans:    'Satoshi', 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono:    'JetBrains Mono', ui-monospace, monospace;
+  --text-xs:      0.75rem;
+  --text-sm:      0.875rem;
+  --text-base:    1rem;
+  --text-lg:      1.125rem;
+  --text-xl:      1.25rem;
+  --text-2xl:     1.5rem;
+  --text-3xl:     1.875rem;
+  --text-4xl:     2.25rem;
+  --leading-normal:   1.6;
+  --tracking-snug:    -0.01em;
+  --tracking-wide:     0.02em;
 
-  /* Size scale */
-  --text-xs:      0.75rem;    /* 12px — labels, captions, debug */
-  --text-sm:      0.875rem;   /* 14px — secondary body, badges, nav */
-  --text-base:    1rem;       /* 16px — primary body, chat messages */
-  --text-lg:      1.125rem;   /* 18px — card titles, section labels */
-  --text-xl:      1.25rem;    /* 20px — page subheadings */
-  --text-2xl:     1.5rem;     /* 24px — page headings */
-  --text-3xl:     1.875rem;   /* 30px — hero headings */
-  --text-4xl:     2.25rem;    /* 36px — feature headings (rare) */
-
-  /* Line heights */
-  --leading-normal:   1.6;    /* Body text */
-
-  /* Letter spacing */
-  --tracking-snug:    -0.01em;  /* Medium headings */
-  --tracking-wide:     0.02em;  /* Small labels/badges */
-
-
-  /* ===========================================================================
-     SPACING
-     4px base unit. Tailwind default scale is used throughout.
-     These tokens cover structural dimensions not in Tailwind defaults.
-     =========================================================================== */
-
+  /* Sizes */
   --space-1:    4px;
   --space-2:    8px;
   --space-3:    12px;
@@ -185,64 +63,32 @@
   --space-8:    32px;
   --space-10:   40px;
   --space-12:   48px;
-
-  /* Structural dimensions */
   --topnav-height:            56px;
   --chat-bubble-max:          80%;
-
-  /* Container max-widths */
   --container-content:        1200px;
   --container-chat:           760px;
+  --radius-md:      8px;
+  --radius-lg:      12px;
+  --radius-full:    9999px;
 
-  /* Border radii */
-  --radius-md:      8px;     /* Inputs, small panels */
-  --radius-lg:      12px;    /* Buttons, tooltips */
-  --radius-full:    9999px;  /* Pills, badges, avatars */
-
-
-  /* ===========================================================================
-     MOTION
-     Easing curves and duration scale.
-     Use tokens — never hardcode cubic-bezier or ms values in components.
-     =========================================================================== */
-
-  /* Easing curves */
-  --ease-out-quart:   cubic-bezier(0.25, 1, 0.5, 1);       /* Entrances */
-  --ease-in-quart:    cubic-bezier(0.5, 0, 0.75, 0);       /* Exits */
-  --ease-standard:    cubic-bezier(0.4, 0, 0.2, 1);        /* Standard interactions */
-
-  /* Duration scale */
-  --duration-micro:      100ms;    /* Color/opacity micro-interactions */
-  --duration-fast:       200ms;    /* State transitions, icon swaps */
-  --duration-moderate:   300ms;    /* Panel slides, modal entrances */
-  --duration-slow:       500ms;    /* Page transitions, streaming reveals */
-  --duration-cursor:     900ms;    /* Streaming cursor blink cycle */
-
-
-  /* ===========================================================================
-     SHADOWS
-     =========================================================================== */
-
+  /* Motion */
+  --ease-out-quart:   cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-in-quart:    cubic-bezier(0.5, 0, 0.75, 0);
+  --ease-standard:    cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-micro:      100ms;
+  --duration-fast:       200ms;
+  --duration-moderate:   300ms;
+  --duration-slow:       500ms;
+  --duration-cursor:     900ms;
   --shadow-sm:     0 2px 8px rgba(0, 0, 0, 0.20);
-
-  /* Glow shadows */
-
 }
 
-
-/* =============================================================================
-   ANIMATION KEYFRAMES
-   All keyframes defined here. Never define keyframes inside component CSS.
-   ============================================================================= */
-
-/* Page/hero background gradient drift */
 @keyframes mm-gradient-shift {
   0%   { background-position: 0% 50%; }
   50%  { background-position: 100% 50%; }
   100% { background-position: 0% 50%; }
 }
 
-/* Glass panel entrance — fade up */
 @keyframes mm-panel-enter {
   from {
     opacity: 0;
@@ -253,12 +99,6 @@
     transform: translateY(0);
   }
 }
-
-
-/* =============================================================================
-   BASE RESET / DEFAULTS
-   Minimal resets that enforce MM token usage across all elements.
-   ============================================================================= */
 
 *, *::before, *::after {
   box-sizing: border-box;

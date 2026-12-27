@@ -1,6 +1,6 @@
-// app.js — view state, the data-flow window, and the replay loop.
-// Each question plays a recorded run from recordings/*.json: the events the agent
-// produced, in order, on a faster clock. Nothing here calls a model.
+// app.js: view state, the memory window, and the replay loop.
+// Each question plays a recorded run from recordings/*.json: the events the agent produced, in
+// order, on a faster clock. Nothing here calls a model.
 
 import { CHARACTERS, initials, fmtDate, fmtSpan, fmtTokens } from './characters.js';
 import { startFluidBackground, BASE_PALETTE } from './fluid-background.js';
@@ -17,19 +17,19 @@ const el = (tag, cls, text) => {
 const state = {
   char: null,
   busy: false,
-  transitioning: false,   // mid gallery→conversation flight; ignore further picks
+  transitioning: false,   // during the move from the gallery to a conversation; other picks are ignored
   dashboards: [],   // { title, html }
   active: -1,
 };
 
-// ── Replay ──────────────────────────────────────────────────────────────────
-// Long runs are compressed to REPLAY_MS; short runs play at their original speed.
+// ── Replay ──
+// Long runs are compressed to REPLAY_MS. Short runs play at their original speed.
 const REPLAY_MS = 24_000;
-let skipping = null;   // resolves the current wait when the visitor skips ahead
+let skipping = null;   // ends the current wait when the visitor skips ahead
 let current = null;    // the run on screen: { cancelled, stop }
 
-// Leaving a conversation mid-replay ends that replay. Without this the old run keeps
-// writing its answer into the next character's thread.
+// Leaving a conversation ends its replay. If not, the old run writes its answer into the next
+// character's thread.
 function cancelRun() {
   if (current) { current.cancelled = true; current.stop?.(); current = null; }
   skipping?.();
@@ -68,52 +68,44 @@ async function playRecording(recording, emit, ticket) {
   $('#skip').hidden = true;
 }
 
-// ── Boot ────────────────────────────────────────────────────────────────────
+// ── Boot ──
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const fluid = startFluidBackground($('#fluid-root'));
 
-// ── Motion helpers ──────────────────────────────────────────────────────────
+// ── Motion helpers ──
 
-// Disturb the background at a point on screen. The fluid is the one surface on this page
-// that can react to the user without touching the DOM, the layout, or the glass shader —
-// which makes it the cheapest delight on the page and the only one that scales.
+// Moves the background at a point on the screen.
 function splatAt(clientX, clientY, hex, dx, dy) {
   fluid?.splat(clientX / window.innerWidth, clientY / window.innerHeight, hex, dx, dy);
 }
 
-// Let a SHADER-GLASS panel's refraction fade with its DOM. glass-frames.js only pays for
-// getComputedStyle on nodes carrying `data-fade`, so it must come back off — and a timer,
-// not `animationend`, because an element that gets display:none'd mid-animation (which is
-// exactly what the gallery does on the way out) never fires the event and would leave the
-// node billing a style resolve every frame forever.
+// Fades the glass of a panel together with its text. glass-frames.js reads the computed opacity
+// only for nodes with `data-fade`, so the attribute must come off again. A timer does that:
+// `animationend` does not fire when the element gets display:none during the animation.
 function fadeGlass(node, ms = 600) {
   node.setAttribute('data-fade', '');
   clearTimeout(node._fadeT);
   node._fadeT = setTimeout(() => node.removeAttribute('data-fade'), ms);
 }
 
-// Replay a CSS animation on an element that is already in the document.
+// Plays a CSS animation again on an element that is already in the document.
 function replay(node, cls) {
   node.classList.remove(cls);
-  void node.offsetWidth;                 // force reflow so the animation restarts
+  void node.offsetWidth;                 // forces a reflow, so the animation restarts
   node.classList.add(cls);
 }
 
-// NO FLYING AVATARS. Every card → identity-card and card → header-pill flight is gone
-//: a mark travelling across the screen on every pick reads as decoration,
-// not as continuity. The grid still falls away staggered from the card you clicked — that
-// part is motion the navigation actually needs.
 
-// Half the palette becomes the character's accent hue: generateColor only takes each
-// entry's H and S, so this tints new splats without touching brightness. Existing dye
-// keeps its colour and washes out over the next crossfades — that turn IS the effect.
+// Half of the palette is the character's accent colour. The simulation takes only hue and
+// saturation from each entry, so the brightness stays the same. Dye that is already there keeps its
+// colour and fades out.
 const paletteFor = (c) =>
   [c.accent, c.accent, c.accent, '#B8A9FF', '#7DD3E8', '#E8F0FF'];
 
-// The fluid crossfades between layers; the glass composites them exactly as the DOM does —
-// every layer at its live opacity — so what refracts always matches what's on screen.
+// The glass draws the background at its live opacity, so what it refracts matches what is on the
+// screen.
 function fluidLayers() {
   return [...document.querySelectorAll('#fluid-root > div')].map((L) => ({
     canvas: L.querySelector('canvas'),
@@ -121,19 +113,16 @@ function fluidLayers() {
   })).filter((x) => x.canvas);
 }
 const glass = startGlassFrames($('#glass-layer'), fluidLayers);
-// ── Smooth scroll ───────────────────────────────────────────────────────────
-// Raw trackpad flings scroll fast enough to smear the glass. Wheel input is
-// intercepted and replayed as an exponential glide: slower (INPUT_SCALE), speed-capped,
-// frame-rate independent — the panes stay readable mid-scroll. Touch stays native
-// (mobile is glued and fine); scrollbar drags, keyboard, and programmatic jumps
-// (scroll-to-bottom on new messages) are adopted, never fought; ctrl+wheel pinch-zoom
-// passes through; reduced-motion users keep native scroll.
+
+// ── Smooth scroll ──
+// A fast trackpad scroll smears the glass. Wheel input is replayed as a slower glide with a speed
+// limit. Touch, keyboard, scrollbar and scripted scrolls stay native, and so does ctrl+wheel zoom.
 function smoothScroll(sel) {
   const elx = $(sel);
   if (!elx || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const INPUT_SCALE = 0.6;   // fling distance multiplier — the "slower"
-  const GLIDE = 8;           // approach rate /s — the "smooth" (τ ≈ 125ms)
-  const MAX_SPEED = 2400;    // px/s ceiling even on hard flings
+  const INPUT_SCALE = 0.6;   // scales the wheel distance
+  const GLIDE = 8;           // approach rate per second
+  const MAX_SPEED = 2400;    // px/s
   let target = elx.scrollTop, written = -1, raf = 0, last = 0;
 
   const clampT = () => {
@@ -167,12 +156,12 @@ function smoothScroll(sel) {
 smoothScroll('.gallery');
 smoothScroll('#thread');
 
-fadeGlass($('.header'), 700);   // the header's PANE fades in with it, not after it
+fadeGlass($('.header'), 700);   // the glass of the header fades in with its text
 renderGallery();
 wireHeader();
 wireReplay();
 
-// ── Gallery ─────────────────────────────────────────────────────────────────
+// ── Gallery ──
 
 function renderGallery() {
   const grid = $('#grid');
@@ -181,15 +170,14 @@ function renderGallery() {
   CHARACTERS.forEach((c, i) => {
     const card = el('button', 'card g2');
     card.setAttribute('data-glass', '');
-    card.setAttribute('data-tilt', '');       // glass-frames leans this slab under the cursor
-    card.dataset.charId = c.id;              // toGallery flies the mark back to this card
+    card.setAttribute('data-tilt', '');       // glass-frames.js tilts this card under the cursor
+    card.dataset.charId = c.id;              // toGallery puts the focus back on this card
     card.dataset.enterDelay = `${Math.min(i, 9) * 55}ms`;
     card.style.animationDelay = card.dataset.enterDelay;
-    fadeGlass(card, 900);                    // the slab dissolves in with the text
+    fadeGlass(card, 900);                    // the glass fades in with the text
     card.setAttribute('aria-label', `${c.name}, ${c.role}`);
 
-    // The background stains with whoever you're reading about. Throttled, because a
-    // cursor crossing the grid would otherwise fire ten splats in half a second.
+    // Throttled: a cursor that crosses the grid would start ten splats in half a second.
     card.addEventListener('pointerenter', (e) => {
       const now = performance.now();
       if (now - lastHoverSplat < 200) return;
@@ -218,17 +206,14 @@ function renderGallery() {
   });
 }
 
-// ── Navigation ──────────────────────────────────────────────────────────────
+// ── Navigation ──
 
-const FALL_MS = 240;   // how long the grid takes to get out of the way
+const FALL_MS = 240;   // how long the cards take to leave
 
-// Picking a life used to be a hard `hidden` swap — the single biggest dead moment on the
-// page. Now the grid falls away staggered outward from the card you clicked, and that
-// character's mark flies out of the card into the identity card and the header pill, so
-// the person visibly comes with you instead of the page cutting to a different screen.
+// The cards leave one after the other, starting at the card that was picked.
 function enter(c, fromCard) {
   if (state.transitioning) return;
-  if (!fromCard || reduced) { enterNow(c); return; }   // dropdown switch, or reduced motion
+  if (!fromCard || reduced) { enterNow(c); return; }   // from the dropdown, or with reduced motion
 
   state.transitioning = true;
   const grid = $('#grid');
@@ -243,8 +228,8 @@ function enter(c, fromCard) {
   $('#gallery').classList.add('leaving');
 
   setTimeout(() => {
-    enterNow(c);                                 // hides the gallery first…
-    grid.classList.remove('leaving');            // …so restoring the cards never flashes
+    enterNow(c);                                 // hides the gallery first,
+    grid.classList.remove('leaving');            // so the restored cards do not flash
     $('#gallery').classList.remove('leaving');
     cards.forEach((card) => {
       card.classList.remove('picked');
@@ -275,13 +260,11 @@ function enterNow(c) {
   av.textContent = initials(c.name);
   av.style.background = `linear-gradient(135deg, ${c.accent}, ${c.accent}99)`;
   $('#charctl-name').textContent = c.name;
-  // Switching from the dropdown has no card to fly from, so the pill cross-dissolves.
   if (switching && !reduced) replay(av, 'swap-in');
 
   setAsOf(c.end);
   resetThread();
 
-  // Ten lives, ten atmospheres: the background turns toward this character's accent.
   fluid?.setPalette(paletteFor(c));
   splatAt(window.innerWidth * 0.5, window.innerHeight * 0.55, c.accent);
 
@@ -290,10 +273,8 @@ function enterNow(c) {
 function toGallery() {
   if (state.transitioning) return;
   cancelRun();
-  // An open dashboard closes FIRST, then the gallery enters. Skipping straight
-  // to the gallery dropped the cards into a grid track still animating shut — they laid
-  // out narrow and slid in from the side as the column widened under them. closePane()
-  // runs its normal fade-and-collapse; the gallery swap waits out the split.
+  // An open dashboard closes first. If not, the cards are laid out in a grid column that is still
+  // changing its width.
   const pane = $('#pane');
   if (!pane.hidden) {
     state.transitioning = true;
@@ -302,9 +283,8 @@ function toGallery() {
                reduced ? 0 : SPLIT_MS + 40);
     return;
   }
-  // Un-hiding regenerates the cards' boxes, so their entrance animation REPLAYS. Re-arm
-  // data-fade or the panes sit at full strength while the text fades in underneath them —
-  // the same pane-pops-before-its-card seam the alpha uniform exists to remove.
+  // The entrance animation of the cards plays again when they become visible, so their glass must
+  // fade again too.
   for (const card of document.querySelectorAll('#grid .card')) fadeGlass(card, 900);
 
   $('#gallery').hidden = false;
@@ -316,7 +296,7 @@ function toGallery() {
   $('#main').dataset.split = '0';
   closeDropdown();
 
-  fluid?.setPalette(BASE_PALETTE);               // back to the neutral atmosphere
+  fluid?.setPalette(BASE_PALETTE);
   if (state.char) $(`#grid [data-char-id="${state.char.id}"]`)?.focus({ preventScroll: true });
   state.char = null;
 }
@@ -324,21 +304,15 @@ function toGallery() {
 function resetThread() {
   const inner = $('#thread-inner');
   inner.innerHTML = '';
-  // A long chat leaves the scroller deep; without this, switching character opened the
-  // NEW conversation wherever the OLD one was scrolled to — blank space, intro somewhere
-  // above. The scroll event this fires also re-syncs the wheel glide's
-  // target, so desktop doesn't glide back up to the stale position.
+  // A new conversation starts at the top, not where the last one was scrolled to. The scroll event
+  // also resets the target of the wheel glide.
   $('#thread').scrollTop = 0;
   const c = state.char;
 
   const opener = el('div', 'opener');
 
-  // Who this is — the full identity, not just a name to ask at.
   const intro = el('div', 'intro g2');
   intro.setAttribute('data-glass', '');
-  // Same lean as the gallery cards. It chugged when Opus first added it, but the cost it
-  // was fighting (fullscreen SDF passes + crossfade churn) is gone since the scissored
-  // draws — the tilt redraw now only shades the intro's own pixels.
   intro.setAttribute('data-tilt', '');
   const head = el('div', 'card-head');
   const av = el('div', 'avatar avatar-lg', initials(c.name));
@@ -355,12 +329,12 @@ function resetThread() {
   );
   intro.append(head, el('p', 'card-blurb', c.blurb), meta);
 
-  fadeGlass(intro, 700);            // the identity card's PANE arrives with its text
+  fadeGlass(intro, 700);            // the glass fades in with the text
 
   const chips = el('div', 'chips');
   state.char.recordings.forEach((r, i) => {
     const chip = el('button', 'chip g3', r.question);
-    chip.style.animationDelay = `${140 + i * 70}ms`;   // land after the identity card
+    chip.style.animationDelay = `${140 + i * 70}ms`;   // after the identity card
     chip.addEventListener('click', () => ask(r));
     chips.append(chip);
   });
@@ -370,7 +344,7 @@ function resetThread() {
   chips.firstElementChild?.focus({ preventScroll: true });   // the card or menu item that had focus is gone
 }
 
-// ── Header ──────────────────────────────────────────────────────────────────
+// ── Header ──
 
 function wireHeader() {
   $('#brand').addEventListener('click', toGallery);
@@ -435,17 +409,16 @@ function openDropdown() {
   (dd.querySelector('[aria-checked="true"]') ?? dd.firstElementChild).focus();
 }
 
-// ── Composer ────────────────────────────────────────────────────────────────
+// ── Replay controls ──
 
 function wireReplay() {
   $('#skip').addEventListener('click', () => skipping?.());
 }
 
-// ── Thread rendering ────────────────────────────────────────────────────────
+// ── Thread ──
 
-// rAF-coalesced: setting scrollTop forces layout, and memory bursts used to call this
-// per LINE — forty forced layouts in one task, the stall felt "from the moment the
-// sliding-text window arrives". One write per painted frame is visually identical.
+// Scrolls once per frame. A write to scrollTop forces a layout, and a burst of memory lines would
+// do that for each line.
 let scrollQueued = false;
 function scroll() {
   if (scrollQueued) return;
@@ -457,12 +430,10 @@ function scroll() {
   });
 }
 
-// Minimal markdown for agent answers — a huge prose block is unreadable.
-// HTML-escapes first (model text is untrusted), then: #### headings, **bold**, *italic*,
-// `code`, -/1. lists, paragraphs. Covers what Kimi emits; no parser dependency.
-// Returns COMPLETE block strings (a whole list is one entry, built up as items arrive)
-// so the streamer can diff block-by-block: under an append-only stream, finished blocks
-// never change — only the tail block is ever re-rendered into the DOM.
+// A small Markdown subset for the answers: headings, bold, italic, code, lists and paragraphs. The
+// text comes from a model, so the HTML is escaped first. Returns one string per block (a list is
+// one block). While text is only added, finished blocks stay the same, so the caller replaces only
+// the last one.
 function renderMdBlocks(src) {
   const esc = String(src)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -498,47 +469,40 @@ function system(text) {
   scroll();
 }
 
-// Inline SVG chevrons — text glyphs (▸ ⌄ ⇤ ‹) sit on the font's baseline and never
-// center properly; a stroked path does.
+// SVG chevrons, because text glyphs sit on the baseline of the font and do not centre.
 const CHEV = {
   right: '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   left: '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   down: '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-// ── The data-flow window (PRD §6) ───────────────────────────────────────────
-//
-// Fixed height, always — it never grows and never pushes the thread. Inside it the
-// text FLOWS: lines wrap in full (never truncated — showing the data is the window's
-// whole job) and the column rolls upward at reading speed, so everything that comes
-// back from memory passes through the porthole. The mask dissolves both edges; the
-// body breathes while data is arriving.
+// ── The memory window ──
+// The window has a fixed height, so it does not push the thread. Lines wrap in full, and the column
+// rolls up at reading speed.
 
-const FLOW_SPEED = 28;   // px/s the column rolls; catch-up runs ×3 on bursts
+const FLOW_SPEED = 28;   // px/s; up to three times faster when it is behind
 
 function createFlow() {
   const flow = el('div', 'flow g2');
   flow.setAttribute('data-glass', '');
-  // Born as a slim status bar. The porthole opens only when engram is actually used.
+  // Starts as a slim status bar. The window opens at the first use of engram.
   flow.dataset.state = 'init';
   flow.dataset.frozen = '0';
 
-  fadeGlass(flow, 700);                       // the window's PANE fades in with it
+  fadeGlass(flow, 700);                       // the glass fades in with the text
 
   const head = el('div', 'flow-head');
   const caret = el('span', 'flow-caret');
   caret.innerHTML = CHEV.right;
   const cmd = el('div', 'flow-cmd', 'engram');
-  // The meter chip: live ≈tokens-of-memory count, ticking as stats events arrive.
+  // Shows the time, the memory tokens and the cost so far.
   const meter = el('span', 'flow-meter');
   head.append(caret, cmd, meter);
 
   const body = el('div', 'flow-body');
   const lines = el('div', 'flow-lines');
-  // The loop's second copy. Empty (and therefore zero-height) unless the column has run
-  // out of new memory and started cycling — see roll(). Kept in the DOM rather than
-  // toggled with [hidden], because .flow-lines sets display:flex and that beats the
-  // hidden attribute's UA display:none.
+  // The second copy of the lines, for the loop in roll(). It stays in the DOM while it is empty:
+  // .flow-lines sets display:flex, which wins over the `hidden` attribute.
   const ghost = el('div', 'flow-lines flow-ghost');
   body.append(lines, ghost);
 
@@ -551,21 +515,18 @@ function createFlow() {
   let last = 0;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // How far the column must travel so the newest line sits at the bottom edge.
+  // How far the column must move so that the newest line is at the bottom edge.
   const targetOffset = () => Math.max(0, lines.scrollHeight - body.clientHeight + 6);
 
-  // THE LOOP. Reaching the last line used to park the column there for the whole of the
-  // model's thinking time — a dead window with a half-read line frozen in it. Instead the
-  // trace cycles: a copy of the column is parked directly underneath, so rolling past the
-  // end runs straight into the same text again and the offset wraps by exactly one copy's
-  // height. The seam lands mid-porthole, so the copy has to be a real clone (same inline
-  // pulse delays, same CSS animations) — anything cheaper reads as a jump.
+  // While the model thinks, no new lines arrive. The column then repeats: a copy sits directly
+  // below it, and the offset goes back by the height of one copy. The copy must be an exact clone,
+  // or the seam is visible.
   let looping = false;
   let loopH = 0;
 
   function enterLoop() {
     const h = lines.scrollHeight;
-    if (h <= body.clientHeight) return;    // less than a windowful; nothing to cycle
+    if (h <= body.clientHeight) return;    // everything fits; nothing to repeat
     ghost.innerHTML = lines.innerHTML;
     ghost.style.top = `${4 + h}px`;
     loopH = h;
@@ -574,7 +535,7 @@ function createFlow() {
   function exitLoop() {
     if (!looping) return;
     looping = false;
-    ghost.innerHTML = '';                  // empty ⇒ zero height ⇒ invisible
+    ghost.innerHTML = '';                  // empty, so it has no height
   }
 
   function roll(now) {
@@ -584,21 +545,20 @@ function createFlow() {
     if (frozen) return;
     if (looping) {
       offset += FLOW_SPEED * dt;
-      if (offset >= loopH) offset -= loopH;               // seamless: the copy is identical
+      if (offset >= loopH) offset -= loopH;               // not visible, because the copy is identical
     } else {
       const target = targetOffset();
-      if (reduced) { offset = target; }                   // no motion: snap
+      if (reduced) { offset = target; }
       else if (offset < target) {
-        // Catch-up eases in when the backlog is deep, so a burst doesn't blur past.
+        // Faster when many lines wait, but not so fast that they blur.
         const speed = FLOW_SPEED * (1 + Math.min(2, (target - offset) / 200));
         offset = Math.min(target, offset + speed * dt);
       } else if (offset > target) {
-        // Stranded above the tail: the loop exited (new tool call) carrying a big offset,
-        // and the column is shorter than where it had rolled to — every line sits above
-        // the porthole and nothing ever brought it back. THE empty-window bug.
+        // The loop ended with an offset that is larger than the column. Without this, all lines
+        // stay above the window and it looks empty.
         offset = target;
       } else if (flow.dataset.state === 'live') {
-        enterLoop();                                      // caught up, and still running
+        enterLoop();                                      // up to date, and the run continues
       }
     }
     lines.style.transform = ghost.style.transform = `translateY(${-offset}px)`;
@@ -608,13 +568,8 @@ function createFlow() {
   const api = {
     node: flow,
     stop() { cancelAnimationFrame(raf); clearTimeout(pulseTimer); },
-    // Display-only rename: the backend really runs the `engram` CLI — the window
-    // shows the brand. Never send the rewritten string anywhere.
     command(text) { cmd.textContent = String(text); },
-    // First engram use opens the porthole.
     open() { if (flow.dataset.state === 'init') flow.dataset.state = 'live'; },
-    // Live ingestion counter: tokens of memory the model has received so far (this number
-    // stops small and early while the other pane's keeps climbing).
     stats(tokens, cost, elapsedMs) {
       const parts = [];
       if (elapsedMs != null) parts.push(fmtElapsed(elapsedMs));
@@ -623,43 +578,36 @@ function createFlow() {
       if (parts.length) meter.textContent = parts.join(' · ');
     },
     push(text) {
-      // New memory outranks the loop: drop back to following the tail. `offset` stays
-      // wherever the cycle had reached, which is always a valid position in the real
-      // column, so the roll just resumes from there and catches up.
+      // New memory ends the loop. The offset is still a valid position in the real column, so the
+      // roll continues from there.
       exitLoop();
       const line = el('div', 'flow-line', text);
-      // Stagger the pulse so the window shimmers instead of blinking in unison.
+      // The lines do not pulse at the same time.
       line.style.animationDelay = `0s, ${((lines.children.length % 6) * 0.35).toFixed(2)}s`;
       lines.append(line);
-      // Only the youngest lines keep the infinite pulse. A full column of animating
-      // opacities bills style/compositor work EVERY frame for lines the mask hides —
-      // during a dashboard wait that was hundreds of invisible animations running
-      // exactly while Ollama chews the same machine's CPU.
+      // Only the newest lines keep the pulse. Each animated line costs work in every frame, also
+      // when the mask hides it.
       const kids = lines.children;
       if (kids.length > 14) kids[kids.length - 15].style.animation = 'none';
-      if (kids.length > 120) {                           // a cap, not a truncation
-        // Batched: ALL height reads first, THEN the removals — interleaving them forced
-        // a full reflow per trimmed line, a reflow storm on every big burst.
+      if (kids.length > 120) {                           // a limit for the DOM
+        // All heights are read before the lines are removed. If the two alternate, each line forces
+        // a layout.
         const excess = kids.length - 120;
         let drop = 0;
         for (let i = 0; i < excess; i++) drop += kids[i].offsetHeight + 3;
         for (let i = 0; i < excess; i++) lines.firstElementChild.remove();
-        // …and trims can never carry the view ABOVE the first line: the uncapped
-        // compensation once drove offset to −5700 — the whole column translated BELOW
-        // the porthole, a minute of blank window. It always shows what it has.
+        // Not below 0, or the column moves below the window.
         offset = Math.max(0, offset - drop);
       }
-      flow.dataset.pulse = '1';                          // rim heartbeat on arrival
+      flow.dataset.pulse = '1';                          // a short glow on the edge
       clearTimeout(pulseTimer);
       pulseTimer = setTimeout(() => { flow.dataset.pulse = '0'; }, 400);
     },
-    // `count` (optional) renders the settled label at a progress t ∈ [0,1], so the tallies
-    // count up to what was actually read instead of appearing fully formed. The numbers
-    // are real either way — this only animates the last 460ms of arriving at them.
+    // `count` gives the label at progress t from 0 to 1, so that the numbers count up.
     settle(label, count) {
       cancelAnimationFrame(raf);
-      exitLoop();                                        // the run is over; stop cycling
-      offset = targetOffset();                           // rest on the tail
+      exitLoop();
+      offset = targetOffset();                           // the newest lines stay visible
       lines.style.transform = `translateY(${-offset}px)`;
       ghost.style.transform = lines.style.transform;
       flow.dataset.state = 'idle';
@@ -669,11 +617,8 @@ function createFlow() {
       flow.dataset.pulse = '0';
       if (!count || reduced) { cmd.textContent = label; return; }
       const t0 = performance.now();
-      // The count-up rides rAF for smoothness, but the FINAL text is guaranteed by a
-      // timer. rAF does not fire in a backgrounded tab — the same trap that once left
-      // the fluid's first layer stuck at opacity 0 forever — and a settled window that
-      // never printed what it read would be a broken-looking result, not a missing
-      // flourish. Timers still fire (throttled) when hidden, so the label always lands.
+      // A timer sets the final text, because requestAnimationFrame does not run in a background
+      // tab.
       const backstop = setTimeout(() => { cmd.textContent = label; }, 560);
       const tick = (now) => {
         const t = Math.min(1, (now - t0) / 460);
@@ -685,7 +630,7 @@ function createFlow() {
     },
   };
 
-  // Click to freeze mid-stream — nobody should have to screenshot to catch a line.
+  // A click pauses the window, so that a line can be read.
   body.tabIndex = 0;
   body.setAttribute('role', 'button');
   body.setAttribute('aria-label', 'Pause or resume the text from memory');
@@ -704,13 +649,13 @@ function createFlow() {
   return api;
 }
 
-// ── Dashboards ──────────────────────────────────────────────────────────────
+// ── Dashboards ──
 
-const SPLIT_MS = 540;   // --duration-slow (500ms) plus a frame of settle
+const SPLIT_MS = 540;   // --duration-slow (500 ms) and some time to settle
 let paneReadyT = null;
 
-// Opens a dashboard in a tab of its own. A model wrote its HTML and a blob URL has this page's origin, so the tab holds a
-// sandboxed frame, as the pane does.
+// Opens a dashboard in a tab of its own. A model wrote its HTML and a blob URL has this page's
+// origin, so the tab holds a sandboxed frame, as the pane does.
 function openInTab({ title, html }) {
   const quoted = (text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -721,8 +666,8 @@ function openInTab({ title, html }) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-// A dashboard as a conversation card — the mobile rendering, and where every desktop
-// dashboard lands when its pane is closed (it joins the thread instead of vanishing).
+// A dashboard as a card in the conversation: on narrow screens, and on wide screens after its pane
+// is closed.
 function inlineDashboard(d) {
   if (d.inlined) return;
   d.inlined = true;
@@ -733,7 +678,7 @@ function inlineDashboard(d) {
   frame.title = d.title;
   frame.srcdoc = d.html;
   const foot = el('div', 'msg-dash-foot');
-  // Back to the side panel. Hidden under 900px, where there is no pane to go back to.
+  // CSS hides this button on narrow screens, which have no side panel.
   const dock = el('button', 'pane-btn msg-dash-dock', 'side panel ⇥');
   dock.addEventListener('click', () => dockDashboards(state.dashboards.indexOf(d)));
   const open = el('button', 'pane-btn', 'open ⤢');
@@ -741,14 +686,12 @@ function inlineDashboard(d) {
   foot.append(el('span', null, d.title), el('span', 'sep'), dock, open);
   card.append(frame, foot);
   $('#thread-inner').append(card);
-  // The suggestions are a prompt for what to do NEXT, so they always sit at the bottom of
-  // the thread. Appending moves the existing node rather than making a second one.
+  // The suggested questions stay last in the thread. append() moves the existing node.
   const chips = $('#thread-inner .chips-again');
   if (chips) $('#thread-inner').append(chips);
 }
 
-// The inverse of closing: every dashboard leaves the conversation and goes back into the
-// pane together (they were closed together), with the one you clicked selected.
+// Moves all dashboards from the conversation back into the pane and selects one.
 function dockDashboards(activeIdx) {
   for (const d of state.dashboards) {
     d.card?.remove();
@@ -760,8 +703,7 @@ function dockDashboards(activeIdx) {
 }
 
 function showDashboard(title, html) {
-  // Below 900px there is no side pane — the dashboard renders inline in the thread,
-  // full-bleed in a glass card with an open-in-new-tab escape hatch.
+  // Narrow screens have no side pane.
   if (window.matchMedia('(max-width: 899px)').matches) {
     inlineDashboard({ title, html });
     scroll();
@@ -775,8 +717,7 @@ function showDashboard(title, html) {
   openPane();
 }
 
-// Open (or re-open) the side pane on state.active. The column widening and the dashboard
-// fading in are the same event, started on the same frame.
+// Opens the side pane on state.active. The column widens while the dashboard fades in.
 function openPane() {
   const pane = $('#pane');
   const wasOpen = !pane.hidden;
@@ -784,22 +725,20 @@ function openPane() {
   pane.hidden = false;
   $('#main').dataset.split = '1';
   paintPane();
-  if (wasOpen) return;                     // already open: content swap only
+  if (wasOpen) return;                     // only the content changes
 
-  // One frame at opacity 0 so the transition has somewhere to start from. A timer, not
-  // rAF — rAF does not fire in a backgrounded tab and the pane would stay invisible.
+  // The pane needs one frame at opacity 0 for the transition to start. This is a timer because
+  // requestAnimationFrame does not run in a background tab.
   pane.classList.remove('ready');
   paneReadyT = setTimeout(() => pane.classList.add('ready'), reduced ? 0 : 20);
 }
 
-// Close is the same motion in reverse: dropping `.ready` runs the fade backwards while the
-// column collapses alongside it. The pane only leaves layout once both have finished.
+// The reverse of openPane. The pane leaves the layout when both transitions are finished.
 function closePane() {
   const pane = $('#pane');
   if (pane.hidden) return;
   clearTimeout(paneReadyT);
-  // Closing doesn't discard the documents — they take their place in the conversation
-  //. `inlined` guards each against duplicates across open/close cycles.
+  // The dashboards move into the conversation. `inlined` prevents duplicates.
   for (const d of state.dashboards) inlineDashboard(d);
   scroll();
 
@@ -811,12 +750,10 @@ function closePane() {
 
 function paintPane() {
   const tabs = $('#pane-tabs');
-  // Remove the TABS but keep the indicator element alive across repaints — recreating it
-  // would restart it at its new position instead of sliding to it.
+  // The indicator element stays, so that it can slide to the new tab.
   tabs.querySelectorAll('.tab').forEach((t) => t.remove());
   let ind = tabs.querySelector('.tab-ind');
-  // "Fresh" also covers the row having been HIDDEN until now: offsets read 0 while
-  // display:none, so a first-reveal would otherwise slide the fill in from x=0.
+  // Offsets are 0 while the row is hidden, so the first time that it shows also counts as fresh.
   const fresh = !ind || tabs.hidden;
   if (!ind) ind = el('div', 'tab-ind');
 
@@ -828,12 +765,12 @@ function paintPane() {
     t.addEventListener('click', () => { state.active = i; paintPane(); });
     tabs.append(t);
   });
-  tabs.append(ind);                       // append MOVES it — the element survives
+  tabs.append(ind);                       // append() moves the element
   tabs.hidden = state.dashboards.length < 2;
 
   const active = tabs.children[state.active];
   if (active) {
-    if (fresh) {                          // don't slide in from x=0 on first appearance
+    if (fresh) {                          // no slide from x=0 the first time
       ind.style.transition = 'none';
       setTimeout(() => { ind.style.transition = ''; }, 40);
     }
@@ -852,7 +789,7 @@ $('#pane-expand').addEventListener('click', () => {
   openInTab(state.dashboards[state.active]);
 });
 
-// ── The run ─────────────────────────────────────────────────────────────────
+// ── The run ──
 
 async function ask(recording) {
   if (state.busy || !state.char) return;
@@ -872,16 +809,16 @@ async function ask(recording) {
   inner.append(flow.node);
   scroll();
 
-  // The meter shows the ORIGINAL run's clock and cost, not the replay's.
+  // The meter shows the clock and the cost of the original run, not of the replay.
   let runMs = 0;
   let flowStats = { tokens: 0, cost: 0 };
   const paintFlowMeter = () => flow.stats(flowStats.tokens, flowStats.cost, runMs);
 
   let bubble = null;
-  let text = '';          // everything received
+  let text = '';          // all text so far
   let segmentEnded = false; // the agent did other work since its last text
-  let shown = 0;          // characters revealed — display trails arrival on purpose
-  let blockCache = [];    // rendered block strings currently in the bubble's DOM
+  let shown = 0;          // characters on the screen; this stays behind `text`
+  let blockCache = [];    // the block strings that are now in the DOM
   let paceRaf = 0;
   let paceT = 0;
   let streamEnded = false;
@@ -890,13 +827,9 @@ async function ask(recording) {
   let toolCount = 0;
   let lastMemSplat = 0;
 
-  // INCREMENTAL markdown per paint: under an append-only reveal, finished blocks are
-  // immutable — only the tail block ever changes, so only it is re-rendered and swapped;
-  // the rest of the bubble's DOM is never touched (full-bubble innerHTML rebuilds were
-  // the mobile chat lag). The cursor rides INSIDE the last block, right after the final
-  // character (an inline cursor AFTER a block <p> drops to its own line). Lists
-  // descend into their last <li>; replacing the tail detaches the cursor, append()
-  // re-attaches it.
+  // Only the last block changes while text is added, so only that block is replaced. To build the
+  // whole bubble again in each frame is too slow on phones. The cursor goes inside the last block
+  // (in a list, the last item), because after a <p> it would start a new line.
   function paintStream() {
     if (!bubble) return;
     const host = bubble.firstChild;
@@ -908,8 +841,8 @@ async function ask(recording) {
         host.insertAdjacentHTML('beforeend', blocks[i]);
       }
     }
-    // A half-arrived list marker ("4", "-") is a paragraph for a moment, then joins the
-    // list above it. The block count drops, so the leftover paragraph has to go.
+    // A list marker that is only half there ("4", "-") is a paragraph first and then joins the list
+    // above it. The block count drops, so the extra paragraph must go.
     while (host.children.length > blocks.length) host.lastElementChild.remove();
     blockCache = blocks;
     if (!streamClosed) {
@@ -925,9 +858,8 @@ async function ask(recording) {
     paceRaf = 0;
     if (ticket.cancelled) return;
     const backlog = text.length - shown;
-    // ≤30fps wall-clock paint gate: a 120Hz phone otherwise rebuilds the bubble 4× as
-    // often as a 60Hz desktop for identical-looking typing. dt spans skipped frames, so
-    // the chars/sec reveal rate is unchanged.
+    // At most about 30 paints per second, also on a 120 Hz screen. dt includes the skipped frames,
+    // so the typing speed stays the same.
     if (backlog > 0 && now - paceT < 30) {
       paceRaf = requestAnimationFrame(paceStep);
       return;
@@ -935,8 +867,7 @@ async function ask(recording) {
     const dt = Math.min(0.05, (now - (paceT || now)) / 1000) || 0.016;
     paceT = now;
     if (backlog > 0) {
-      // Drain in ~a third of a second, floor 60 chars/s: fast enough to never fall
-      // behind the model, slow enough that words visibly type instead of appearing.
+      // Shows the waiting text in about a third of a second, and at least 60 characters per second.
       const rate = Math.max(60, backlog / 0.35);
       shown = Math.min(text.length, shown + Math.max(1, Math.round(rate * dt)));
       paintStream();
@@ -952,7 +883,7 @@ async function ask(recording) {
     if (streamClosed) return;
     streamClosed = true;
     cursor?.remove();
-    bubble?.classList.remove('streaming');   // the answer sharpens as it finishes
+    bubble?.classList.remove('streaming');   // removes the fade at the end of the text
   }
 
   ticket.stop = () => flow.stop();
@@ -962,16 +893,14 @@ async function ask(recording) {
     if (ev.type !== 'token') segmentEnded = true;
     switch (ev.type) {
       case 'tool':
-        flow.open();                       // first engram use — the porthole opens here
+        flow.open();                       // the window opens at the first use of engram
         flow.command(ev.command);
         toolCount++;
         scroll();
         break;
       case 'memory': {
         flow.push(ev.text);
-        // Each thing pulled out of memory disturbs the background, at the window it is
-        // pouring through. Throttled — a burst can push 20 lines in a second, and the
-        // point is a living surface, not a strobe.
+        // Each memory line moves the background behind the window, but at most once in 400 ms.
         const now = performance.now();
         if (now - lastMemSplat > 400) {
           lastMemSplat = now;
@@ -985,16 +914,11 @@ async function ask(recording) {
         break;
       }
       case 'stats':
-        // Live ingestion counter in the flow head — the number that stays SMALL here
-        // while the naked pane's climbs. Cost shown too: dollars are the one number
-        // comparable across panes (content tokens structurally flatter grep).
         flowStats = { tokens: ev.tokens ?? 0, cost: ev.cost ?? 0 };
         paintFlowMeter();
         break;
       case 'reading-done': {
-        // Compose the settled label from whatever is actually non-zero — "read 0 days"
-        // is what a broken tool looks like. Search-only runs say what they did instead.
-        // Rendered at a progress t so the tallies count up to what was really read.
+        // The label leaves out what is zero. `t` goes from 0 to 1 while the numbers count up.
         const count = (t) => {
           const n = (v) => Math.round(v * t);
           const parts = [];
@@ -1004,11 +928,8 @@ async function ask(recording) {
           }
           let label = parts.length ? parts.join(' · ')
             : `${n(toolCount)} memory read${toolCount === 1 ? '' : 's'}`;
-          // ≈tokens of memory the model actually received (chars/4 — the cards' convention).
-          // Skip when the live meter chip already carries the number (opencode harness
-          // streams stats) — the same figure twice on one bar reads as clutter.
-          // The chip may hold just the elapsed clock (legacy path) — check for the token
-          // text specifically, or the label loses its count where the chip has none.
+          // Memory tokens are characters / 4, as on the cards. The label leaves them out when the
+          // meter already shows them.
           const chipHasIt = !!flow.node.querySelector('.flow-meter')?.textContent.includes('tokens of memory');
           if (ev.memChars > 0 && !chipHasIt) {
             const tok = (ev.memChars / 4) * t;
@@ -1022,7 +943,7 @@ async function ask(recording) {
       }
       case 'token':
         if (!bubble) {
-          bubble = el('div', 'msg-agent g2 streaming');   // .streaming = the reveal mask
+          bubble = el('div', 'msg-agent g2 streaming');   // adds the fade at the end of the text
           cursor = el('span', 'cursor');
           bubble.append(el('span'), cursor);
           inner.append(bubble);
@@ -1030,12 +951,8 @@ async function ask(recording) {
         if (segmentEnded && text && !/\n\s*$/.test(text) && !ev.text.startsWith('\n')) text += '\n\n';
         segmentEnded = false;
         text += ev.text;
-        // SMOOTH STREAMING = pacing, not animation. Chunks arrive in bursts; painting
-        // them directly pops half-sentences in at once. Display trails arrival instead:
-        // a rAF pacer drains the backlog at a steady character rate (~a third of a
-        // second behind the wire), so the answer TYPES rather than lurches — and it
-        // renders at most once per painted frame, which also replaces the old
-        // one-render-per-frame queue. reduced-motion paints immediately.
+        // Text arrives in bursts. The pacer shows it at a steady rate, so that half sentences do
+        // not jump in. With reduced motion it appears at once.
         if (reduced) { shown = text.length; paintStream(); }
         else if (!paceRaf) { paceT = 0; paceRaf = requestAnimationFrame(paceStep); }
         break;
@@ -1046,19 +963,16 @@ async function ask(recording) {
         system(ev.text);
         break;
       case 'done':
-        paintFlowMeter();                 // freeze the clock at the final receipt
-        // The window exists only for engram use — a turn that never read memory
-        // (greetings, refusals) takes its status bar with it.
+        paintFlowMeter();                 // the final time and cost
+        // A run that did not read memory needs no window.
         if (flow.node.dataset.state === 'init') { flow.stop(); flow.node.remove(); }
-        // The pacer may still owe characters — let it finish the glide, then it calls
-        // endStream() itself. A timer backstop covers hidden tabs, where rAF is frozen
-        // and the remaining text would otherwise never land.
+        // The pacer shows the remaining characters and then calls endStream(). The timer is for
+        // background tabs, where requestAnimationFrame does not run.
         streamEnded = true;
         if (!paceRaf || reduced) endStream();
         else setTimeout(() => { if (ticket.cancelled) return; if (shown < text.length) { shown = text.length; paintStream(); } endStream(); }, 1600);
         state.busy = false;
         current = null;
-        // Offer the other recordings once the answer settles.
         {
           const chips = el('div', 'chips chips-again');
           state.char.recordings.filter((r) => r !== recording).forEach((r, i) => {
@@ -1068,7 +982,7 @@ async function ask(recording) {
             chips.append(chip);
           });
           if (chips.children.length) inner.append(chips);
-          const a = document.activeElement;   // "skip" is about to hide; do not drop the focus
+          const a = document.activeElement;   // "skip" is about to be hidden; keep the focus
           if (a === $('#skip') || a === document.body) {
             (chips.firstElementChild ?? $('#brand')).focus({ preventScroll: true });
           }
@@ -1088,15 +1002,16 @@ async function ask(recording) {
   }
 }
 
-// ── Embedding ───────────────────────────────────────────────────────────────
-// ethangabis.com shows this demo behind the glass of a painted computer. It starts with
-// ?bare=1 (only the fluid) and calls reveal() when the visitor goes through the glass.
+// ── Embedding ──
+// ethangabis.com shows this demo inside a painted computer. It starts with ?bare=1 (only the
+// background) and calls reveal() when the visitor goes through the screen.
 window.__demo = {
   reveal() {
     const app = $('#app');
     app.style.opacity = '0';
     document.documentElement.classList.remove('bare');
-    void app.offsetWidth;               // commit opacity 0 first; a hidden tab never fires rAF
+    // Applies opacity 0 first. This is not requestAnimationFrame, which a hidden tab does not run.
+    void app.offsetWidth;
     app.style.transition = 'opacity 400ms ease';
     app.style.opacity = '1';
     toGallery();
