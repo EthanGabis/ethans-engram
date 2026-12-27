@@ -21,13 +21,13 @@ import type { Event } from "../../src/types";
 import { _resetTZForTest, clearSimulatedTime, tsAtLocalMidnight, dateStrOf } from "../../src/clock";
 import {
   runDaemon,
-  orchestratorEnabled,
   type SpawnFn,
   type SpawnedAdapter,
 } from "../../scripts/daemon";
 import type { ReplayResult } from "../../src/replay/service";
 import { drainDirty, type NarrateFn } from "../../src/orchestrator/drain";
 import { createPending, getLegoByCoord } from "../../src/orchestrator/lego";
+import { orchestratorEnabled, drainsAfterNewEvents } from "../../src/orchestrator/mode";
 import { setupTestDb } from "../orchestrator/test-helpers";
 
 beforeAll(() => {
@@ -429,28 +429,23 @@ describe("runCatchup --full — dedup-gap closed by rehydrate", () => {
 // (c) orchestrator gate: on unless "0"
 // ---------------------------------------------------------------------------
 
-describe("orchestratorEnabled() is on unless the value is 0", () => {
+describe("the values of ENGRAM_ORCHESTRATOR", () => {
   const saved = process.env.ENGRAM_ORCHESTRATOR;
   afterEach(() => {
     if (saved === undefined) delete process.env.ENGRAM_ORCHESTRATOR;
     else process.env.ENGRAM_ORCHESTRATOR = saved;
   });
 
-  it("true when env unset (default ON — matches insertEvent's !== '0' gate)", () => {
-    delete process.env.ENGRAM_ORCHESTRATOR;
-    expect(orchestratorEnabled()).toBe(true);
-  });
-
-  it("false ONLY when explicitly '0'", () => {
-    process.env.ENGRAM_ORCHESTRATOR = "0";
-    expect(orchestratorEnabled()).toBe(false);
-  });
-
-  it("true for '1' and any other value", () => {
-    process.env.ENGRAM_ORCHESTRATOR = "1";
-    expect(orchestratorEnabled()).toBe(true);
-    process.env.ENGRAM_ORCHESTRATOR = "yes";
-    expect(orchestratorEnabled()).toBe(true);
+  it.each([
+    [undefined, true, false],
+    ["1", true, true],
+    ["yes", true, false],
+    ["0", false, false],
+  ])("%p: orchestrator %p, drain after new events %p", (value, enabled, drains) => {
+    if (value === undefined) delete process.env.ENGRAM_ORCHESTRATOR;
+    else process.env.ENGRAM_ORCHESTRATOR = value;
+    expect(orchestratorEnabled()).toBe(enabled);
+    expect(drainsAfterNewEvents()).toBe(drains);
   });
 });
 

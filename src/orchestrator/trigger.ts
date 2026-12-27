@@ -2,8 +2,8 @@
 //
 // Two paths fire orchestrate without polling on a clock:
 //
-//   1. triggerOrchestrate (debounced) — called from insertEvent after an
-//      event commits. Resets a 30-second quiet timer. After 30s of silence,
+//   1. triggerOrchestrate (debounced) — called by the daemon after it stores
+//      an event, only with ENGRAM_ORCHESTRATOR=1. Resets a 30-second quiet timer. After 30s of silence,
 //      orchestrate fires. A separate 5-minute max-wait timer fires
 //      regardless, so continuous event streams don't starve narration.
 //
@@ -67,7 +67,7 @@ export function setCatchupInProgress(v: boolean): void {
 }
 
 // ---------------------------------------------------------------------------
-// triggerOrchestrate — called from insertEvent path.
+// triggerOrchestrate
 //
 // Behavior:
 //   - First call in a window: starts both quiet (30s) and max-wait (5min) timers

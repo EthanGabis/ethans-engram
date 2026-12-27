@@ -65,10 +65,8 @@ import { invalidateFilterRuleCache } from "../src/events/predicates";
 // (grain+coord+timeline instead of lego+db). The two are not interchangeable.
 import type { NarrateFn as OrchestratorNarrateFn } from "../src/orchestrator/drain";
 
-// Memoized orchestrator narrator — created lazily on first event so daemon
-// startup stays fast when ENGRAM_ORCHESTRATOR is off. Reused across all
-// insertEvent calls in this process so the 30s debounce + 5min max-wait
-// share state across sources.
+// The narrator for drains that new events start, see drainsAfterNewEvents(). One for the process,
+// made on first use.
 let orchestratorNarrateInstance: OrchestratorNarrateFn | null = null;
 function getOrchestratorNarrate(): OrchestratorNarrateFn {
   if (orchestratorNarrateInstance) return orchestratorNarrateInstance;
@@ -85,20 +83,11 @@ import type { Event } from "../src/types";
 import type { SourceName } from "../src/connectors/types";
 import { connectors, connectorMap } from "../src/connectors/index";
 import { makePrivate } from "../src/private-files";
+import { drainsAfterNewEvents, orchestratorEnabled } from "../src/orchestrator/mode";
 
 export type { SourceName };
 
-// ---------------------------------------------------------------------------
-// Orchestrator gate
-// ---------------------------------------------------------------------------
 
-/**
- * True unless ENGRAM_ORCHESTRATOR=0. The same test as `insertEvent` in src/db/index.ts, so
- * ingest, live ticks and catchup always take the same path.
- */
-export function orchestratorEnabled(): boolean {
-  return process.env.ENGRAM_ORCHESTRATOR !== "0";
-}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -457,7 +446,7 @@ async function runAdapter(
         insertEvent(db, evt);
         // Each event starts or extends the debounce timer (30 s quiet, 5 min at most), so a burst
         // becomes one drain pass and a steady stream still gets narrated.
-        if (process.env.ENGRAM_ORCHESTRATOR === "1") {
+        if (drainsAfterNewEvents()) {
           triggerOrchestrate(db, getOrchestratorNarrate());
         }
         events += 1;
@@ -1043,9 +1032,7 @@ Flags:
     process.stderr.write(`daemon: shutting down (${reason}) after ${elapsed}s runtime\n`);
     // Cancel any pending orchestrator debounce timers. An in-flight drain
     // continues (clearTriggers doesn't abort it — process.exit below will).
-    // Next daemon startup picks up uncommitted dirty legos via the standard
-    // triggerOrchestrate path. Safe to call even when ENGRAM_ORCHESTRATOR is
-    // off; module-state will just be empty no-ops.
+    // The next daemon run narrates the legos that are still dirty.
     try { clearTriggers(); } catch {}
     try { unlinkSync(LOCKFILE); } catch {}
     process.exit(exitCode);

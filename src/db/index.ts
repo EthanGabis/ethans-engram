@@ -13,6 +13,7 @@ import { onEventInserted as orchestratorOnEventInserted } from "../orchestrator/
 // Inline schema.sql at module-load time — removes a per-call fs read on every `openDb()`.
 import SCHEMA_SQL from "./schema.sql" with { type: "text" };
 import { ensureEventIndex } from "./event-index";
+import { orchestratorEnabled } from "../orchestrator/mode";
 
 // Resolve fresh on each call so tests (and any runtime that mutates env after
 // module load) get the path they expect. Previously cached at module-load
@@ -443,7 +444,7 @@ export function insertEvent(db: Database, event: Event, opts: { cascade?: boolea
     // cascadeDirty serves the older pipeline and leaves atom creation to replay().
     let dirtied: string[] = [];
     if (cascade && wasInserted && affectsNarration(event)) {
-      if (process.env.ENGRAM_ORCHESTRATOR !== "0") {
+      if (orchestratorEnabled()) {
         // onEventInserted requires event.id to populate atom event_ids — the
         // input `event` has no id (id is assigned by SQLite above), so merge
         // the freshly-assigned eventId in. Synthetic events without id throw
