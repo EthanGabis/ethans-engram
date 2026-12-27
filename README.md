@@ -2,7 +2,7 @@
 
 **Long-term memory for AI agents, built on your own machine.**
 
-**What it is.** An agent forgets everything when a session ends. Engram reads your AI coding sessions, git commits, email and calendar, and a local model writes them up as a journal of moments, days and weeks. An agent starts at a week, drills into a day, and quotes the original record.
+**What it is.** An agent forgets everything when a session ends. Engram reads your AI coding sessions, git commits, email and calendar, and a local model writes them up as a journal of moments, days and weeks. An agent asks for a heat map of a topic, opens the hot days, and quotes the original record. Then it writes a note that links the memories it used, so the next agent starts from there.
 
 **What is hard.** A year of one person's data is too much to give an agent in every session. Engram has to decide where one moment ends and the next begins, rewrite only what changed when an old email arrives late, and find the right day without letting long, generic days win every search. It does the first two with rules and a dynamic program, not a model, so they can be tested.
 
@@ -37,8 +37,10 @@ flowchart LR
   C --> D[days]
   D --> W[weeks]
   L["local model<br/>Ollama"] -.->|"writes each summary"| A & C & D & W
-  A & D & W --> R["engram CLI<br/>read · find · map · note"]
-  R <--> G["your AI agent"]
+  A & D & W --> R["engram CLI<br/>briefing · read · find · map"]
+  R --> G["your AI agent"]
+  G -->|"notes that link memories"| N[("notes")]
+  N -->|"shown at each linked place"| R
 ```
 
 **1. Events become atoms.** A small rule table cuts each source into units that make sense on their own: a stretch of one chat, an email thread burst, one commit. Rules, not a model, decide the boundaries, so they are testable ([`atom-rules.ts`](src/grouper/atom-rules.ts)).
@@ -65,6 +67,45 @@ the tree  (▸ cluster · = atom · headline per node):
    ▣ 09:00 (morning) — [email SENT by Martin Keller to Anja Keller] …
 1.11.2024.2     · 09:05 Martin Keller emailed Lukas Weber regarding setbacks in his apartment hunt …
 ```
+
+## How an agent uses it
+
+**It starts with a briefing.** The Claude Code plugin runs at the start of each session and after a compaction. It gives the agent the latest day of memory before the first question ([`plugins/claude-code`](plugins/claude-code)).
+
+**It asks for a heat map.** `engram map` shows one topic across the whole memory: the hot months, the hot weeks with their headlines, and the last word on the topic. Heat moves up the tree, so one strong moment makes its day and its week hot ([`map.ts`](src/heatfind/map.ts)).
+
+```console
+$ engram map "Lukas rides"
+2023 Dec ▁  2024 Jan ▃  Feb ▅  Mar ▃  Apr ▂  May ▄  Jun ▄  Jul ▄  Aug ▃  Sep ▁  Oct ▁  Nov ▁
+
+W.4.2.2024  ▅  2.2  A week of sensor firmware debugging and Amber Lens adaptation notes …
+    10.2.2024      A quiet day defined by a canceled board game night and subsequent follow-ups.
+    · 10.2.2024.9.7  20:07 (evening) — [user] Martin Keller said: "By 21:00, Lukas had already left …
+W.11.2.2024  ▃  1.2  A planning week centered on the 'Black Forest Spring Tour' with Lukas.
+…
+LATEST on this — the memory's last words (statuses live here, not in old plans):
+  13.8.2024.2.10     16:22 (afternoon) — [user] Martin Keller said: "I’ll need a reminder to message …
+```
+
+**It reads the original words.** The agent opens a hot address down to the `▣` record. It then checks the last word on the topic, because a plan from March is not the result in May.
+
+**It writes back.** A note that names two or more addresses connects those memories. It appears at each of them, and `find` returns it too ([`notes.ts`](src/db/notes.ts)).
+
+```console
+$ engram note "Lukas left game night early on 10 February after a training ride; a week later
+  he was still quieter than usual" 10.2.2024.9.7 17.2.2024.1.8
+✓ noted — linked to 10.2.2024.9.7, 17.2.2024.1.8
+
+$ engram 17.2.2024.1.8
+📝 notes here:
+   • Lukas left game night early on 10 February after a training ride; a week later he …  (connects 2)
+```
+
+**The next agent starts from the note.** The [agent guide](SKILL.md) tells each agent to leave at least one note after it answers. Dates make the tree, and these links add a graph on top of it. The agents choose the links; Engram does not create them on its own.
+
+![Heat moves from a moment up to its day and week, and a note links two moments](paper/figures/heat.svg)
+
+The benchmark below did not test the map or the notes. Its reader could open addresses and use `find`, but it could not use `map` or write notes.
 
 ## Benchmark
 
@@ -110,8 +151,9 @@ Setup is written for an agent to run: open Claude Code, tell it to run `engram`,
 engram today                    # today's memory
 engram 29.5.2026 30k            # one day, expanded to a 30k-token budget
 engram find "apartment"         # where a topic appears
-engram map "apartment"          # one topic across the whole span
-engram note "…" 29.5.2026.2     # write back, linked to a moment
+engram map "apartment"          # heat map of one topic across the whole memory
+engram last "apartment"         # the newest records on a topic
+engram note "…" 29.5.2026.2 4.5.2026.1   # write back and connect two memories
 engram serve                    # local 3D monitor at http://127.0.0.1:4747
 ```
 
@@ -130,7 +172,8 @@ engram serve                    # local 3D monitor at http://127.0.0.1:4747
 | `src/connectors` | one folder per source: connect, fetch, normalize, render |
 | `src/grouper`, `src/orchestrator` | atoms, clustering, state machine, narration queue |
 | `src/narrate` | prompts, model calls, output validation |
-| `src/heatfind` | the search engine |
+| `src/heatfind` | search and the heat map |
+| `src/db/notes.ts`, `src/render/note-view.ts` | agent notes and the links between memories |
 | `src/cli`, `src/verbs`, `src/render` | commands, shared handlers, agent-facing text |
 | `demo` | the replay site |
 | `benchmark` | RHELM harness, raw results, scoring |

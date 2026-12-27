@@ -6,7 +6,7 @@ lang: en
 ---
 
 ::: abstract
-**Abstract.** An AI agent starts each session with no knowledge of what its user did before. I present Engram, a memory that runs on the user's own machine. It ingests AI coding sessions, git commits, email and calendar entries, and a local language model writes them up as a journal with four levels: atoms, clusters, days and weeks. Code, not the model, decides where each unit begins and ends, and the original records stay reachable below every summary. Each node has an address derived from its date, so an agent can read by time as well as by search. On RHELM, a public benchmark of 1,305 questions about ten simulated lives, an agent with Engram and a small reader model answers 36.4% correctly (95% interval 34.0–38.6). Published baselines with the same reader score between 17.3% and 33.9%. The lead over the best of them is small, comes mostly from questions that need several sources, and was measured on characters I had studied during development. Engram is weak on questions with a false premise, and frontier models that read the whole history score about twice as high. I describe the design, report the results with their limits, and analyze the failures.
+**Abstract.** An AI agent starts each session with no knowledge of what its user did before. I present Engram, a memory that runs on the user's own machine. It ingests AI coding sessions, git commits, email and calendar entries, and a local language model writes them up as a journal with four levels: atoms, clusters, days and weeks. Code, not the model, decides where each unit begins and ends, and the original records stay reachable below every summary. Each node has an address derived from its date, so an agent can read by time as well as by search. A heat map shows where a topic is strong, and agents write notes that link memories for the agents that come after them. On RHELM, a public benchmark of 1,305 questions about ten simulated lives, an agent with Engram and a small reader model answers 36.4% correctly (95% interval 34.0–38.6). Published baselines with the same reader score between 17.3% and 33.9%. The lead over the best of them is small, comes mostly from questions that need several sources, and was measured on characters I had studied during development. Engram is weak on questions with a false premise, and frontier models that read the whole history score about twice as high. I describe the design, report the results with their limits, and analyze the failures.
 :::
 
 # 1. Introduction
@@ -15,17 +15,18 @@ Language model agents can reason, call tools and hold a long context, but they u
 
 Many questions about a person's history fall between the two. *What did I leave unfinished last week? When did the plan change, and why?* To answer them, an agent has to find the right period, understand what was going on, and then read the exact record.
 
-Engram organizes memory for that kind of reading. It writes a journal of the user's activity with several levels of detail and keeps the source records underneath. An agent can open a week, choose a day, choose a moment, and quote the original message. Three design choices define the system:
+Engram organizes memory for that kind of reading. It writes a journal of the user's activity with several levels of detail and keeps the source records underneath. An agent can open a week, choose a day, choose a moment, and quote the original message. Four design choices define the system:
 
 1. **Time and activity give the structure.** Pauses in activity, not topic similarity, decide which events belong together. A dynamic program computes this, without a model.
 2. **Summaries guide, records answer.** The model writes short summaries. Code assembles everything below them from the source events, and the agent is told to answer from the records.
 3. **Compression happens once, locally, when data arrives.** The model that writes the journal runs on the user's machine. A stronger remote model can then read a small part of the result.
+4. **Agents write back.** An agent can leave a note that links the memories it used. Later agents see the note at each linked place.
 
 This paper makes three contributions: a description of a complete, working system (Section 3), an evaluation on a public benchmark with per-question results released (Section 4), and an analysis of where the system fails and what the evidence does not show (Sections 4.3 and 5).
 
 # 2. Related work
 
-**Retrieval.** RAG [Lewis et al., 2020] retrieves passages by similarity and gives them to a generator. GraphRAG [Edge et al., 2024] adds a graph of entities with community summaries, to answer questions about a whole corpus. RAPTOR [Sarthi et al., 2024] is closer to Engram: it clusters text chunks by embedding, summarizes each cluster, and repeats this to build a tree. Engram also builds a tree of summaries, but it groups by time, so that a node corresponds to a period that a person can name.
+**Retrieval.** RAG [Lewis et al., 2020] retrieves passages by similarity and gives them to a generator. GraphRAG [Edge et al., 2024] adds a graph of entities with community summaries, to answer questions about a whole corpus. Engram has a graph too, but it does not extract entities: its links are notes that agents write (Section 3.6). RAPTOR [Sarthi et al., 2024] is closer to Engram: it clusters text chunks by embedding, summarizes each cluster, and repeats this to build a tree. Engram also builds a tree of summaries, but it groups by time, so that a node corresponds to a period that a person can name.
 
 **Agent memory.** MemGPT [Packer et al., 2023] lets a model move information between its context and external storage. Generative Agents [Park et al., 2023] record a stream of observations and derive reflections from it. Mem0 [Chhikara et al., 2025] extracts facts from conversations and updates them. MemTree [Rezazadeh et al., 2024] maintains a tree of summaries that grows as new information arrives and places each item by semantic similarity. Engram shares the goals of these systems. It differs in three ways: it covers several sources and not only conversations, it takes its structure from time, and it keeps the verbatim record as the bottom level.
 
@@ -69,19 +70,33 @@ When an event arrives late, Engram writes only the affected part of the tree aga
 
 ## 3.4 Reading
 
-Every node has an address made from its date: `29.5.2026` is a day, `29.5.2026.2` is its second child, and `W.29.5.2026` is the week that contains it. A read returns the node's summary and the tree below it. The agent sets a token budget. With a small budget it sees headlines, and with a larger one it sees verbatim records. At the start of a session, a plugin gives the agent a compact view of the recent period.
+Every node has an address made from its date: `29.5.2026` is a day, `29.5.2026.2` is its second child, and `W.29.5.2026` is the week that contains it. A read returns the node's summary and the tree below it. The agent sets a token budget. With a small budget it sees headlines, and with a larger one it sees verbatim records. The records are marked `▣`, and the usage guide tells the agent to take quotes, counts and results from them and not from the summaries.
 
-Agents can also write. A note is linked to one or more addresses and appears when those places are read again.
+An agent does not have to know that the memory exists. A Claude Code plugin runs when a session starts, and again after the context is compacted. It adds a short briefing with the main commands and the tree of the current day, or of the nearest day that has a summary.
 
-## 3.5 Search
+## 3.5 Search and the heat map
 
 Search returns places in the tree. Engram embeds each summary with a local model, `qwen3-embedding:4b`, and for atoms also the text of the records in chunks. The vectors are stored in the same SQLite file.
 
-Raw similarity favors general text: a long, varied day is a little similar to every question. Engram corrects for this. For each node it keeps the distribution of its similarity to the other summaries in memory, without those from the same day. The score of a query is the share of that distribution that is at least as similar. A low share means that the match is unusual *for this node*. The best score below a node moves up the tree, so the agent sees which week and day to open.
+Raw similarity favors general text: a long, varied day is a little similar to every question. Engram corrects for this. For each node it keeps the distribution of its similarity to the other summaries in memory, without those from the same day. The score of a query is the share of that distribution that is at least as similar. A low share means that the match is unusual *for this node*.
+
+Engram shows this share as *heat*, $-\log_{10} p$, so a share of one in a hundred has heat 2. A node takes the highest heat among itself and everything below it. One strong moment therefore makes its day and its week hot, and an agent can follow the heat down from the week to the record (Figure 2). Each search row also says whether something below it is hotter than the node itself.
+
+There are two views of the same heat. `find` lists the hottest places. `map` shows one topic over the whole memory: a strip of months, then the hot weeks in time order with their headlines and their hottest record, then the newest records on the topic. The agent can add a date to zoom into one month, week or day. The newest records are there because the strongest match is often an early plan, and a later record can show that the plan changed. A third command, `last`, returns only those newest records.
 
 Two word-based methods add exact phrase matches and a small number of keyword matches. If the best semantic score is not at least ten times lower than the median for that query, and no words match, search reports that it found nothing.
 
-## 3.6 Privacy
+## 3.6 Notes and the loop
+
+Reading alone leaves the memory as it was. An agent that has worked out how two events relate can write a note and name their addresses. The note is stored with links to those places and does not change the summaries. When any of the linked places is read again, the note is shown there, and search returns it as well. A note without an address is linked to the place that the agent read last. Notes can have a type, for example a decision, a correction, or an alias that says that two names are the same person.
+
+These links add a graph to the tree. The tree says when things happened. The links say which things belong together, although they happened apart. The agent chooses every link, so the graph is only as good as the notes that agents write.
+
+![**Figure 2.** Heat for the topic "Lukas rides" in the memory of a simulated RHELM person. Darker is hotter, and empty weeks have no data. The heat of one moment (2.2 on 10 February) becomes the heat of its day and its week. Clusters are left out. The note at the bottom links two moments and appears at both.](figures/heat.svg)
+
+The usage guide asks an agent that has answered from memory to leave at least one note before it stops. This closes a loop: an agent reads, answers and writes, and the next agent starts from what the last one understood. The guide asks for this, but Engram does not enforce it. I have not measured whether notes improve later answers.
+
+## 3.7 Privacy
 
 Events, summaries and vectors stay on the user's machine, and the writing and embedding models run there. The text that an agent reads from Engram goes to that agent's model provider. Engram therefore reduces what leaves the machine, but it does not remove the exposure. Its text can also contain hostile instructions, for example in an email. The agent has to treat memory as data.
 
@@ -91,7 +106,7 @@ Events, summaries and vectors stay on the user's machine, and the writing and em
 
 RHELM has ten simulated people. Each has a history of conversations, emails and documents, between 500,000 and one million tokens long. The benchmark asks 1,305 questions of seven types. Two of the types are traps. In *hallucination* questions, the event in the question did not happen as described. In *misleading* questions, the user asks for help with a plan that conflicts with their situation, such as a concert with standing room only when they have a chronic back injury, and the system should object.
 
-I converted each history to Engram events without summarizing or dropping anything, and ran the normal pipeline. A reader model, `gpt-4.1-mini-2025-04-14`, then received each question with Engram's standard usage guide and could make up to six turns of tool calls. Reads were cut off at the question's date, and each tool result at 40,000 characters. The reader ran with the API's default sampling, without a fixed seed, which is one reason for two runs. RHELM's own prompt graded the answers with `gpt-4o-2024-11-20`. The RHELM authors report that their model-based grading agreed with human graders on 98.3% of 175 samples.
+I converted each history to Engram events without summarizing or dropping anything, and ran the normal pipeline. A reader model, `gpt-4.1-mini-2025-04-14`, then received each question with Engram's standard usage guide and could make up to six turns of tool calls. The reader could only read: it could open addresses and use `find`, but it could not use `map` or `last`, or write notes. Reads were cut off at the question's date, and each tool result at 40,000 characters. The reader ran with the API's default sampling, without a fixed seed, which is one reason for two runs. RHELM's own prompt graded the answers with `gpt-4o-2024-11-20`. The RHELM authors report that their model-based grading agreed with human graders on 98.3% of 175 samples.
 
 I ran the full set twice, in July 2026, for 2,610 graded answers with no API errors. The interval comes from resampling questions. The baselines are published numbers that I did not rerun.
 
@@ -115,7 +130,7 @@ Engram answered 949 of 2,610 questions correctly: 36.4%, with a 95% interval of 
 
 **The lead is small.** With the same reader, the best baseline scores 33.9%, just below the interval. The questions are not independent, because each character supplies many of them. If I resample the ten characters instead of the questions, the interval widens to 32.5–39.9 and includes that baseline.
 
-**The gain is uneven.** The largest advantage over RAG is on questions that combine sources (44.5 against 22.4). MemU, which also builds a hierarchy, is the closest system there at 36.7. RAG and MemU are better on single facts (54.6 against 48.6). Figure 2 shows the pattern.
+**The gain is uneven.** The largest advantage over RAG is on questions that combine sources (44.5 against 22.4). MemU, which also builds a hierarchy, is the closest system there at 36.7. RAG and MemU are better on single facts (54.6 against 48.6). Figure 3 shows the pattern.
 
 **The reader matters a great deal.** Simple RAG with Claude Opus 4.5 scores 38.1, above Engram with the small reader. Frontier models that read the full history score 69.1 and 73.3. I cannot say how much of that gap Engram would close with a stronger reader. My only attempt with this version, using GPT-4o on one character, lost 58 of 158 questions to rate limits, including every hallucination question, so I do not count it as a result.
 
@@ -127,7 +142,7 @@ To see what goes wrong, an AI assistant coded a random sample of 50 failed hallu
 
 On misleading questions, Engram got one of 130 answers right. The typical failure is to write the email or plan that the user asked for. The benchmark places the fact that should stop the reader in the history, but the question does not mention it, so a reader that only looks up the question's topic can miss it. Stronger readers do much better on both types with simple retrieval (Table 1), which points to the reader as a main cause. The small reader fails on them with every memory system in the table.
 
-![**Figure 2.** Accuracy by question type for the three systems with the same reader model. Values are in Table 1. RAG and full context have the same score (1.5) on misleading questions, so their marks overlap.](figures/rhelm.svg)
+![**Figure 3.** Accuracy by question type for the three systems with the same reader model. Values are in Table 1. RAG and full context have the same score (1.5) on misleading questions, so their marks overlap.](figures/rhelm.svg)
 
 **Ordinary questions.** Even without traps, more than half of the answers are wrong. The benchmark records do not separate the causes: a search that missed the record, a summary that hid it, or a reader that stopped too early. I do not have a measured breakdown.
 
@@ -140,6 +155,8 @@ On misleading questions, Engram got one of 130 answers right. The typical failur
 **The comparison is not controlled.** Engram's reader gets up to six turns of tool calls. The RAG baseline gets a fixed number of retrieved passages, and the full-context baseline gets the history as one input, with ten questions in each batch to save cost [Microsoft, 2026]. That may lower its score. All baselines ran in the RHELM authors' setup, and I did not rerun any of them. The RHELM paper does not name its judge model. The benchmark's code defaults to GPT-4o, which I used, but the version may differ.
 
 **There are no ablations.** I did not measure the separate effect of time-based clusters, summaries, calibrated search or the usage guide. The results show how the whole system performs. They do not show that the time-based tree is the reason.
+
+**The map and the notes are not evaluated.** The benchmark reader could not use them (Section 4.1). Each question also started without any knowledge of the others, so the runs say nothing about a memory that improves as agents write to it.
 
 **The published code differs from the measured code.** Development continued after the benchmark runs. The repository contains the raw answers and verdicts, but a new run could give a different score, and I have not repeated the full sequence from a fresh copy.
 
@@ -155,7 +172,7 @@ On misleading questions, Engram got one of 130 answers right. The typical failur
 
 Engram shows that a complete personal memory can run on one machine: a local model can turn a stream of events into a journal with levels, and an agent can navigate it by date down to the original record. With a small reader model, this scores slightly above published systems that use the same reader on a hard public benchmark, mostly because of questions that combine sources. The evidence for that lead is weak, for the reasons in Section 5.
 
-Three experiments would say more. The first is a test on people that were not used in development. The second is a run with a stronger reader, to separate the limits of the memory from the limits of the model. The third is an ablation that replaces time-based clusters with similarity-based ones under the same reader and budget. A system that checks the premise of a question against memory before it answers would address the largest single weakness.
+Four experiments would say more. The first is a test on people that were not used in development. The second is a run with a stronger reader, to separate the limits of the memory from the limits of the model. The third is an ablation that replaces time-based clusters with similarity-based ones under the same reader and budget. The fourth lets agents write notes over many sessions and measures whether later answers improve. A system that checks the premise of a question against memory before it answers would address the largest single weakness.
 
 # Availability
 
