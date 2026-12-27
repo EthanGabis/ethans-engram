@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-latest
+    # Engram runs on macOS, but the tests need nothing from it, and Linux runners are easier to get.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       TZ: UTC
