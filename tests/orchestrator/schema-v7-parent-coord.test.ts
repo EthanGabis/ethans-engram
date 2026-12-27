@@ -1,12 +1,5 @@
-// V7 schema additions: parent_coord column + legos_by_parent_coord partial index.
-//
-// Verifies that:
-//   - applyV7Schema produces a legos table with a nullable parent_coord column
-//   - the legos_by_parent_coord partial index exists and is keyed correctly
-//   - the V6_SCHEMA / applyV6Schema aliases produce schemas equivalent to V7
-//
-// Style mirrors tests/orchestrator/bootstrap.test.ts (in-memory DB, PRAGMA-based
-// introspection, no external fixtures).
+// The parent_coord column and its partial index legos_by_parent_coord. The V6_SCHEMA and applyV6Schema
+// aliases must give the same schema.
 
 import { describe, it, expect } from "bun:test";
 import { Database } from "bun:sqlite";

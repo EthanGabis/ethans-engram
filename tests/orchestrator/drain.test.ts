@@ -72,9 +72,7 @@ describe("drainDirty — basic flow", () => {
   });
 
   it("narrates legos in strict grain order (atom → day → week)", async () => {
-    // Under V7, session legos are direct-written as state='done' by the day
-    // handler (cluster legos bypass the drainer), and tick was removed
-    // entirely. Drainer iterates atom → day → week only.
+    // The day handler writes session legos as done, so the drainer handles atom → day → week only.
     const callOrder: string[] = [];
     const trackingNarrate: NarrateFn = async ({ lego }) => {
       callOrder.push(`${lego.grain}:${lego.coord}`);
@@ -166,7 +164,7 @@ describe("drainDirty — failure handling", () => {
 
   it("does NOT propagate failed lego upward", async () => {
     // Atom dirty, parent day done. After atom fails, day should NOT be re-dirtied.
-    // V7: atoms set parent_coord directly to their day; propagateUpward reads it.
+    // An atom's parent_coord is its day; propagateUpward reads it.
     insertDirty(db, { coord: "A-1", grain: "atom", start_ts: 100, end_ts: 100, parent_coord: "D-2026-05-15" });
     db.prepare(`UPDATE legos SET retry_count = ? WHERE coord = ?`).run(MAX_RETRIES - 1, "A-1");
     createPending(db, { coord: "D-2026-05-15", grain: "day", start_ts: 0, end_ts: 86400 });
@@ -233,7 +231,7 @@ describe("drainDirty — serial-execution invariant", () => {
 
 describe("getCompletedChildren", () => {
   it("returns children with state='done' only", () => {
-    // V7: session legos roll up atom children directly (no tick layer).
+    // Sessions contain atoms directly.
     // Parent session covers atoms 100-1000.
     createPending(db, { coord: "S-parent", grain: "session", start_ts: 0, end_ts: 1000 });
     // Three atoms in window: one done, one failed, one dirty

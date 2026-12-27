@@ -1,29 +1,12 @@
-// LIVE-regression (T6 variant) — a pending gap-atom near local midnight must
-// NOT be narrated+closed early by the day walk (2026-06-03 fix).
+// In live mode the day walk must not narrate a pending atom near midnight.
 //
-// THE REGRESSION THIS GUARDS. Phase 1 widened the day-tree atom query from
-// state='done' to state!='failed' AND made the walk's leaf narrate the atom.
-// In CATCHUP that's correct (the day runs before its atoms narrate). In LIVE
-// it's a behavior change: when a gap-atom's last event lands within gap_sec
-// (~900s) of local midnight and the day closes while that atom is STILL
-// pending, the widened walk narrates+closes that atom early. A later straggler
-// event — still inside the original atom's gap window — then SPLITS into a
-// separate next-day atom instead of EXTENDING the first. LIVE must stay
-// behaviorally unchanged: the day tree is built from state='done' atoms only,
-// the walk re-parents done atoms and NEVER narrates in the walk, the pending
-// atom is left for the atom-grain drain phase, and the straggler extends it.
+// When the last event of an atom is less than gap_sec before midnight, the day can close while the atom
+// is still open. If the day walk narrated and closed it, a later event inside the gap would start a
+// second atom instead of extending the first. So live mode uses narrateLeaves:false: the day tree
+// contains only done atoms, and the atom phase narrates the rest. Catchup uses narrateLeaves:true.
 //
-// THE FIX: createNarratorWrapper({ narrateLeaves }) — false for LIVE (default),
-// true only for catchup. This test runs the REAL orchestrate() LIVE branch
-// (dayPartitioned:false) with narrateLeaves:false, faking ONLY the Ollama HTTP
-// call (mock.module on ollama-json, isolated subprocess; same precedent as
-// catchup-day-order.test.ts). Events seeded the production way via insertEvent.
-// :memory:, stubbed, $0.
-//
-// SANITY (manual): flipping narrateLeaves to true below makes BOTH asserts
-// fail — the day walk narrates the pending atom (narrated.atom >= 1, atom goes
-// 'done') and the straggler then splits into a 2nd atom. That is the proof the
-// flag actually gates the regression.
+// Runs the live branch of orchestrate() (dayPartitioned:false) in a subprocess; only the Ollama call is
+// replaced.
 
 import { describe, it, expect } from "bun:test";
 

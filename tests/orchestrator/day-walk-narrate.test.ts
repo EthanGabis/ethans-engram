@@ -1,17 +1,8 @@
-// Phase 1 — the day handler narrates atoms cluster-by-cluster (catchup
-// day-by-day, 2026-06-03). Tests T1, T2, T3, T8.
+// The day handler narrates atoms cluster by cluster.
 //
-// WHY A SUBPROCESS:
-// The day walk calls the REAL narrators — `narrateAtomGrain` (via the wrapper's
-// `narrateAtom`, which hardcodes no callOllamaOverride) for atoms and
-// `defaultNarrate` (productionNarrate) for clusters/days. Both hit Ollama. We
-// fake ONLY the Ollama HTTP call by `mock.module`-ing `ollama-json` at the TOP
-// of an isolated child process, so persistence + `stats` are REAL and the
-// ordering proof exercises the production handler end-to-end. `mock.module` is
-// process-global and can leak across files in one `bun test` run, so each
-// scenario runs in its OWN `bun -e` subprocess (same precedent as
-// narrator-wrapper-day-tree.test.ts). The stub returns a canned valid
-// {summary, cite?} → ZERO model calls, $0, deterministic.
+// Uses the real narrators and replaces only the Ollama call (`mock.module` on ollama-json), so the
+// storage, the stats and the order are real. mock.module applies to the whole process, so each
+// scenario runs in its own `bun -e` subprocess.
 
 import { describe, it, expect } from "bun:test";
 

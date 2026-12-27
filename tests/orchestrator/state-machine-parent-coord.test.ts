@@ -1,21 +1,10 @@
-// V7 post-tick-removal — verifies the unconditional fractal-clustering path in state-machine:
-//   1. onEventInserted sets parent_coord on new atoms to the day coord.
-//   2. onEventInserted does NOT create a tick lego (tick grain was dropped in V7).
-//   3. onEventInserted does NOT create a session lego (only atom/day/week are created).
+// What onEventInserted creates:
+//   1. A new atom's parent_coord is the day.
+//   2. No tick lego.
+//   3. No session lego.
 //
-// WHY SUBPROCESSES FOR EVERYTHING:
-// `src/orchestrator/state-machine.ts` may capture module-level constants at
-// init. Bun's `bun test` runs all test files in a single process and the ESM
-// module cache is SHARED across files. So if any other test file (e.g.
-// state-machine.test.ts, drain.test.ts) imports state-machine first the module
-// is permanently locked for the entire run. A dynamic `await import` after
-// mutating `process.env` returns the already-cached module and the capture
-// doesn't re-run.
-//
-// The reliable fix: never import state-machine in this file's process. Run the
-// scenario in a child `bun` subprocess with the desired env, dump a JSON result
-// to stdout, and assert against the parsed result. Each subprocess gets a
-// fresh module graph, so the capture runs under the env we set.
+// Runs in a subprocess to get a fresh module graph with its own env: all test files share one module
+// cache.
 
 import { describe, it, expect, beforeAll } from "bun:test";
 

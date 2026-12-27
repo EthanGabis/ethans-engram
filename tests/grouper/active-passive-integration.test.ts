@@ -65,8 +65,7 @@ describe("active/passive — splitSessions integration", () => {
 });
 
 describe("active/passive — cascadeDirty differentiation (Rule 3)", () => {
-  // Force legacy cascadeDirty path — these tests verify that code path explicitly.
-  // Phase 11 dropped tick grain; day-coord dirtying is now the primary cascade.
+  // These tests cover the legacy cascadeDirty path, which marks the day dirty.
   let prevOrchestrator: string | undefined;
   beforeEach(() => { prevOrchestrator = process.env.ENGRAM_ORCHESTRATOR; process.env.ENGRAM_ORCHESTRATOR = "0"; });
   afterEach(() => { if (prevOrchestrator === undefined) delete process.env.ENGRAM_ORCHESTRATOR; else process.env.ENGRAM_ORCHESTRATOR = prevOrchestrator; });

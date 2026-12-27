@@ -6,10 +6,7 @@ import { weekCoord } from "../../src/grouper/week";
 const BASE_TS = 1745000000; // ~ 2025-04-18 somewhere in the middle of a day
 
 // =====================
-// ensureWeekLego — sole surviving ensure helper after Phase 11.
-// (ensureTickLego + ensureSessionLego were deleted; their roles are now
-// covered by the orchestrator's onEventInserted, which creates pending
-// placeholders for atom/session/day/week in a single transaction.)
+// ensureWeekLego. onEventInserted creates the placeholders for the other grains.
 // =====================
 
 describe("ensureWeekLego", () => {

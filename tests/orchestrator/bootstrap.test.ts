@@ -25,9 +25,8 @@ afterEach(() => {
 });
 
 function seedOldDb(): void {
-  // Create a minimal old DB with some events + subjects + system_state.
-  // We use the v6 schema since that's a superset of what production has;
-  // bootstrap copies a subset of columns so this is safe.
+  // An old DB with some events, subjects and system_state. The current schema has every column that
+  // bootstrap copies.
   const db = new Database(oldDbPath);
   applyV6Schema(db);
   db.exec(`

@@ -1,28 +1,11 @@
-// Integration test for the cite-retry loop in defaultNarrate (service.ts,
-// modified Phase 2.2 / 2026-05-27). Verifies end-to-end that:
+// The retry loop for cites in defaultNarrate (service.ts):
 //
-//   1. When the model emits sentences with missing/extra/duplicate cites,
-//      defaultNarrate detects it via validateCites and re-prompts with
-//      buildCiteFeedback inserted into the user message.
-//   2. A clean second-attempt response is returned as ok:true with the
-//      clean content/summary, not the bad first attempt.
+//   1. When sentences have missing, extra or duplicate cites, it asks again with buildCiteFeedback in
+//      the user message.
+//   2. It returns the text of the good second attempt, not of the first.
 //
-// Why this test exists: Phase 2.2 swapped the retry-loop validator from
-// validateInlineCites (structural only) to validateCites (partition
-// semantics — missing/extra/duplicates). The contract that matters for
-// callers is "we retry on bad cites and surface the clean attempt." This
-// test pins that contract so future edits to the loop can't silently
-// regress it.
-//
-// Mock contract (per the harness-discovered alias quirk in
-// tests/narrate/cite-validate.test.ts): `ollama-json.ts` exports
-// `callOllamaForGrain` as an ALIAS of `callOllamaForAtom` (line 257:
-// `export { callOllamaForAtom as callOllamaForGrain }`). Bun's mock.module
-// resolves the alias through the source binding, so we point BOTH exported
-// names at the same stub to make the mock robust regardless of which
-// name the SUT happens to import. `service.ts` imports
-// `callOllamaForGrain`; this still works because mock.module replaces the
-// module-level export map wholesale.
+// `callOllamaForGrain` is an alias of `callOllamaForAtom` in ollama-json.ts, and mock.module resolves the
+// alias through its source, so both names point to the same stub.
 
 import { mock, describe, it, expect, beforeEach } from "bun:test";
 

@@ -27,8 +27,7 @@ describe("DAY_SYSTEM_PROMPT", () => {
 
   it("specifies strict JSON output envelope (inherited from base)", () => {
     expect(DAY_SYSTEM_PROMPT).toContain("Strict JSON only");
-    // Task 2.3: the legacy {summary, sentences} envelope was replaced by the
-    // one-line / short-paragraph output contract.
+    // The output is one short paragraph.
     expect(DAY_SYSTEM_PROMPT).toContain("You write ONE thing for this period at your grain");
   });
 

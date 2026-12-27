@@ -1,15 +1,5 @@
-// Dirty-propagation invariants — guards for Rule 1 unification.
-//
-// The canonical rule: parent is marked dirty IFF narration produced new
-// content. Reuse-persist (content unchanged) must NOT re-dirty the parent.
-//
-// Bug A (historical): day reuse-persist re-dirtied its week every walk,
-//   burning the week budget before real cascades arrived.
-// Bug B (this-morning-fix): session reuse-persist re-dirtied its day every
-//   walk, triggering 142 wasteful day/week narrations per 5-min poll.
-//
-// These tests guard the shape of both bug classes, plus confirm propagation
-// STILL fires for genuine fresh narrations.
+// A parent becomes dirty only when a narration produced new content. Storing unchanged content again
+// must not mark it: that would narrate the days and weeks on every poll and use up their budgets.
 
 import { describe, it, expect } from "bun:test";
 import {
@@ -27,11 +17,8 @@ import { INACTIVITY_SEC } from "../../src/grouper/session";
 import type { Event, Lego } from "../../src/types";
 
 /**
- * Persist an event WITHOUT running cascadeDirty. Simulates "already-known
- * events from prior polls" — the state a replay() sees when a fresh poll
- * arrives and the session/day/week are already done. Using insertEvent()
- * directly would re-cascade dirty on the session coord, masking the exact
- * bug class these tests guard against.
+ * Stores an event without cascadeDirty, like an event from an earlier poll. insertEvent() would mark
+ * the session dirty and hide the bug that these tests look for.
  */
 function seedRawEvent(db: ReturnType<typeof openDb>, event: Event) {
   const nid = naturalKey(event);
@@ -141,10 +128,7 @@ describe("dirty propagation invariants", () => {
       summary: "prior week summary",
     });
 
-    // Session events already persisted from prior polls — seed raw rows
-    // WITHOUT running cascadeDirty, to simulate the "previously narrated, no
-    // new session activity" state. Otherwise re-insertEvent would flip the
-    // done session → dirty and mask the exact reuse-persist bug.
+    // The events come from earlier polls, so store them without cascadeDirty.
     const sessionEvents: Event[] = [
       claudeEvent(sessionStart, "one", "u1"),
       claudeEvent(sessionStart + 10, "two", "u2"),
@@ -211,11 +195,8 @@ describe("dirty propagation invariants", () => {
     ];
     for (const e of events) insertEvent(db, e);
 
-    // V7 cadence: sessions narrate from done atom children, not tick children.
-    // Test events lack `id` so the atom pass inside replay() won't create
-    // atoms for them. Pre-seed 2 done atoms inside the session window so the
-    // session pass finds qualified children and proceeds to narrate.
-    // (singleton rule: sessions with <2 children stay loose — need >= 2).
+    // Sessions are narrated from done atoms. The test events have no `id`, so replay() creates no atoms
+    // for them. Seed 2 done atoms in the session window; a session with fewer than 2 children is skipped.
     const sessionStart = tickAligned;
     seedLego(db, {
       coord: `A-${sessionStart}`,

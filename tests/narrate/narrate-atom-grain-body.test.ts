@@ -5,15 +5,10 @@ import { narrateAtomGrain } from "../../src/narrate/narrate-atom-grain";
 import { renderAtomItems } from "../../src/narrate/atom-render";
 import type { Atom, Event, UserIdentity } from "../../src/types";
 
-// Task 2.4 — Atom body = deterministic render; LLM = headline only.
+// The body of an atom is a deterministic render; the model writes only the headline.
 //
-//   content := unescapeCiteRefs(renderAtomItemsWithMap(...).text, map)
-//              (deterministic VERBATIM body — NOT LLM prose), then
-//              with leading "#N " event markers stripped (LOCKED 2)
-//   summary := the LLM headline (validated by validateHeadline)
-//
-// The {summary, sentences} parse + resolveAtomCites + cite-coverage retry
-// are gone from the body path.
+//   content := unescapeCiteRefs(renderAtomItemsWithMap(...).text, map), without the "#N " markers
+//   summary := the headline, checked by validateHeadline
 
 const SCHEMA = readFileSync("src/db/schema.sql", "utf-8");
 const BASE_TS = Math.floor(Date.UTC(2026, 4, 22, 10, 0, 0) / 1000); // 2026-05-22
@@ -109,7 +104,7 @@ describe("Task 2.4 — atom body is the deterministic render, summary is the hea
     expect(row).toBeNull();
   });
 
-  // LOCKED 2 — strip leading "#N " event markers from the PERSISTED body.
+  // The stored body has no leading "#N " event markers.
   it("LOCKED 2: strips leading #N event markers from the persisted body", async () => {
     const db = freshDb();
     const { atom, events } = claudeAtom();
@@ -136,7 +131,7 @@ describe("Task 2.4 — atom body is the deterministic render, summary is the hea
     expect(row.content).toContain("set up tasks for the fix");
   });
 
-  // LOCKED 1 — resolve "User" → ctx.user display name in the RENDERED body.
+  // "User" becomes ctx.user's display name in the rendered body.
   it("LOCKED 1: resolves the literal \"User\" label to the journal-keeper's name in the body", async () => {
     const db = freshDb();
     const { atom, events } = claudeAtom();

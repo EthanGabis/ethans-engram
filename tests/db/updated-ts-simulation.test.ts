@@ -1,7 +1,4 @@
-// Verifies that lego writes stamp updated_ts via nowSeconds() so simulated
-// time is honored during replay / backfill. Regression guard for the bug
-// where Math.floor(Date.now() / 1000) leaked real wall time into rows
-// persisted under setSimulatedTime().
+// Lego writes take updated_ts from nowSeconds(), so that simulated time also applies during a replay.
 
 import { describe, it, expect } from "bun:test";
 import { openDb, upsertLego, ensureDayDirty } from "../../src/db";

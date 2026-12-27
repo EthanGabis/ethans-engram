@@ -1,4 +1,4 @@
-// First-run onboarding + Phase-1 dispatch wiring (doctor/connect/auth-calendar).
+// First-run onboarding and the doctor/connect/auth-calendar commands.
 //
 // Drives `bun src/cli/index.ts ...` as a subprocess with a fresh tmp HOME so
 // the sentinel (~/.engram/.onboarded) and DB are isolated from the developer's
@@ -93,8 +93,7 @@ describe("ONBOARDING.md ↔ ONBOARDING_TEXT in sync", () => {
 
     // Step 6 must instruct daemon start with the catchup flag.
     expect(step6Body).toMatch(/engram daemon --catchup <N>/);
-    // Sanity: step 6 doesn't tell the agent to first run snapshot here (that
-    // belongs in step 5; duplicating it would invite the regression).
+    // The snapshot belongs in step 5 only.
     expect(step6Body).not.toContain("engram snapshot");
   });
 
@@ -115,21 +114,16 @@ describe("bare engram — first-run onboarding", () => {
     expect(existsSync(join(home, ".engram", ".onboarded"))).toBe(false);
     const { stdout, exitCode } = runCli(home, []);
     expect(exitCode).toBe(0);
-    // Fresh-machine arm is unchanged by the agent-UX redesign; it still prints
-    // ONBOARDING_TEXT pre-DB. The banner is the current onboarding doc heading
-    // ("# engram — INSTALL & ONBOARDING GUIDE …") — the in-sync test above pins
-    // ONBOARDING_TEXT to ONBOARDING.md byte-for-byte.
+    // On a fresh machine the CLI prints ONBOARDING_TEXT before it opens a DB. The test above keeps that
+    // text equal to ONBOARDING.md.
     expect(stdout).toContain("# engram — INSTALL & ONBOARDING GUIDE");
     // Must not fall through to the runtime skill text.
     expect(stdout).not.toContain("description: The user's personal memory system");
   });
 
   it("sentinel present (returning user) → renders today's tree, not SKILL/ONBOARDING", () => {
-    // CONTRACT CHANGE (agent-UX redesign): bare `engram` for a returning user no
-    // longer prints SKILL_TEXT — it renders today's date-coord tree at the
-    // injection budget (with fallback-to-latest). On a fresh-but-onboarded HOME
-    // with an empty DB, "today" has no data so the nearest-available fallback line
-    // (or a not-yet-narrated tree) is shown — never the onboarding banner.
+    // For a returning user a bare `engram` prints today's tree. The DB is empty here, so the output is the
+    // nearest-available line or an empty tree, never the onboarding text.
     const home = mkHome();
     touchSentinel(home);
     const { stdout, exitCode } = runCli(home, []);
@@ -139,8 +133,7 @@ describe("bare engram — first-run onboarding", () => {
     expect(stdout).not.toContain("# engram ONBOARDING");
     expect(stdout).not.toContain("# engram — INSTALL & ONBOARDING GUIDE");
     expect(stdout).not.toMatch(/name:\s*engram/);
-    // Empty DB → the tree read falls back to nearest-available / not-found tree
-    // framing rather than the old skill dump.
+    // With an empty DB the read prints the nearest-available or not-found tree.
     expect(stdout.toLowerCase()).toMatch(/nearest available|you are here|not found/);
   });
 

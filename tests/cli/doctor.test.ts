@@ -110,9 +110,7 @@ describe("doctor — fresh install (all sources missing)", () => {
 
 // ---------------------------------------------------------------------------
 // 1b. Fresh install — NO config.json at all (the real "empty home dir" case).
-// Covers the full Phase 0+1+3 pipeline: detectors honor `connected: true`,
-// migration doesn't run on a missing file, daemon strict-gates on the flag.
-// All 6 sources must show configured: false.
+// Every source must show configured: false.
 // ---------------------------------------------------------------------------
 describe("doctor — fresh install (no config.json)", () => {
   it("json: all 6 sources show configured: false when no config file exists", () => {
@@ -141,10 +139,8 @@ describe("doctor — fresh install (no config.json)", () => {
     expect(parsed.ok).toBe(true);
     const data: DoctorData = parsed.data;
 
-    // All 6 sources must be configured: false on a truly fresh install.
-    // This is the regression that motivated the connected-semantic fix:
-    // pre-fix, claude/codex/openclaw/git would all show configured: true
-    // because DEFAULT_CONFIG auto-fills paths.
+    // DEFAULT_CONFIG fills in paths for claude, codex, openclaw and git. A path alone must not count as
+    // configured.
     for (const name of ["claude", "codex", "openclaw", "git", "gmail", "calendar"] as const) {
       expect(data.sources[name].configured).toBe(false);
     }

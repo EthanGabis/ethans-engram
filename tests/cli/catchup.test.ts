@@ -207,9 +207,7 @@ describe("catchup: interactive default (empty input)", () => {
 
 // ---------------------------------------------------------------------------
 // 8. Non-TTY mode + invalid input → exit 2 (no retry, no silent default).
-// This guards the previous bug where piping "abc\n" looped on invalid input
-// then accepted the next EOF as "user wants the default 30-day catchup," so
-// scripts feeding garbage would silently get a 30-day backfill.
+// Garbage such as "abc\n" must not lead to the default 30-day catchup.
 // ---------------------------------------------------------------------------
 describe("catchup: non-TTY mode rejects invalid input (no retry, no default)", () => {
   it("pipe 'abc\\n' → exit 2", async () => {
@@ -257,9 +255,8 @@ describe("catchup: non-TTY mode rejects invalid input (no retry, no default)", (
 // only checks the `isTTY` flag — it never asks the kernel — so this matches
 // the production TTY codepath exactly.
 //
-// Bug being guarded: TTY mode + invalid input + blank follow-up used to loop
-// forever. The fix returns DEFAULT_DAYS on blank input regardless of attempt
-// count.
+// In TTY mode an empty line after invalid input has to return DEFAULT_DAYS instead of asking again
+// forever.
 // ---------------------------------------------------------------------------
 const TTY_DRIVER = `
 // @ts-nocheck
@@ -311,9 +308,7 @@ describe("catchup: TTY mode (faked isTTY=true)", () => {
   });
 
   it("invalid then blank (abc → '') → returns DEFAULT_DAYS, does NOT loop", async () => {
-    // Regression guard. Before the fix this test would hang because the
-    // promptDays loop saw `firstAttempt === false` on the blank line and
-    // re-prompted forever — eventually the test runner would time out.
+    // Without the default for an empty line the prompt would repeat forever and this test would time out.
     const { stdout, exitCode } = await runTtyDriver("abc\n\n");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("engram daemon --catchup 30");

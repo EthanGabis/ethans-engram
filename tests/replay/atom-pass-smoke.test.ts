@@ -1,17 +1,7 @@
-// Atom-pass smoke test (Task 1.4).
+// replay() closes and narrates an atom with a stub narrator, and the atom is stored in legos.
 //
-// Verifies that replay() can close + narrate atoms end-to-end on a tiny
-// fixture using a stub atom narrator. Catches DB schema mismatches and
-// confirms atom legos land in the legos table exactly where Phase 2 expects
-// to read them from.
-//
-// Design: two claude events form one atom (user_said opens, agent_said
-// extends). The atom closes once now > end_ts + 900s (claude gapSec).
-// All higher-grain budgets are capped at 0 so the test is scoped to the
-// atom pass exclusively.
-//
-// Year-verification fires at module-load time (before any test body runs)
-// so a misconfigured clock is caught early.
+// Two claude events form one atom, which closes when now > end_ts + 900s (claude gapSec). The budgets of
+// the higher grains are 0, so only atoms are narrated.
 
 import { describe, it, expect } from "bun:test";
 import { openDb, insertEvent } from "../../src/db/index";

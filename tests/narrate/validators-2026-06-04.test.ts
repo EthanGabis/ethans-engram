@@ -1,12 +1,11 @@
-// Tests for Task 3.2 (gershayim normalization) and Task 3.1 (script-novelty
-// validator). Pure function tests — no LLM / Ollama / DB calls.
+// Gershayim normalization, the script-novelty validator and the repair of inner quotes. Pure functions.
 
 import { describe, test, expect } from "bun:test";
 import { parseStrictJson } from "../../src/narrate/validate";
 import { validateScriptNovelty } from "../../src/narrate/validate";
 
 // ---------------------------------------------------------------------------
-// Task 3.2 — gershayim normalization
+// Gershayim normalization
 // ---------------------------------------------------------------------------
 
 describe("parseStrictJson — gershayim normalization (Task 3.2)", () => {
@@ -44,7 +43,7 @@ describe("parseStrictJson — gershayim normalization (Task 3.2)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Task 3.1 — validateScriptNovelty
+// validateScriptNovelty
 // ---------------------------------------------------------------------------
 
 describe("validateScriptNovelty (Task 3.1)", () => {
@@ -133,7 +132,7 @@ describe("validateScriptNovelty (Task 3.1)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// FIX-B — English inner-quote repair (repairEnvelopeQuotes), 2026-06-07
+// Repair of unescaped quotes inside the text (repairEnvelopeQuotes)
 // ---------------------------------------------------------------------------
 
 describe("parseStrictJson — English inner-quote repair (FIX-B)", () => {

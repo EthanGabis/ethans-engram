@@ -1,18 +1,10 @@
-// End-to-end integration test — exercises the full Phase 8 wiring with
-// synthetic prod-shape events.
-//
-// What this tests:
-//   1. Seed raw_events that match production source/type/payload shapes
-//   2. Call rehydrate() to replay them through onEventInserted
-//   3. Verify pending placeholders are created across all grains
-//   4. Call closeReadyWindows() to flip ready windows to dirty
-//   5. Call orchestrate() with a stub narrator (no LLM)
-//   6. Verify legos transition pending → dirty → done across cascade
-//
-// What this does NOT test:
-//   - Real LLM narration quality (use sandbox-orchestrator.ts for that)
-//   - Real production DB integration (sandbox script is the manual test)
-//   - The actual daemon cutover
+// The orchestrator from raw events to narrated legos, without a model:
+//   1. Seed raw_events with real source/type/payload shapes
+//   2. rehydrate() passes them to onEventInserted
+//   3. Every grain has pending placeholders
+//   4. closeReadyWindows() marks ready windows dirty
+//   5. orchestrate() runs with a stub narrator
+//   6. Legos go pending → dirty → done
 
 import { describe, it, expect, beforeAll, beforeEach } from "bun:test";
 import { Database } from "bun:sqlite";
@@ -59,7 +51,7 @@ describe("rehydrate", () => {
     const result = rehydrate(db);
     expect(result.eventsProcessed).toBe(3);
 
-    // V7: one atom (gap-based merge), one day, one week (no tick, no session-at-insert-time)
+    // One atom, one day, one week. Sessions are created later, by the clustering.
     const counts = db.prepare(`SELECT grain, COUNT(*) AS n FROM legos GROUP BY grain`).all() as Array<{grain:string;n:number}>;
     const byGrain = Object.fromEntries(counts.map((c) => [c.grain, c.n]));
     expect(byGrain.atom).toBe(1);
@@ -109,9 +101,8 @@ describe("end-to-end: rehydrate → closeReadyWindows → orchestrate with stub 
     const pendingCounts = db.prepare(`SELECT COUNT(*) AS n FROM legos WHERE state='pending'`).get() as {n:number};
     expect(pendingCounts.n).toBeGreaterThanOrEqual(4);  // 2 atoms + tick + session + day + week
 
-    // Step 2: orchestrate with asOf far in the future so everything closes.
-    // Use a FULLY-STUBBED narrator (not the wrapper — wrapper would try real
-    // Ollama for atoms). This validates the wiring/cascade, not LLM integration.
+    // Step 2: orchestrate with asOf far in the future, so that everything closes. The narrator is a stub;
+    // the wrapper would call Ollama for atoms.
     const fullyStubbedNarrate = async ({ lego }: any) => ({
       ok: true,
       content: `[STUB] ${lego.coord}`,
@@ -124,7 +115,7 @@ describe("end-to-end: rehydrate → closeReadyWindows → orchestrate with stub 
       userContextOverride: "test",
     });
 
-    // V7: atom, day, week should have narrated (no tick; sessions only form via clustering)
+    // Atom, day and week are narrated; sessions come only from the clustering
     expect(result.narrated.atom).toBeGreaterThanOrEqual(1);
     expect(result.narrated.day).toBeGreaterThanOrEqual(1);
     expect(result.narrated.week).toBeGreaterThanOrEqual(1);

@@ -1,9 +1,5 @@
-// Exercises the new orchestratorReplay function in scripts/daemon.ts.
-//
-// Boots a v6 schema DB, inserts events via insertEvent (with the orchestrator
-// gate on), then calls orchestratorReplay with stubbed narration. Verifies
-// the ReplayResult shape, that dirty legos drain, and that the DrainResult →
-// ReplayResult adapter populates all 5 grain counts.
+// orchestratorReplay in scripts/daemon.ts: inserts events with the orchestrator on, runs it with a
+// stub narrator, and checks that dirty legos drain and that DrainResult maps to ReplayResult.
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";

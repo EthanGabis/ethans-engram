@@ -116,9 +116,8 @@ describe("connected-migration v1: grandfather pre-existing sources on first load
   });
 
   it("scenario 4: already-migrated config (sentinel present) — no-op, file unchanged", () => {
-    // Both connected-migration and user-primary-migration are already done:
-    // sentinel present + no legacy `user.emails` field. Asserts that double-
-    // migrated configs aren't gratuitously rewritten on subsequent loads.
+    // Both migrations are already done: the sentinel is present and there is no `user.emails`. The config
+    // must not be written again.
     const before = {
       user: { timezone: "UTC" },
       model: "qwen3:8b",

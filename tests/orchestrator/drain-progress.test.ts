@@ -1,10 +1,8 @@
-// Phase 3 — progress emission + Phase 5 T7 (the END-TO-END ORDERING PROOF).
+// Progress events of a catchup.
 //
-// Drives the REAL orchestrate() catchup branch (dayPartitioned:true) with the
-// production narrator wrapper, faking ONLY the Ollama HTTP call. A single
-// recorder receives the full GrainEvent stream (day_start/day_done from the
-// drain loop; item_done/cluster_done from the day walk). We assert the stream
-// is fully chronological:
+// Runs orchestrate() with dayPartitioned:true and the production narrator wrapper; only the Ollama
+// call is replaced. A recorder gets every GrainEvent (day_start/day_done from the drain loop,
+// item_done/cluster_done from the day walk). The events must be in time order:
 //   per day:  day_start → (item_done… cluster_done)×clusters → day_done
 //   days do not interleave; day N precedes day N+1; weeks carry NO atom/day
 //   events and come last; all item_done are globally start_ts-ascending

@@ -22,9 +22,7 @@ describe("weekCoord DST boundary — Israel 2026-03-27 spring-forward", () => {
 
   it("Sat 00:30 post-DST maps to correct Sunday (regression against raw-subtract bug)", () => {
     // 2026-03-28 00:30 IST (UTC+3, post-DST) — Saturday
-    // Old code: ts - 6*86400 raw seconds lands at 2026-03-21 23:30 IST (PRE-DST UTC+2)
-    // → fmtLocal gives "2026-03-21", wrong by a full week (would return W-2026-03-15).
-    // New code: calendar-day arithmetic gives 2026-03-22 Sunday correctly.
+    // ts - 6*86400 seconds gives 2026-03-21 23:30, the wrong week. Calendar days give Sunday 2026-03-22.
     const SAT = Date.UTC(2026, 2, 27, 21, 30, 0) / 1000;
     expect(weekCoord(SAT)).toBe("W-2026-03-22");
   });

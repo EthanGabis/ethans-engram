@@ -160,16 +160,12 @@ describe("runFilterDecide", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Scoped inline cascade (Fix 2b in plan)
+  // Scoped inline cascade
   //
-  // When the user hides a sender, filter-decide marks affected ticks dirty AND
-  // (by default) immediately re-narrates that chain. The cascade is SCOPED to
-  // the affected ticks + their propagated parents — pre-existing dirty legos
-  // from other processes (daemon, manual edits) must NOT be touched.
+  // When the user hides a sender, filter-decide marks the affected legos dirty and, by default,
+  // narrates them and their parents again. Other dirty legos must stay as they are.
   //
-  // These tests use a deterministic narrator (`_narrate`) so they never call
-  // ollama. The mock counts calls and returns canned content, letting us
-  // verify both behavior and that the cascade respects scope.
+  // `_narrate` is a deterministic narrator that counts its calls, so no test calls Ollama.
   // ---------------------------------------------------------------------------
 
   // Seed a single DAY lego in DB matching a freshly-inserted event. The day

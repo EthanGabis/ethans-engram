@@ -1,7 +1,7 @@
-// Canonical-branch computation (escape-edit fix, 2026-06-10).
-// A Claude transcript is a uuid/parentUuid TREE; escape-edit forks it and the
-// pre-edit branch is abandoned in place. computeCanonicalUuids must keep the
-// live branch (per compaction segment) and report everything else as dead.
+// Which lines of a Claude transcript are on the live branch.
+// A transcript is a uuid/parentUuid tree. When the user edits an earlier prompt, the tree forks and the
+// old branch stays in the file. computeCanonicalUuids must keep the live branch of each compaction
+// segment and report everything else as dead.
 
 import { describe, expect, test } from "bun:test";
 import { computeCanonicalUuids } from "../../../src/connectors/claude/canonical";

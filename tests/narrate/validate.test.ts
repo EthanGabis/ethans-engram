@@ -87,7 +87,7 @@ describe("parseStrictJson", () => {
 
 // ---------------------------------------------------------------------------
 // validateInlineCites — coverage + range + format + missing on string sentences
-// (v1.2 bracket-free: every string starts with `#N` followed by whitespace)
+// (every string starts with `#N` and whitespace)
 // ---------------------------------------------------------------------------
 
 describe("validateInlineCites", () => {
@@ -164,12 +164,11 @@ describe("validateInlineCites", () => {
     if (!result.ok) expect(result.failure.kind).toBe("inline_cite_format");
   });
 
-  // ---- v1.3 permissive cite block: decoration tokens allowed ------------
+  // ---- text between the cite and the prose is allowed ------------
 
   it("permissive parser accepts '#2, (opus-4-7) prose' as cite=[2] + decoration", () => {
-    // The motivating failure: a session narrator emitted "#2, (opus-4-7) opus-4-7
-    // critiqued..." which the strict v1.2 regex rejected, burning 3 retries.
-    // v1.3 extracts cite=[2], preserves "(opus-4-7)" as decoration.
+    // A model wrote "#2, (opus-4-7) opus-4-7 critiqued...". Accept cite=[2] and keep "(opus-4-7)" in the
+    // text instead of spending 3 retries on it.
     const parsed: ParsedNarration = {
       summary: "#1, #2 s",
       sentences: [
@@ -191,11 +190,8 @@ describe("validateInlineCites", () => {
   });
 
   it("permissive parser accepts '#1foo' as cite=[1] + prose 'foo' (v1.3)", () => {
-    // v1.3 made the cite-block parser permissive: it extracts #N tokens
-    // and stops at the first non-cite-eligible character. "#1foo" parses
-    // as cite=[1] followed by prose "foo" (no explicit space required).
-    // This intentionally accepts the model's "almost-right" output rather
-    // than burning 3 retries on a single-character typo.
+    // The parser reads #N tokens and stops at the first other character: "#1foo" is cite=[1] and the text
+    // "foo". Accepting this small error saves 3 retries.
     const parsed: ParsedNarration = {
       summary: "#1 s",
       sentences: ["#1foo bad — no space"],

@@ -1,17 +1,10 @@
-// Reactive-narration tests for src/replay/service.ts.
+// Narration in src/replay/service.ts starts because a lego is dirty, not because its period ended:
+//   1. Today's day is narrated without waiting for midnight.
+//   2. A day is narrated again when a new session closes in it.
+//   3. A week is narrated again when a new day closes in it.
+//   4. A replay of several days ends with every lego narrated.
 //
-// Phase 4A removes the settledOnly gate and the narratedWeeks dedup so
-// narration becomes dirty-driven, not period-closure-driven. These tests
-// lock in the new behavior:
-//   1. Today's day narrates without waiting for midnight + INACTIVITY.
-//   2. Within one replay() call, a day re-narrates each time a new child
-//      session closes inside it.
-//   3. Within one replay() call, a week re-narrates each time a new child
-//      day closes inside it (the narratedWeeks purge).
-//   4. processedTicks still dedups ticks intra-walk (efficiency cache).
-//   5. Regression: a realistic multi-day seed ends with all legos narrated.
-//
-// All LLM calls are stubbed via ReplayOptions.narrate — no network.
+// ReplayOptions.narrate replaces the model.
 
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { openDb, insertEvent, getLego, upsertLego } from "../../src/db/index";
@@ -130,13 +123,8 @@ describe("reactive narration: insert marks the day dirty, then the dirty pass ru
 });
 
 // ---------------------------------------------------------------------------
-// Test 2 — day re-narrates across two daemon ticks (session closures)
-//
-// Pre-rewrite: one replay() call walked the sim-clock across both session
-// closures and re-narrated the day twice. Post-rewrite: each "cycle" is a
-// daemon tick (closeStaleWindows + replayDirtyOnly). Session 2 closing is
-// a SEPARATE tick from session 1 — so the re-narration spans two cycles.
-// The invariant is the same: day narrates ≥ 2x as sessions close under it.
+// Test 2 — a day is narrated again when a second session closes. Each cycle is one daemon tick
+// (closeStaleWindows + replayDirtyOnly), and the sessions close in different cycles.
 // ---------------------------------------------------------------------------
 
 describe("reactive narration: day re-narrates across session closures", () => {

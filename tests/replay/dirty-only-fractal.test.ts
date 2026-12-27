@@ -1,21 +1,9 @@
-// Fractal-compression guards for replayDirtyOnly.
+// replayDirtyOnly builds the timeline of a grain from its children, not from the raw events. Raw events
+// for a day give a timeline of more than 100K tokens, which does not fit into the context window.
 //
-// The dirty-only path used to re-read raw events for EVERY grain, producing
-// 100K+ token day timelines that exceeded the LLM context window. The fix:
-// each grain rolls up its children (tick→raw, session→tick legos,
-// day→session legos + passive, week→day legos), mirroring the forward-walk
-// fractal compression.
-//
-// These tests lock in:
-//   1. The exported `buildTimelineForGrain` dispatcher produces the right
-//      shape per grain (tick legos for session, session legos for day, etc.).
-//   2. `replayDirtyOnly` end-to-end uses the compressed timeline — raw event
-//      text from the window does NOT bleed into a session-grain narration.
-//   3. No-empty-legos (2026-05-26): unnarrated children (dirty/pending/
-//      done-with-empty-content) are EXCLUDED from the rendered timeline
-//      entirely — no `(unnarrated · ...)` stub fallback. Stubs were the
-//      pollution mechanism that propagated emptiness upward; absence
-//      becomes structural.
+//   1. `buildTimelineForGrain` gives the right shape for each grain.
+//   2. The text of raw events does not appear in a session's timeline.
+//   3. Children without text are left out, without a placeholder.
 
 import { describe, it, expect } from "bun:test";
 import {
@@ -71,7 +59,7 @@ function seedLego(db: ReturnType<typeof openDb>, lego: Lego) {
 }
 
 // ---------------------------------------------------------------------------
-// Step 1.7 — buildTimelineForGrain dispatcher (direct unit tests)
+// buildTimelineForGrain
 // ---------------------------------------------------------------------------
 
 describe("buildTimelineForGrain — fractal compression per grain", () => {
@@ -132,11 +120,7 @@ describe("buildTimelineForGrain — fractal compression per grain", () => {
     // Done atoms with content appear in the timeline.
     expect(timeline).toContain("first atom narrated content");
     expect(timeline).toContain("second atom narrated content");
-    // No-empty-legos (2026-05-26): the done-empty child is EXCLUDED entirely
-    // from the timeline. No `(unnarrated · ...)` stub, no entry at all.
-    // The done-empty lego row should also never have reached state='done' in
-    // the first place (the abandoned-outcome path would have deleted it);
-    // but if it slips through, the SQL filter excludes it from parent rollups.
+    // A done child with empty content does not appear in the timeline.
     expect(timeline).not.toContain("(unnarrated");
     expect(timeline).not.toContain(`A-${t0 + 2 * TICK_SEC}`);
     expect(timeline).not.toContain("RAW_EVENT_TEXT_DO_NOT_LEAK");
@@ -242,11 +226,9 @@ describe("buildTimelineForGrain — fractal compression per grain", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 1.6 — end-to-end through replayDirtyOnly
+// replayDirtyOnly from start to end
 //
-// Without the fix, a dirty session re-narration reads raw events directly,
-// so the narrator sees `claudeEvent text` in the timeline. With the fix it
-// rolls up child tick legos, so it sees `[tick] prior tick content`.
+// A session's timeline has to contain the text of its children, not the text of the raw events.
 // ---------------------------------------------------------------------------
 
 describe("replayDirtyOnly: session timeline is fractal-compressed", () => {

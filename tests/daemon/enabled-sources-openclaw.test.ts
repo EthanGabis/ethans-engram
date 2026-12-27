@@ -40,10 +40,7 @@ describe("enabledSources — openclaw", () => {
   it("openclaw is spawned when sources.openclaw.path is set and adapter file exists", async () => {
     const db = makeDb();
 
-    // Point openclaw.path to any non-empty string — the adapter file
-    // scripts/adapters/openclaw.ts is being created by Task 1 and will be
-    // present on disk by the time this test runs. The path value itself is
-    // only used by the adapter process; enabledSources only checks its truthiness.
+    // enabledSources checks only that the path is not empty.
     const cfg: EngramConfig = {
       ...DEFAULT_CONFIG,
       sources: {

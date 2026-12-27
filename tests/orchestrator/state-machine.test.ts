@@ -47,9 +47,8 @@ describe("markLegoDirtyByCoord", () => {
   });
 
   it("does NOT flip pending → dirty (pending only transitions via closeReadyWindows)", () => {
-    // This was the v4 bug: markLegoDirtyByCoord previously accepted pending,
-    // causing newly-created placeholders in onEventInserted to flip to dirty
-    // immediately — defeating window-closure semantics. Fixed: done-only.
+    // markLegoDirtyByCoord changes only done legos. If it also changed pending ones, a new placeholder
+    // would be dirty at once, before its window closes.
     createPending(db, { coord: "S-x", grain: "session", start_ts: 100, end_ts: 200 });
     expect(markLegoDirtyByCoord(db, "S-x")).toBe(false);
     expect(getLegoByCoord(db, "S-x")?.state).toBe("pending");
@@ -192,8 +191,7 @@ describe("closeReadyWindows", () => {
 
 describe("propagateUpward", () => {
   it("session → day: marks parent_coord dirty", () => {
-    // V7: sessions point at their day via parent_coord. propagateUpward reads
-    // parent_coord directly — no window-cover lookup.
+    // A session's parent_coord is its day; propagateUpward reads it.
     const dayStart = Math.floor(Date.UTC(2026, 4, 15) / 1000);
     createPending(db, { coord: "D-2026-05-15", grain: "day", start_ts: dayStart, end_ts: dayStart + 86400 });
     persistNarration(db, { coord: "D-2026-05-15", content: "c", summary: "s" });
@@ -249,7 +247,7 @@ describe("onEventInserted", () => {
     };
     const affected = onEventInserted(db, event);
 
-    // V7: atom + day + week (no tick, no session-at-insert-time)
+    // Atom, day and week; no session at insert time
     expect(affected.length).toBeGreaterThanOrEqual(3);
 
     // Verify each grain exists AND is pending (this would have caught Bug 2 — markLegoDirtyByCoord flipping pending)
@@ -385,9 +383,8 @@ describe("onEventInserted", () => {
   });
 
   it("does NOT dirty a done day on event arrival — re-dirties when the new atom completes", () => {
-    // V7 cascade model: event ARRIVAL only ensures placeholders, it does NOT
-    // dirty the day. A done day re-narrates when a child ATOM COMPLETES, via
-    // propagateUpward → markContainerDirty. (Was: arrival immediately dirtied.)
+    // A new event only creates placeholders. A done day becomes dirty when a child atom completes
+    // (propagateUpward → markContainerDirty).
     const t0 = Math.floor(Date.UTC(2026, 4, 15, 10, 0, 0) / 1000);
     const id1 = insertRawEvent(db, { ts: t0, source: "claude", type: "user_said", payload: { sessionId: "s1" } });
     onEventInserted(db, {
@@ -445,17 +442,15 @@ describe("onEventInserted", () => {
       id, ts: 1000, source: "unknown_source", type: "x", payload: {}, subjects: [],
     };
     const affected = onEventInserted(db, event);
-    // No atom coord in affected list (day/week still created — V7 has no tick)
+    // No atom coord in the list; day and week are still created
     expect(affected.some((c) => c.startsWith("A-"))).toBe(false);
     expect(affected.some((c) => c.startsWith("D-"))).toBe(true);
   });
 });
 
 describe("ensurePendingAtomForEvent — rehydrate idempotency (task #25 fix)", () => {
-  // 2026-05-26 fix: rehydrate was creating ~520 duplicate pending atoms when
-  // re-walking events that were already covered by done atoms. The pending-only
-  // scope lookup didn't see done atoms. Fix: pre-check by event.id across
-  // ALL atom states. event.id is globally unique so no scope filter needed.
+  // rehydrate walks events that done atoms already cover. The check is by event.id over atoms in every
+  // state; a check of pending atoms only would create duplicates.
 
   function makeEvent(id: number, ts: number, type: string = "agent_said"): Event {
     return { id, ts, source: "claude", type, payload: { sessionId: "s1" }, subjects: [] };
@@ -491,7 +486,7 @@ describe("ensurePendingAtomForEvent — rehydrate idempotency (task #25 fix)", (
     const beforeState = (db.prepare(`SELECT state FROM legos WHERE grain='atom'`).get() as { state: string }).state;
     expect(beforeState).toBe("done");
 
-    // Replay — must NOT create a duplicate pending atom (the bug we're fixing)
+    // Replay: must not create a second atom
     onEventInserted(db, makeEvent(id, t0));
     const atoms = db.prepare(`SELECT state FROM legos WHERE grain='atom'`).all() as Array<{ state: string }>;
     expect(atoms.length).toBe(1);

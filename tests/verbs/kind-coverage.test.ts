@@ -51,10 +51,8 @@ test("every HTTP verb's bare name is either AUTOLOG_EXEMPT or in KIND_BY_CMD", (
 });
 
 test("classifyKind recognizes coord-shape tokens as lego_read", () => {
-  // the HTTP server logs cmd as the user's coord token (e.g.
-  // 'D-2026-04-26' for engram_lego). classifyKind must treat these as
-  // lego_read so getLastReadContext's kind='lego_read' filter doesn't
-  // drop them, breaking auto-ref capture.
+  // The HTTP server logs the coord as the command (e.g. 'D-2026-04-26' for engram_lego). classifyKind
+  // must treat it as lego_read, because getLastReadContext reads only that kind.
   expect(classifyKind("D-2026-04-26")).toBe("lego_read");
   expect(classifyKind("W-2026-04-12")).toBe("lego_read");
   expect(classifyKind("S-1700000000")).toBe("lego_read");

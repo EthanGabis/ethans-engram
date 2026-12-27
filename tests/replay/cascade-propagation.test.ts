@@ -99,11 +99,8 @@ describe("cascade propagation: session→day", () => {
     ];
     for (const e of events) insertEvent(db, e);
 
-    // V7 cadence: sessions narrate from done atom children, not tick children.
-    // Test events lack `id` so the atom pass inside replay() won't create
-    // atoms for them. Pre-seed 2 done atoms inside the session window so the
-    // session pass finds qualified children and proceeds to narrate.
-    // (singleton rule: sessions with <2 children stay loose — need >= 2).
+    // Sessions are narrated from done atoms. The test events have no `id`, so replay() creates no atoms
+    // for them. Seed 2 done atoms in the session window; a session with fewer than 2 children is skipped.
     upsertLego(db, {
       coord: `A-${tickAligned}`,
       grain: "atom",
@@ -193,12 +190,8 @@ describe("cascade propagation: day→week", () => {
 // ---------------------------------------------------------------------------
 
 describe.skip("passive-only day narration: single-event placeholder", () => {
-  // TODO(passive-rollup-removal): asserts pre-engram-native passive_event_count
-  // (renamed to loose_atom_count). In the new architecture, passive events
-  // become atoms via the atom pass — this test's stubNarrate setup doesn't
-  // appear to exercise the atom pass, so loose_atom_count comes back 0.
-  // Rewrite to either (a) verify the atom narration creates a loose atom, or
-  // (b) drop the count assertion and just verify days_narrated > 0.
+  // Skipped: it checks passive_event_count, which is now loose_atom_count, and the stub setup creates no
+  // atoms from passive events.
   it("ONE passive event → day lego row exists as 'dirty' immediately after insert → replay narrates it with passive-only timeline", async () => {
     const db = makeDb();
     const tickAligned = tickStart(BASE_TS);
@@ -234,7 +227,7 @@ describe.skip("passive-only day narration: single-event placeholder", () => {
 });
 
 describe.skip("passive-only day narration", () => {
-  // TODO(passive-rollup-removal): same skip reason as the single-event variant above.
+  // Skipped for the same reason as the test above.
   it("seeds day lego from passive events alone — 3 emails, no sessions", async () => {
     const db = makeDb();
     const tickAligned = tickStart(BASE_TS);
@@ -277,10 +270,8 @@ describe.skip("passive-only day narration", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Scenario 3b — active event replaces direct week cascade with propagation.
-// Covers the path that replaced the old "active event → week dirty directly"
-// behavior: active insert → session narrates → day narrates → week dirties via
-// propagation → week narrates. All inside one replay cycle.
+// Scenario 3b — an active event reaches the week through propagation: the session is narrated, then the
+// day, then the week, in one replay cycle.
 // ---------------------------------------------------------------------------
 
 describe("active event → replay cycle → day narrated → week becomes dirty (propagation replaces direct cascade)", () => {
@@ -307,11 +298,7 @@ describe("active event → replay cycle → day narrated → week becomes dirty 
     expect(weekBeforeReplay).toBeDefined();
     expect(weekBeforeReplay!.state).toBe("empty");
 
-    // V7 cadence: sessions narrate from done atom children, not tick children.
-    // Test events lack `id` so the atom pass inside replay() won't create
-    // atoms for them. Pre-seed 2 done atoms inside the session window so the
-    // session pass finds qualified children and proceeds to narrate.
-    // (singleton rule: sessions with <2 children stay loose — need >= 2).
+    // Seed 2 done atoms in the session window, as above.
     upsertLego(db, {
       coord: `A-${tickAligned}`,
       grain: "atom",

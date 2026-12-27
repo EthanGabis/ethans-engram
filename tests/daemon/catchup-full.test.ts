@@ -1,17 +1,13 @@
-// WS-1 — `--full` catchup (full-redo rebuild) tests. [R1 + R2 + R4]
+// `--full` catchup: narrates a window again from the start.
 //
-// Hermetic: no subprocess forks, no LLM calls. Drives runDaemon() with injected
-// spawnFn + catchupReplayFn/replayFn stubs against temp FILE-backed DBs (the
-// --full snapshot needs a real file — an in-memory DB has no `.filename`).
+// No subprocess and no model: runDaemon() gets stubs for spawnFn, catchupReplayFn and replayFn. The
+// databases are files, because the snapshot needs a file to copy.
 //
-// Covers:
-//   (a) full=true  → effectiveSince == catchupStart  (R1, watermark bypassed)
-//       full=false → effectiveSince == max(watermark, catchupStart) (unchanged)
-//   (b) full=true  → window legos DELETEd, raw_events untouched, snapshot taken (R2)
-//   (c) orchestratorEnabled() — true when env unset / "1", false only on "0" (R4)
-//   (d) drainDirty dayPartitioned → emits the `[drain] day-partitioned: N days` line (R4)
-//   (e) dedup-gap closed: already-ingested events that dedup-skip the re-fetch
-//       still get atom+day placeholders rebuilt by the rehydrate re-walk (R2)
+//   (a) full=true ignores the watermark; full=false starts at max(watermark, catchupStart)
+//   (b) full=true deletes the legos of the window, keeps raw_events, and takes a snapshot
+//   (c) orchestratorEnabled() is false only for "0"
+//   (d) a day-partitioned drain logs `[drain] day-partitioned: N days`
+//   (e) events that are already stored get their atom and day placeholders back
 
 import { describe, it, expect, beforeAll, afterEach } from "bun:test";
 import { mkdtempSync, readdirSync, chmodSync, writeFileSync, readFileSync } from "node:fs";
@@ -90,7 +86,7 @@ const CATCHUP_START = REAL_NOW - CATCHUP_DAYS * 86400;
 const CATCHUP_END = REAL_NOW;
 
 // ---------------------------------------------------------------------------
-// (a) R1 — watermark bypass
+// (a) the watermark is ignored
 // ---------------------------------------------------------------------------
 
 describe("runCatchup --full — R1 watermark bypass", () => {
@@ -158,7 +154,7 @@ describe("runCatchup --full — R1 watermark bypass", () => {
 });
 
 // ---------------------------------------------------------------------------
-// (b) R2 — window legos wiped, raw_events untouched, snapshot taken
+// (b) the legos of the window are deleted, raw_events stay, a snapshot is taken
 // ---------------------------------------------------------------------------
 
 describe("runCatchup --full — R2 window wipe", () => {
@@ -216,11 +212,8 @@ describe("runCatchup --full — R2 window wipe", () => {
   });
 
   it("snaps the wipe window DOWN to local midnight so the whole leading day is rebuilt", async () => {
-    // CATCHUP_START is wall-clock (REAL_NOW − N days) = a mid-day instant (08:00
-    // UTC here), NOT midnight. A lego in the leading day's MORNING (its midnight ≤
-    // ts < CATCHUP_START) must STILL be wiped — else --full leaves the leading day
-    // half-old (its morning keeps OLD narrations). Guards the
-    // tsAtLocalMidnight(dateStrOf(catchupStart)) snap in runCatchup.
+    // CATCHUP_START is in the middle of a day (08:00 UTC here). A lego from the morning of that day must
+    // be deleted too; otherwise the first day keeps half of its old narrations.
     const { db } = makeFileDb();
     const leadingMidnight = tsAtLocalMidnight(dateStrOf(CATCHUP_START));
     expect(leadingMidnight).toBeLessThan(CATCHUP_START); // sanity: the window start isn't midnight
@@ -293,9 +286,7 @@ describe("runCatchup --full — R2 window wipe", () => {
     // One in-window lego that must survive a failed snapshot.
     createPending(db, { coord: "D-survives", grain: "day", start_ts: CATCHUP_START + 86400, end_ts: CATCHUP_START + 2 * 86400 });
 
-    // Force copyFileSync to fail: make the DB's directory read-only so the
-    // `.pre-full-*` sidecar cannot be created. The snapshot guard must throw
-    // BEFORE the DELETE — proving snapshot-then-wipe ordering is load-bearing.
+    // Make the DB's directory read-only, so that the snapshot fails. It must throw before the DELETE.
     chmodSync(dir, 0o555);
     let threw = false;
     let errMsg = "";
@@ -331,7 +322,7 @@ describe("runCatchup --full — R2 window wipe", () => {
 });
 
 // ---------------------------------------------------------------------------
-// (e) R2 — dedup-gap closed by the rehydrate re-walk
+// (e) events that are already stored get their placeholders back
 // ---------------------------------------------------------------------------
 
 describe("runCatchup --full — dedup-gap closed by rehydrate", () => {
@@ -403,7 +394,7 @@ describe("runCatchup --full — dedup-gap closed by rehydrate", () => {
 });
 
 // ---------------------------------------------------------------------------
-// (c) R4 — orchestrator gate helper (opt-out, default ON)
+// (c) orchestrator gate: on unless "0"
 // ---------------------------------------------------------------------------
 
 describe("orchestratorEnabled() — R4 gate consistency", () => {
@@ -432,7 +423,7 @@ describe("orchestratorEnabled() — R4 gate consistency", () => {
 });
 
 // ---------------------------------------------------------------------------
-// (d) R4 — day-partitioned drain emits a visible plain-log line
+// (d) a day-partitioned drain logs one line
 // ---------------------------------------------------------------------------
 
 describe("drainDirty dayPartitioned — R4 visible log line", () => {

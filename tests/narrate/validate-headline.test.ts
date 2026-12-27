@@ -6,19 +6,16 @@ import {
 } from "../../src/narrate/validate";
 
 // ===========================================================================
-// Task 2.2 — the NEW headline output contract.
+// The headline output:
 //
 //   Atom / Cluster: {"summary":"<one line>","cite":"#N"}   (cite optional)
 //   Day   / Week:   {"summary":"<short paragraph>"}        (no cite)
 //
-// `validateHeadline(parsed, itemCount)`:
-//   - summary must be non-empty
-//   - cite is OPTIONAL; when present, every #N token must be in 1..itemCount
-//   - NO length cap, NO coverage requirement, NO anchor-substring check
+// `validateHeadline(parsed, itemCount)`: the summary must not be empty, and every #N in `cite` must be
+// in 1..itemCount. There is no length limit and no coverage rule.
 //
-// `parseStrictJson` / `validateSchema` must accept the new {summary, cite?}
-// shape WITHOUT breaking the legacy {summary, sentences[]} consumers — it
-// branches on the presence of `sentences`.
+// `parseStrictJson` and `validateSchema` accept this shape and {summary, sentences[]}, and tell them
+// apart by `sentences`.
 // ===========================================================================
 
 describe("parseStrictJson — new headline shape", () => {
@@ -29,7 +26,7 @@ describe("parseStrictJson — new headline shape", () => {
     if (result.ok) {
       expect(result.narration.summary).toBe("Ethan fixed the daemon");
       expect(result.narration.cite).toBe("#1, #2");
-      // sentences must be a (possibly empty) array so legacy readers don't crash.
+      // sentences must be an array, because readers iterate over it.
       expect(Array.isArray(result.narration.sentences)).toBe(true);
     }
   });

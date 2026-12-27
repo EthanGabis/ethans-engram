@@ -7,8 +7,7 @@
 import { describe, it, expect } from "bun:test";
 import { openDb, upsertLego, insertEvent } from "../../src/db/index";
 import { replay, type NarrateFn, type NarrateResponse } from "../../src/replay/service";
-// Post-Phase-8: tick grain removed. Keep 15-min cadence as a bare constant
-// for time-math in these fixtures (no semantic meaning anymore).
+// 15 minutes, for the time math in these fixtures.
 const TICK_SEC = 900;
 const tickStart = (ts: number) => Math.floor(ts / TICK_SEC) * TICK_SEC;
 import { isSimulated } from "../../src/clock";
@@ -190,7 +189,7 @@ describe("replay() dirty-first budget within ceiling", () => {
     const row0 = db.query(`SELECT state, summary, timeline FROM legos WHERE coord = ?`).get("S-dirty-0") as any;
     expect(row0.state).toBe("done");
     expect(row0.summary).toContain("stub-session");
-    // Persisted timeline was refreshed too (no longer the STALE placeholder).
+    // The stored timeline is new too.
     expect(row0.timeline).not.toContain("STALE");
     // Clean lego stays untouched.
     const cleanRow = db.query(`SELECT state, summary FROM legos WHERE coord = ?`).get("S-clean-0") as any;
@@ -252,11 +251,8 @@ describe("replay() budget ceiling with dirty backlog", () => {
 
 describe("replay() dirtyOnly skips raw-event loop", () => {
   it("doesn't run the raw-event simulation path when dirtyOnly=true", async () => {
-    // Under the 2026-04-21 always-fresh cascade design, inserting events
-    // seeds a 'dirty' day lego via cascadeDirty/ensureDayDirty — so dirtyOnly
-    // will narrate that day. The contract dirtyOnly enforces is "don't walk
-    // the raw-event loop" (no new ticks/sessions are rolled up), not "don't
-    // narrate anything." Assertions below verify that contract.
+    // Inserting events marks the day dirty, so dirtyOnly narrates it. dirtyOnly must not walk the raw
+    // events: it creates no new sessions.
     const db = makeDb();
 
     const tickAligned = tickStart(BASE_TS);

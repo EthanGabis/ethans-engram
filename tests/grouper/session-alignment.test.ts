@@ -1,4 +1,4 @@
-// Phase 1 invariant: session boundaries are always TICK_SEC-aligned.
+// Session boundaries are always aligned to TICK_SEC.
 //
 // Sessions roll up from ticks (not raw events), so by construction every
 // session.start_ts equals the start of its first tick and every session.end_ts

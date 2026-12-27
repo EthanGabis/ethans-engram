@@ -1,23 +1,8 @@
-// Phase 2.4 — DP tree-clustering algorithm tests.
+// Tests of src/orchestrator/tree-clustering.ts. The algorithm is pure: AtomInput[] in, DPTree out.
 //
-// Locks v8 behavior of `src/orchestrator/tree-clustering.ts` (see header
-// comment there for the rules). The algorithm is pure (no DB, no LLM), so
-// every test is a synthetic AtomInput[] in, DPTree out.
-//
-// IMPORTANT — day-root exemption is load-bearing for these tests' shapes:
-// at depth 0 the day root pays neither `clusterCost(K)` nor `cohesionPenalty`,
-// only the `clusterCost` HARD CAP (≤11 children) applies. As a consequence,
-// flat days collapse to "day root with N direct atom leaves" rather than
-// growing intermediate session wrappers — wrappers cost money and the day
-// root would rather inline.
-//
-// Sub-cluster wrappers therefore appear only when:
-//   1. The day has > 11 atoms (hard cap forces splitting somewhere), OR
-//   2. The boundary-reward + savings from grouping outweigh the
-//      sub-cluster's `clusterCost` + cohesion penalty.
-//
-// All depth/structure expectations below were verified by running
-// `computeDayTree` on each input during test authoring.
+// The day root pays neither clusterCost(K) nor the cohesion penalty; only the limit of 11 children
+// applies to it. So a small flat day is a root with the atoms as leaves. Clusters appear when the day
+// has more than 11 atoms, or when the split reward is larger than the cost of the cluster.
 
 import { describe, it, expect } from "bun:test";
 import {
@@ -35,10 +20,7 @@ import {
 
 // ─── helpers ────────────────────────────────────────────────────────────
 
-/** Build AtomInput[] from a list of start timestamps. Each atom is a
- *  zero-duration point event (startTs === endTs) — that's the shape Phase 2
- *  reconciliation will feed in for atoms, since an atom's endTs is just
- *  the last event's ts. */
+/** Builds AtomInput[] from start timestamps. Each atom is one point in time (startTs === endTs). */
 function makeAtoms(startTimes: number[]): AtomInput[] {
   return startTimes.map((s, i) => ({
     coord: `A-${String(i).padStart(3, "0")}`,
@@ -226,8 +208,7 @@ describe("computeDayTree — hard cap", () => {
     expect(tree!.children!.some((c) => c.kind === "internal")).toBe(true);
     expect(countLeaves(tree!)).toBe(12);
     expect(depthFromLeaves(tree!)).toBeGreaterThanOrEqual(2);
-    // Direct sanity on `clusterCost`: K=12 must be infinite per the locked
-    // hard cap, otherwise this test's premise is wrong.
+    // K=12 must be infinite, otherwise this test proves nothing.
     expect(clusterCost(12)).toBe(Infinity);
     expect(clusterCost(MAX_CLUSTER_SIZE)).toBeLessThan(Infinity);
   });

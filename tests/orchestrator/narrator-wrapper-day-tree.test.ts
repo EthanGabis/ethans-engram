@@ -1,33 +1,10 @@
-// Phase 5.1 — end-to-end test for the day-narration DP + reconcile flow
-// wired in Phase 4.1 (narrator-wrapper.ts buildFractalTimeline + the day
-// branch's computeDayTree → reconcileClusters → parent_coord render).
+// The day narration from atoms to stored clusters: computeDayTree → reconcileClusters → parent_coord.
 //
-// WHY A SUBPROCESS:
-// Both `src/orchestrator/state-machine.ts` AND `src/orchestrator/narrator-wrapper.ts`
-// capture `FRACTAL_CLUSTERS = process.env.ENGRAM_FRACTAL_CLUSTERS === "1"` at
-// module init. Bun's `bun test` shares the ESM module cache across files, so
-// if any other test in the suite imports these modules first (with the env
-// unset), the capture is permanently `false` for the whole run. Mutating
-// `process.env` later and re-importing returns the cached module.
+// Uses its own NarrateFn, which does what the day branch of narrator-wrapper.ts does but returns stub
+// text. The stub options of createNarratorWrapper skip the clustering. So this test does not cover
+// createNarratorWrapper itself.
 //
-// The reliable fix (same one impl-schema landed in state-machine-parent-coord.test.ts):
-// run the scenario in a child `bun` subprocess with the desired env, dump a
-// JSON result to stdout, assert against the parsed result. Each subprocess
-// gets a fresh module graph so the capture picks up our env.
-//
-// WHY A CUSTOM NarrateFn (not createNarratorWrapper):
-// The Phase 4.1 wrapper calls `productionNarrate` (defaultNarrate in service.ts)
-// which spawns an Ollama process — too slow, non-deterministic, and the test
-// would block on a model that isn't installed in CI. createNarratorWrapper has
-// only `stubAll` / `stubNonAtom` knobs; both bypass the DP+reconcile path
-// entirely (stubAll returns before narrateNonAtom ever runs).
-//
-// The honest compromise: write a NarrateFn that EXACTLY mirrors narrator-wrapper's
-// day branch — `computeDayTree` over the day's atoms by time window, then
-// `reconcileClusters` — and returns deterministic stub content in place of the
-// Ollama call. This exercises the full DP+reconcile+drain integration, which
-// is the wiring Phase 4.1 added. The productionNarrate→Ollama hop is the only
-// piece NOT covered here; that's deferred to the Phase 2 Gate's A/B harness.
+// Runs in a subprocess to get a fresh module graph with its own env.
 
 import { describe, it, expect, beforeAll } from "bun:test";
 
@@ -54,11 +31,12 @@ interface ScenarioResult {
   validClusterParents: boolean;
   /** Cluster details for diagnostics if a shape assertion fails. */
   clusters: Array<{ coord: string; parent_coord: string | null; state: string }>;
-  /** Partition of all 18 atoms by post-reconcile parent_coord:
-   *   - `underClusters` — parent_coord matches a real cluster coord
-   *   - `underDay` — parent_coord = DAY_COORD (legitimate: day-root inline
-   *     of singletons is free at depth 0 per the DP's exemption rule)
-   *   - `orphan` — anything else (null, missing cluster — would be a bug) */
+  /**
+   * Where the 18 atoms are after the reconciliation:
+   *   - `underClusters`: parent_coord is a cluster
+   *   - `underDay`: parent_coord is the day (single atoms may stay at the day root)
+   *   - `orphan`: null or a cluster that does not exist, which is a bug
+   */
   atomParentSummary: {
     totalAtoms: number;
     underClusters: number;
@@ -316,11 +294,7 @@ describe("narrator-wrapper day-tree end-to-end (FRACTAL_CLUSTERS=1)", () => {
   });
 
   it("every atom has a valid parent — either a cluster or the day root", () => {
-    // All 18 atoms must be accounted for and parented somewhere reachable.
-    // `underClusters` and `underDay` together cover the two legitimate
-    // outcomes per spec §6.5 (atoms grouped under a cluster, or inlined as
-    // singletons at the day root because depth=0 is exempt from cluster cost).
-    // `orphan` catches null parent_coords or pointers to deleted clusters.
+    // Every atom has a parent: a cluster, or the day for single atoms.
     expect(result.atomParentSummary.totalAtoms).toBe(18);
     expect(result.atomParentSummary.orphan).toBe(0);
     expect(

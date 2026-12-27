@@ -1,50 +1,12 @@
-// Task 1.1 — REAL per-grain regression guard: the journal-keeper identity must
-// reach the USER block of EVERY container narrator (CLUSTER + DAY + WEEK), not
-// just the atom path.
+// The journal-keeper's identity must reach the USER block of the cluster, day and week prompts. Each
+// grain has its own call site in narrator-wrapper.ts, so each one has its own assertion. The atom path
+// gets the identity through opts.user and is not covered here.
 //
-// THE BUG THIS GUARDS: `createNarratorWrapper` (narrator-wrapper.ts) used to
-// ignore `req.userContext` while the three `productionNarrate` call sites
-// (week, day, cluster) hardcoded `userContext: undefined`. So even though the
-// orchestrate entry hydrates `loadUserMarkdown(db)` and threads it through the
-// drainer, the name ("Ethan Gabis") never landed in the day/cluster/week
-// `USER:` block. The atom path already gets identity via `opts.user`, so this
-// test deliberately asserts nothing about atoms — it guards the THREE container
-// sites the fix touches, EACH ONE SEPARATELY (see "per-site guard" below).
-//
-// WHY THIS IS A REAL GUARD (vs the prior version):
-//   1. FAITHFUL STUB. The node:http Ollama stub parses the incoming USER
-//      prompt's ITEMS list, counts the `#N` lines, and returns a CITE-COMPLETE
-//      narration (one `#k …` sentence per item). So `validateCites` passes on
-//      attempt 1, the cluster lego is upserted done, and the DAY prompt then
-//      ACTUALLY FIRES. The prior stub returned a single `#1` sentence for a
-//      multi-item cluster → cite-coverage failed → 3 retries → wasted calls and
-//      a fragile capture order.
-//   2. REAL GRAIN ATTRIBUTION. We capture the SYSTEM message too and tag each
-//      call by the grain-identity opener in the system prompt
-//      (`summarizing a CLUSTER` / `operating at the DAY grain` /
-//      `operating at the WEEK grain`). NOT call order — a retry can no longer
-//      be mislabeled.
-//   3. WEEK COVERAGE. A second scenario seeds a week lego with a done day child
-//      and drives `narrate({lego: weekLego, db})` so the WEEK site is exercised.
-//   4. PER-SITE GUARD. The name is asserted at EACH grain separately
-//      (cluster / day / week), so reverting ANY ONE site to
-//      `userContext: undefined` fails exactly that grain's assertion — not only
-//      a revert of all three.
-//
-// WHY A SUBPROCESS (same reason as narrator-wrapper-day-tree.test.ts):
-// `narrator-wrapper.ts` captures `const FRACTAL_CLUSTERS =
-// process.env.ENGRAM_FRACTAL_CLUSTERS === "1"` at module-init time. Bun's
-// `bun test` shares the ESM module cache across files, so mutating
-// `process.env` in-process after the module loaded can't flip it. We run the
-// scenario in a child `bun -e` subprocess with the env we need; each subprocess
-// gets a fresh module graph.
-//
-// HOW WE CAPTURE THE PROMPT WITHOUT A REAL MODEL:
-// `callOllamaForGrain` (ollama-json.ts) POSTs to `${OLLAMA_HOST}/api/chat` over
-// node:http. We stand up a tiny local HTTP stub server in the subprocess, point
-// `OLLAMA_HOST` at it, record the `system` + `user` messages of every
-// /api/chat request, and answer with valid NDJSON narration JSON that satisfies
-// the cite-coverage validator. The captured `user` messages are what the
+// A child process runs the real wrapper against a local HTTP server in place of Ollama. The server
+// counts the `#N` items of each prompt and returns one cited sentence per item, so the validation passes
+// on the first attempt and the parent prompts follow. Prompts are assigned to a grain by the first
+// words of the system prompt, not by the order of the calls. A second scenario seeds a week with a done
+// day.
 // container narrators actually sent — exactly the surface this task fixes.
 
 import { describe, it, expect, beforeAll } from "bun:test";
@@ -54,16 +16,9 @@ const REPO_ROOT = import.meta.dir + "/../..";
 const JOURNAL_KEEPER = "Ethan Gabis";
 const PRIMARY_EMAIL = "ethan@example.com";
 
-// 2026-05-22 in UTC. 14 atoms in one tight 60s-apart burst. The day root is
-// EXEMPT from cluster cost (calendar-permanent), so with ≤11 atoms it splits
-// into all-singleton leaves and NO sub-cluster is ever wrapped — only the day
-// prompt would fire. With 14 atoms the root hits the ≤11-children hard cap and
-// MUST wrap a multi-atom segment into ONE internal sub-cluster (size 10). That
-// sub-cluster is what fires the CLUSTER narration; the day then narrates from
-// 4 loose leaves + that 1 cluster = 5 direct children. (Verified DP shape:
-// internal root with [leaf,leaf,leaf,leaf,internal(size 10)].) This is the
-// structural requirement for the cluster site to be exercised at all — the
-// prior 4-atom scenario silently produced zero cluster prompts.
+// 14 atoms, 60 seconds apart. With up to 11 atoms the day root would hold them all and no cluster
+// prompt would be sent. With 14 the limit of 11 children forces one cluster of 10; the day then has
+// that cluster and 4 single atoms.
 const DAY_COORD = "D-2026-05-22";
 const DAY_START = Math.floor(Date.UTC(2026, 4, 22, 0, 0, 0) / 1000);
 const DAY_END = DAY_START + 86400;

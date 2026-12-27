@@ -57,10 +57,8 @@ describe("DISPLAYABLE_EVENT_SQL", () => {
 });
 
 describe("affectsNarration — user filter_rules integration", () => {
-  // The 2026-05-25 archive scan found 587 silently-broken legos caused by
-  // affectsNarration ignoring filter_rules: cascade ran for filtered chats,
-  // legos got created, narrator then queried getRawEvents → 0 events →
-  // empty narration written as state='done'. This block guards the fix.
+  // affectsNarration has to respect filter_rules. Otherwise a filtered chat creates legos, the narrator
+  // finds 0 events for them, and an empty narration is stored as done.
 
   function setupTempConfig(filterRules: any[]): string {
     const dir = mkdtempSync(join(tmpdir(), "engram-filter-test-"));

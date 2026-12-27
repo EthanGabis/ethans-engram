@@ -1,14 +1,8 @@
-// Phase 5 T4 — prior-context survives a CLUSTER boundary AND a DAY boundary,
-// and a cluster lego is NEVER returned as an atom's prior (validates the
-// grain='atom' filter in priorSiblingHeadline).
+// The context of an atom is the previous atom, also across a cluster or a day boundary, and never a
+// cluster.
 //
-// Uses the REAL narrator (narrateAtomGrain) with callOllamaOverride so the
-// HTTP call is faked but prior-context computation, persistence, and stats are
-// all real. The walk narrates atoms oldest-first; we reproduce that ordering by
-// narrating A then B then C in time order, with each landing state='done' (with
-// stats.source/scope_key) before the next narrates — exactly the serial-walk
-// invariant. A cluster lego (grain='session', no stats.source/scope_key) is
-// seeded between A and B to prove it is skipped as a prior.
+// Uses narrateAtomGrain with callOllamaOverride, so only the model call is replaced. A, B and C are
+// narrated in time order, as in a catchup. A cluster lego between A and B must be skipped.
 
 import { describe, it, expect } from "bun:test";
 import { Database } from "bun:sqlite";

@@ -2,9 +2,8 @@
 // that retroactively flips prior email_received rows to active=1 when a user's
 // email_sent lands on an existing thread.
 //
-// After Phase 11 (tick grain dropped), this helper dirties containing DAY
-// legos rather than tick legos. The orchestrator's propagateUpward inside the
-// drain handles session/week cascades from the dirtied day.
+// The helper marks the containing day legos dirty. The orchestrator's propagateUpward does the rest
+// during the drain.
 //
 // The helper is not exported; tests exercise it indirectly via insertEvent.
 // insertEvent calls it whenever: wasInserted=true, source='gmail',
@@ -17,11 +16,8 @@ import type { Event, Lego } from "../../src/types";
 
 const BASE_TS = 1_745_000_000; // ~2025-04-18, well within any lookback window
 
-// All tests in this file use the legacy (cascadeDirty) path so that
-// retroactivelyActivateThread's day-coord dirtying is the dominant signal —
-// the orchestrator path also creates its own pending placeholders that would
-// drown out the day-only flip we want to assert on. ENGRAM_ORCHESTRATOR=0
-// is the explicit opt-out introduced in Phase 11 (default-on flip).
+// These tests use the legacy path (ENGRAM_ORCHESTRATOR=0): the orchestrator also creates pending
+// placeholders, which would hide the change of the day legos.
 let savedOrch: string | undefined;
 beforeEach(() => {
   savedOrch = process.env.ENGRAM_ORCHESTRATOR;
@@ -135,7 +131,7 @@ describe("retroactivelyActivateThread (via insertEvent)", () => {
     expect(getActive(db, "recv-b2")).toBe(1);
   });
 
-  // ── 2. Day legos marked dirty (post-Phase-11: day-coord dirtying) ─────────
+  // ── 2. Day legos marked dirty ─────────────────────────────────────────────
 
   it("affected days are marked dirty (state='done' → 'dirty')", () => {
     const db = openDb(":memory:");
@@ -361,7 +357,7 @@ describe("retroactivelyActivateThread (via insertEvent)", () => {
     expect(activeAfterRerun).toBe(600);
   });
 
-  // ── 9. IMAP within-fetch race (v1 documented limitation) ──────────────────
+  // ── 9. Order within one IMAP fetch (known limitation) ─────────────────────
 
   it.skip("IMAP race (v1 gap): email_received inserted AFTER email_sent is NOT retroactively activated", () => {
     const db = openDb(":memory:");

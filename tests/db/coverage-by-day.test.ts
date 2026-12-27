@@ -75,9 +75,7 @@ describe("dbCoverageByDay", () => {
 
   it("date bucketing uses dayCoord (same events → same coord)", () => {
     const db = makeDb();
-    // Start from a timestamp firmly inside an Israel-local day. dayCoord uses
-    // Israel TZ via clock.ts, so we pick a ts whose Israel-local day is fully
-    // inside a single 24h window and place the 3 events within that same day.
+    // All 3 events have to fall into one local day.
     const anchor = 1776400000; // 2026-04-14 inside Israel-local day
     const anchorCoord = dayCoord(anchor);
     for (const off of [0, 3600, 7200]) {

@@ -1,7 +1,5 @@
-// Heatfind --full vector wipe — proves a --full catchup ARCHIVES + WIPES the
-// window's vectors alongside its legos (derived data follows the legos lifecycle),
-// and leaves out-of-window vectors intact. Hermetic (fake embed, no Ollama).
-// Mirrors tests/daemon/catchup-full.test.ts (R2 window-wipe).
+// A --full catchup archives and deletes the vectors of the window together with its legos, and keeps
+// the vectors outside the window. Uses a stub for the embeddings.
 
 import { describe, it, expect, beforeAll, afterEach } from "bun:test";
 import { mkdtempSync } from "node:fs";

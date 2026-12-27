@@ -1,11 +1,7 @@
-// Tests for redactSecrets() + stripTrackingUrls() — the narrator-input scrubbers.
-// Pure functions, no LLM, no DB, no I/O.
+// redactSecrets() and stripTrackingUrls(), which clean the text before the narrator sees it.
 //
-// redactSecrets covers the SHAPE-BASED secrets only: E.164 phones.
-// (Pairing-code + Hebrew-bank patterns were DROPPED 2026-06-04 — no reliable
-// shape, brittle; 2FA codes are handled by sender in renderGmail instead.)
-// stripTrackingUrls replaces web links with their bare domain.
-// Plus the critical NEGATIVES that must pass through untouched.
+// redactSecrets covers only phone numbers in E.164 format. renderGmail handles 2FA codes by sender.
+// stripTrackingUrls replaces web links with their domain. The negative cases must stay unchanged.
 
 import { describe, test, expect } from "bun:test";
 import { redactSecrets, stripTrackingUrls } from "../../src/render/redact";

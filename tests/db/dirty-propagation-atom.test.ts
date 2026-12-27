@@ -1,10 +1,8 @@
-// Tests for atom-grain dirty propagation cascade (Phase 11 — post tick drop).
+// Dirty propagation from atoms.
 //
-// Two distinct cascade flows:
-//   1. Atom re-narrated → dirty containing session (mirrors session→day cascade).
-//      Loose atoms (no parent session) fall through to day directly.
-//   2. New raw event inside existing atom range → DELETE-AND-RE-DETECT.
-//      cascadeDirty() deletes the covering atom lego; replay() re-forms from raw.
+//   1. A narrated atom marks its session dirty, or its day if it has no session.
+//   2. A new event inside an existing atom deletes that atom (cascadeDirty); replay() builds it again
+//      from the raw events.
 
 import { describe, it, expect } from "bun:test";
 import {

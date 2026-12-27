@@ -1,15 +1,7 @@
-// No-empty-legos rule (2026-05-26).
-//
-// Three guarantees:
-//   1. The drainer DELETES (not done-with-empty-content) a lego whose
-//      narrator returns `abandoned: true`. The deletion is honest:
-//      empty done legos otherwise propagate as `(unnarrated · ...)`
-//      stubs in parent timelines.
-//   2. `buildTimelineForGrain` skips non-done children entirely. A dirty,
-//      pending, or failed child does not appear in parent rollups.
-//   3. `buildTimelineForGrain` skips done-empty children too. Even if a
-//      done lego somehow has empty content (defensive), the SQL filter
-//      excludes it.
+// Legos without text do not reach a parent:
+//   1. The drainer deletes a lego whose narrator returns `abandoned: true`.
+//   2. `buildTimelineForGrain` leaves out children that are not done.
+//   3. It also leaves out done children with empty content.
 
 import { describe, it, expect, beforeAll, beforeEach } from "bun:test";
 import { Database } from "bun:sqlite";
@@ -52,18 +44,12 @@ function insertDone(
 }
 
 describe("drainDirty handles abandoned outcome — lego is DELETED, not done-empty", () => {
-  // V7 rewrite needed; test verifies day-handler cleanupStaleClusters,
-  // not drainer abandonment. Under V7, sessions don't go through drain
-  // (they're direct-write by narrateDayRecursive). The original test
-  // exercises a tick→drain abandonment path that no longer exists. Rewrite
-  // should seed a stale session-cluster left in the DB and trigger the
-  // day re-narrate, asserting cleanupStaleClusters sweeps it.
+  // Needs a rewrite: sessions do not go through the drainer. It should seed an old session cluster,
+  // narrate the day again and check that cleanupStaleClusters removes it.
   it.skip("non-atom narrator returns abandoned: true → drainer deletes the lego row", async () => {});
 
-  // V7 rewrite needed; under V7 cluster sessions don't reach drain so the
-  // original "abandoned tick → parent session untouched" path is dead.
-  // Rewrite should exercise a day-grain abandonment with stale cluster
-  // children, asserting parent week stays untouched.
+  // Needs a rewrite: sessions do not go through the drainer. It should abandon a day and check that the
+  // week stays as it is.
   it.skip("abandoned lego does NOT propagate upward — parent stays in its current state", async () => {});
 
   it("response.ok=true with empty content still goes through success path (no delete)", async () => {
@@ -189,10 +175,7 @@ describe("buildTimelineForGrain — skips done-empty children (defensive filter)
     expect(timeline).not.toContain("(unnarrated");
   });
 
-  // V7 rewrite needed; tick grain is gone, so "session rollup excludes tick"
-  // no longer maps to anything. Rewrite as "day rollup excludes a session
-  // with content=null" — exercising the V7 cluster childRow filter at
-  // narrator-wrapper.ts:330-340 area (state='done' AND content IS NOT NULL
-  // AND content != '').
+  // Needs a rewrite: ticks are not stored. It should check that a day leaves out a session with
+  // content=null.
   it.skip("session rollup excludes a tick with state='done' but content=null", () => {});
 });

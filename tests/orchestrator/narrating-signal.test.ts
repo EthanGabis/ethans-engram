@@ -1,24 +1,12 @@
-// WS-3 (R5, 2026-06-03) — the live-watch "narrating" signal.
+// system_state['narrating'] tells a UI which lego is narrated at the moment.
 //
-// Two layers of coverage:
+//  1. In process: makeNarratingSignal and clearNarrating write the shape that the UI expects
+//     ([{coord,grain,ts}] / '[]').
+//  2. In a subprocess: the real narrator wrapper narrates a day, and the stub in place of the Ollama
+//     call reads the signal while it runs. The signal must name the right coord and grain, and it must
+//     be '[]' afterwards, also when an atom fails before the model is called.
 //
-//  1. UNIT (in-process): makeNarratingSignal / clearNarrating write the exact
-//     system_state['narrating'] shape the UI expects ([{coord,grain,ts}] / '[]').
-//     No narration, no Ollama — pure helper semantics.
-//
-//  2. INTEGRATION (subprocess): drive the REAL narrator wrapper over a day so
-//     every physical narration site fires (atom + cluster + day), with ONLY the
-//     Ollama HTTP call stubbed via `mock.module` of `ollama-json`. The stub reads
-//     system_state['narrating'] AT THE INSTANT it is invoked — proving the signal
-//     is SET around the in-flight narration (correct coord + grain) — and we
-//     assert it is back to '[]' once the walk completes (the `finally` clears).
-//     A second scenario drives a permanent-fail atom to prove the `finally`
-//     clears even when narration never reaches the model.
-//
-//  WHY A SUBPROCESS: identical precedent to day-walk-narrate.test.ts —
-//  `mock.module` is process-global and leaks across files in one `bun test` run,
-//  so each scenario runs in its OWN `bun -e` child with a fresh module graph.
-//  NO real model is ever called (stub returns canned valid JSON → $0, hermetic).
+// mock.module applies to the whole process, so each scenario runs in its own `bun -e` child.
 
 import { describe, it, expect } from "bun:test";
 import { Database } from "bun:sqlite";

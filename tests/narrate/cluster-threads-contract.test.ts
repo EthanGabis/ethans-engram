@@ -1,10 +1,6 @@
-// Cluster THREADS contract (2026-06-10): the cluster prompt requests
-// {"threads":["<one sentence per thread.>", …],"cite"} and validateSchema
-// normalizes it into the canonical ParsedNarration (summary = elements joined
-// with a space) so every downstream consumer is unchanged. Plus the
-// final-fallback salvage for outputs that truncate MID-ARRAY (observed twice,
-// deterministically, on a child carrying a giant inline shell command —
-// 2026-06-10 replay of S-2026-05-29T13:00).
+// The cluster prompt asks for {"threads":["<one sentence per thread.>", …],"cite"}. validateSchema
+// joins the sentences into the summary, so the callers see one shape. The last tests cover output that
+// stops in the middle of the array, which happens with very long shell commands in a child.
 
 import { describe, it, expect } from "bun:test";
 import { parseStrictJson, validateHeadline } from "../../src/narrate/validate";
@@ -61,7 +57,7 @@ describe("threads envelope — grain gating", () => {
     expect(parseStrictJson(raw, { grain: "atom" }).ok).toBe(false);
     expect(parseStrictJson(raw, { grain: "day" }).ok).toBe(false);
     expect(parseStrictJson(raw, { grain: "week" }).ok).toBe(false);
-    expect(parseStrictJson(raw).ok).toBe(true); // no grain = permissive (legacy callers)
+        expect(parseStrictJson(raw).ok).toBe(true); // without a grain every shape is accepted
   });
 
   it("model hedging — summary:null/'' alongside threads prefers the threads content", () => {
@@ -148,9 +144,8 @@ describe("threads salvage — review-proven repro cases (2026-06-10)", () => {
   });
 
   it("escaped backslash content survives the unescape (no \\n → newline corruption)", () => {
-    // Raw model output contains JSON-escaped backslashes: C:\\new (backslash,
-    // backslash, n). The old chained unescape decoded that to backslash+REAL
-    // newline; the single-pass unescape must yield the literal C:\new.
+    // The model output contains C:\\new (two backslashes and an n). The result must be C:\new, not a
+    // backslash and a newline.
     const raw = '{"threads":["saved to C:\\\\new\\\\table.txt done."';
     const r = parseStrictJson(raw);
     expect(r.ok).toBe(true);

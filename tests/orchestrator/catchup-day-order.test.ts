@@ -1,16 +1,13 @@
-// Phase 2 — catchup per-day drain loop (LIVE unchanged). Tests T5, T6.
+// Order of the narration in catchup and in live mode.
 //
-// Drives the REAL orchestrate() → drainDirty() with the production narrator
-// wrapper, faking ONLY the Ollama HTTP call (mock.module on ollama-json, in an
-// isolated subprocess). Events are seeded the production way via insertEvent
-// (ENGRAM_ORCHESTRATOR=1 → onEventInserted creates pending atom/day/week
-// placeholders). A simulated `asOf` controls which windows close.
+// Runs orchestrate() → drainDirty() with the production narrator wrapper; only the Ollama call is
+// replaced (mock.module on ollama-json, in a subprocess). insertEvent seeds the events, and `asOf`
+// decides which windows close.
 //
-// T5 (catchup, dayPartitioned:true): atoms of day N narrate cluster-by-cluster
-//   inside day N's handler; day N fully precedes N+1; weeks last; re-run = no-op.
-// T6 (live, dayPartitioned:false): one dirty atom + pending day → the atom
-//   narrates in the atom phase immediately; the day handler is NOT run that
-//   pass; a later day-close SKIPS the now-done atom.
+// Catchup (dayPartitioned:true): the atoms of a day narrate cluster by cluster, each day ends before
+//   the next one starts, weeks come last, and a second run does nothing.
+// Live (dayPartitioned:false): a dirty atom narrates in the atom phase, the handler of the pending
+//   day does not run, and it later skips the atom that is done.
 
 import { describe, it, expect } from "bun:test";
 

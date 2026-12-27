@@ -1,10 +1,5 @@
-// Daemon `connected: true` strict gating — Phase 3 of the connected-semantic
-// fix.
-//
-// Verifies that `enabledSources()` only returns sources whose config has
-// `connected === true`, and that the full path from `loadConfig` (with
-// grandfather migration) → `enabledSources` produces the right set across
-// fresh-install, migrated-install, and connect/disconnect round-trip flows.
+// enabledSources() returns only sources with `connected === true`: on a fresh install, after the
+// config migration, and after connect and disconnect.
 
 import { describe, it, expect, afterEach } from "bun:test";
 import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";

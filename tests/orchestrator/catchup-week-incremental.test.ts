@@ -1,16 +1,8 @@
-// Catchup incremental WEEK narration (2026-06-06).
+// In a catchup a week is narrated as soon as all its days are done or failed, not at the end of the
+// run, so a long catchup shows results week by week. Uses drainDirty() with a recording narrator.
 //
-// The catchup day-partitioned drain narrates each WEEK the moment ALL its days
-// are terminal (done/failed, i.e. after retries) — not all weeks at the end of
-// the run — so a long --full catchup is watchable week-by-week. These tests
-// drive drainDirty() directly with a recording fake narrator (no Ollama) and
-// assert the ordering + the readiness gate.
-//
-// Key subtlety guarded by test 3: propagateUpward → markContainerDirty flips an
-// OPEN (pending) week to 'dirty' when one of its days completes, so the week's
-// 'dirty' flag does NOT mean ready. The real gate is weekDaysAllTerminal: a week
-// with any still-pending/dirty day in its span is withheld. LIVE
-// (dayPartitioned:false) is covered by drain.test.ts (GRAIN_ORDER) and unchanged.
+// A dirty week is not always ready: propagateUpward marks an open week dirty when one of its days is
+// done. weekDaysAllTerminal is the real gate. drain.test.ts covers live mode.
 
 import { describe, it, expect, beforeAll, beforeEach } from "bun:test";
 import { Database } from "bun:sqlite";

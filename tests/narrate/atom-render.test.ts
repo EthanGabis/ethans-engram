@@ -32,8 +32,7 @@ function ev(partial: Partial<Event> & Pick<Event, "source" | "type">): Event {
 
 // Strip the leading "#N HH:MM (daypart) — " prefix; returns the tail
 // (the source-specific actor + content portion). Asserts the prefix shape.
-// Decision 4.18 (renew-system-locks.md): bracket-free v1.2 — the `#N` marker
-// leads the line and the time is between the marker and an em-dash separator.
+// The `#N` marker leads the line, and an em-dash follows the time.
 function tail(line: string, n: number): string {
   const re = new RegExp(`^#${n} \\d{2}:\\d{2} \\((early morning|morning|afternoon|evening|night)\\) — `);
   const m = line.match(re);
@@ -49,16 +48,13 @@ describe("renderAtomItems — Claude", () => {
       [ev({ source: "claude", type: "user_said", payload: { text: "hello world" } })],
       CTX,
     );
-    // LOCKED 1 (Task 2.4): with ctx.user set, the literal "User" actor label
-    // resolves to the journal-keeper's display name (here "Ethan Gabis").
+    // With ctx.user set, the actor label "User" becomes the journal-keeper's display name.
     expect(tail(out, 1)).toBe(`[user] Ethan Gabis said: "hello world"`);
   });
 
   test("user_said starting '! ' → executed shell command, bang stripped", () => {
-    // Claude Code's `! <cmd>` prefix = the user RAN this in their terminal.
-    // Framed explicitly so the narrator can't confuse it with a command the
-    // agent merely SUGGESTED inside a reply (bug: A-2026-06-08T15:21:23
-    // credited the user with the agent's proposed compound command).
+    // Claude Code's `! <cmd>` prefix means that the user ran the command. The text says so, because the
+    // narrator otherwise mixes it up with a command that the agent only suggested.
     const out = renderAtomItems(
       [ev({ source: "claude", type: "user_said", payload: { text: "! bun tmp-probe.ts --fast" } })],
       CTX,
@@ -139,9 +135,7 @@ describe("renderAtomItems — Git / Calendar", () => {
   });
 
   test("event_scheduled → passive 'A calendar event titled … was scheduled' (O1)", () => {
-    // O1 (adf2242, 2026-06-06): the verbless `Calendar event "X"` let the model
-    // invent "attended"; the render is now explicitly passive-scheduled. This
-    // assertion went stale when O1 landed — updated 2026-06-10.
+    // The text says "scheduled": with only `Calendar event "X"` the model writes that the user attended.
     const out = renderAtomItems(
       [ev({
         source: "calendar",

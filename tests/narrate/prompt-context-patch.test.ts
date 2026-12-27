@@ -7,16 +7,13 @@ import { CLUSTER_SYSTEM_PROMPT } from "../../src/narrate/cluster-prompt";
 import { DAY_SYSTEM_PROMPT } from "../../src/narrate/day-prompt";
 import { WEEK_SYSTEM_PROMPT } from "../../src/narrate/week-prompt";
 
-// Task 2.3 — "Rewrite the prompts (exact text)" contract guard.
-//
-// This file locks the structural invariants the patch promises:
-//   - the new output-contract block (one direct line / short paragraph),
-//   - the continuity-guardrail CONTEXT line,
-//   - the shared NAME IT, DON'T PASTE IT rule on every NOTE,
-//   - the cut of SENTENCE SHAPE + the old {summary, sentences} envelope +
-//     per-grain coverage rules,
-//   - NO Hebrew character anywhere in any prompt file,
-//   - NO legacy `PRIOR:` block reference anywhere in src/narrate.
+// Structure of the prompts:
+//   - the output contract (one line or a short paragraph)
+//   - the CONTEXT line about continuity
+//   - the shared NAME IT, DON'T PASTE IT rule in every NOTE
+//   - no SENTENCE SHAPE section and no {summary, sentences} shape
+//   - no Hebrew character in a prompt file
+//   - no `PRIOR:` block in src/narrate
 
 const NOTE = (full: string) => full.split(GRAIN_NOTE_DELIMITER)[1]!;
 const HEBREW = /[֐-׿]/; // Hebrew Unicode block

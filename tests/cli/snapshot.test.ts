@@ -178,10 +178,8 @@ describe("snapshot: empty DB", () => {
     expect(j.ok).toBe(true);
     expect(j.data.empty).toBe(true);
 
-    // CONTRACT CHANGE (agent-UX redesign): --hook-json (and text mode) now render
-    // the INJECTION = header (freshness + doorways) + today's tree. Even on an
-    // empty DB the header always carries the affordances. The session-start hook
-    // calls --hook-json, so assert there.
+    // The injection is a header and today's tree. The header lists the commands also when the DB is empty.
+    // The session-start hook calls --hook-json.
     const r2 = runCli(["snapshot", "--hook-json"], { ENGRAM_DB: dbPath });
     expect(r2.exitCode).toBe(0);
     const ctx2 = JSON.parse(r2.stdout).hookSpecificOutput.additionalContext;
@@ -292,11 +290,8 @@ describe("snapshot: full DB", () => {
   });
 
   it("--hook-json emits the injection: header (freshness + doorways) + tree", () => {
-    // CONTRACT CHANGE (agent-UX redesign): --hook-json no longer carries the old
-    // PRIOR/CURRENT/DAYS/RECENT-REASONING briefing. It is the INJECTION = header
-    // (freshness line + the four static doorways) followed by today's date-coord
-    // tree (you-are-here breadcrumb). The structured briefing data still lives on
-    // the --json path (asserted in the next test).
+    // --hook-json holds the injection: a header (freshness line and four commands) and today's tree. The
+    // structured data is on the --json path (next test).
     const r = runCli(["snapshot", "--hook-json"], { ENGRAM_DB: dbPath });
     expect(r.exitCode).toBe(0);
     const out = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
@@ -334,8 +329,7 @@ describe("snapshot: full DB", () => {
     const j = JSON.parse(r.stdout);
     expect(Object.keys(j)).toEqual(["hookSpecificOutput"]);
     expect(typeof j.hookSpecificOutput.additionalContext).toBe("string");
-    // The injection (header + tree) is the additionalContext now — assert a
-    // header doorway rather than the old briefing banner.
+    // The injection (header and tree) is the additionalContext.
     expect(j.hookSpecificOutput.additionalContext).toContain("engram system");
   });
 });
@@ -365,10 +359,8 @@ describe("snapshot: pending today", () => {
     expect(j.data.today).not.toBeNull();
     expect(j.data.today.pending).toBe(true);
 
-    // CONTRACT CHANGE: the --hook-json injection no longer prints the briefing's
-    // "narration pending" label. The structured `pending` flag (asserted above on
-    // --json) is the signal; the injection just carries the header + today's tree
-    // (an empty placeholder day renders as a leaf). Assert the header is present.
+    // The injection does not print a "narration pending" label; the `pending` flag on --json is the
+    // signal. An empty day shows as a leaf.
     const r2 = runCli(["snapshot", "--hook-json"], { ENGRAM_DB: dbPath });
     const ctx2 = JSON.parse(r2.stdout).hookSpecificOutput.additionalContext;
     expect(ctx2).toContain("engram system");
@@ -420,11 +412,8 @@ describe("snapshot: pending today", () => {
     expect(j.data.today.summary).toBe("");
     expect(j.data.today.timeline).toEqual([]);
 
-    // CONTRACT CHANGE: with no today lego, the injection's tree (which targets
-    // today's date-coord) finds nothing and falls back to the nearest narrated
-    // day — yesterday here — prefixed with the one-line orientation note. The
-    // header still carries the affordances. The structured `pending` flag above
-    // (on --json) remains the machine signal for "today not narrated".
+    // Without a lego for today the tree falls back to the nearest narrated day, here yesterday, after a
+    // one-line note. The `pending` flag on --json says that today is not narrated.
     const r2 = runCli(["snapshot", "--hook-json"], { ENGRAM_DB: dbPath });
     expect(r2.exitCode).toBe(0);
     const ctx2 = JSON.parse(r2.stdout).hookSpecificOutput.additionalContext;
@@ -541,12 +530,7 @@ describe("snapshot: token budget", () => {
   });
 
   it("--max-tokens still parses; the injection ignores it (header + tree always)", () => {
-    // CONTRACT CHANGE (agent-UX redesign): --max-tokens drove the old
-    // progressive-drop briefing pipeline (renderSnapshotText), which the
-    // injection replaced. The injection sizes its tree by injection_budget, not
-    // --max-tokens — so --max-tokens is accepted (no UNKNOWN_FLAG) but doesn't
-    // shape output. Assert the header is present and the old briefing sections
-    // are gone.
+    // --max-tokens is accepted, but injection_budget sets the size of the tree.
     const dbPath = freshDb("floor");
     const db = openDb(dbPath);
     const now = Math.floor(Date.now() / 1000);
@@ -609,11 +593,8 @@ describe("snapshot: token budget", () => {
 
 describe("snapshot: --hook-json special chars", () => {
   it("the injection round-trips through the JSON hook envelope cleanly", () => {
-    // CONTRACT CHANGE (agent-UX redesign): the injection (header + tree) replaced
-    // the note-bearing briefing, so we assert JSON-escaping integrity on the
-    // injection's own special chars — the doorway block embeds double-quotes
-    // (find "<topic>" / note "<text>") and non-ASCII (em-dash, the · bullet) that
-    // must survive --hook-json's JSON.stringify and re-parse intact.
+    // The header contains double quotes (find "<topic>") and non-ASCII characters. They must survive the
+    // JSON of --hook-json.
     const dbPath = freshDb("specials");
     const db = openDb(dbPath);
     const now = Math.floor(Date.now() / 1000);

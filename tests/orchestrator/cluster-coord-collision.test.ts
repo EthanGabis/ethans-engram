@@ -1,19 +1,11 @@
-// Regression: cluster COORD COLLISION (2026-06-07).
+// A cluster and its first inner cluster start with the same atom, so they start in the same minute.
+// With a coord made only of the minute (`S-<localISOminute>`) they would share one row: clusters with
+// more than 11 children, clusters that are their own parent, and duplicate narrations. The coord
+// therefore ends with a fingerprint of the atoms (`S-<min>-<atomFingerprint>`).
 //
-// A DP node's first segment always starts at the node's own start atom, so a
-// node and its first INTERNAL child share a start-minute. With minute-only
-// session coords (`S-<localISOminute>`) they get the SAME coord and MERGE in
-// the DB (children are looked up by `WHERE parent_coord=?`, and upsert-by-coord
-// overwrites the child's row). Result: >11-child clusters, self-parents, loose
-// atoms, duplicate narrations. Content-addressing the cluster coord
-// (`S-<min>-<atomFingerprint>`) makes a parent ≠ its child by construction.
+// The test checks that every internal node of the tree has its own row.
 //
-// The invariant this guards: every DISTINCT internal node in the DP tree must
-// persist as its OWN cluster row. Pre-fix the colliding pair merges to one row
-// (dbSessions < pure internal-node count). Post-fix they coexist (equal).
-//
-// Subprocess + mock.module(ollama-json) — same harness as day-walk-narrate.test.ts
-// (mock.module is process-global; isolate per scenario). Stub → $0, deterministic.
+// Runs in a subprocess, because mock.module(ollama-json) applies to the whole process.
 
 import { describe, it, expect } from "bun:test";
 

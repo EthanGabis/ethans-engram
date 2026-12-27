@@ -1,14 +1,8 @@
-// Regression test for the walk-order fix in src/replay/service.ts.
+// replay() loads the done legos from the DB before it walks.
 //
-// Setup: two already-'done' session legos on day D, plus a 'dirty' day lego
-// for D with a stale "0 sessions · passive events only" content. No new raw
-// events. Replay should pick the dirty day, hydrate priorIndex from the DB's
-// done sessions up front, narrate the day with BOTH session summaries in the
-// rollup timeline, and leave the sessions alone (no re-narration).
-//
-// Before the fix: priorIndex was populated only during THIS walk, so a dirty
-// day that fired at an early sim-tick saw 0 sessions and wrote a stale
-// narrative. After: priorIndex is hydrated from done legos at replay start.
+// Day D has two done sessions and a dirty day lego with the old text "0 sessions · passive events
+// only". There are no new events. Replay must narrate the day with both session summaries and leave the
+// sessions alone. If the index only held sessions from this walk, the day would see 0 sessions.
 
 import { describe, it, expect } from "bun:test";
 import { openDb, upsertLego, getLego, insertEvent } from "../../src/db";
@@ -136,10 +130,8 @@ describe("replay hydrates priorIndex from DB done legos before day pass", () => 
     // 2. Sessions were NOT re-narrated (they were done, no new events).
     expect(result.sessions_narrated).toBe(0);
 
-    // 3. The day narrator's rollup timeline must reference both children.
-    //    Substance pipeline (2026-04-29): rollup rows now carry the child
-    //    `content` (rich narrative), not just the 120-char `summary`. The
-    //    engramRenderer prefers content and falls back to summary.
+    // 3. The day's timeline must contain both children. engramRenderer uses the child's `content`, or its
+    //    `summary` if there is no content.
     const dayCalls = calls.filter((c) => c.grain === "day" && c.coord === DAY_COORD);
     expect(dayCalls.length).toBe(1);
     const dayCall = dayCalls[0]!;

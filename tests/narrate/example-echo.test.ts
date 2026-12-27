@@ -1,6 +1,5 @@
-// Example-echo validator (2026-08-07): rejects narrations that copy the prompt
-// example's angle-bracket placeholder slots. Fixture = the REAL observed failure
-// (LifeBench fenghaoran bake, S-2025-01-07T13:23, 3/454 clusters).
+// Rejects narrations that copy the placeholders in angle brackets from the prompt's example. The
+// fixture is a real model output.
 import { describe, expect, it } from "bun:test";
 import { validateExampleEcho, buildRetryFeedback } from "../../src/narrate/validate";
 import { buildRetryFeedback as buildRetryFeedbackAtomPrompt } from "../../src/narrate/atom-prompt";

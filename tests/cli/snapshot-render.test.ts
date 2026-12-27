@@ -121,8 +121,7 @@ describe("renderSnapshotText: pending review is agent-native", () => {
   });
 
   it("offers the name-based hide command", () => {
-    // Agent-UX redesign: the apply command is the name-keyed `engram review`
-    // verb (was `engram filter-decide`). Same name-as-handle contract.
+    // The command to apply a decision is `engram review` with the sender's name.
     const out = renderSnapshotText(withPending);
     expect(out).toContain("engram review");
     expect(out).toContain('"<name>"');

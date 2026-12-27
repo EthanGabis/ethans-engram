@@ -6,7 +6,7 @@ import { narrateAtomGrain } from "../../src/narrate/narrate-atom-grain";
 import { upsertLego } from "../../src/db";
 import type { Atom, Event, Lego } from "../../src/types";
 
-// Phase 3 (2026-06-02) — prior-sibling context for the atom grain.
+// Context from the previous atom.
 //   priorSiblingHeadline(db, {source, scopeKey, beforeTs}) → the previous DONE
 //   atom's headline in the SAME source+scope, iff within the recency bound.
 //   Wired as the default `context` inside narrateAtomGrain (atoms only).

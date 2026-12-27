@@ -1,4 +1,4 @@
-// Tests for Phase 6 identity seeding in connect verbs.
+// Identity seeding in the connect verbs.
 //
 // gmail: seeds cfg.user.primary.email from creds.user when unset, writes
 //        user.md, skips self-alias, writes alias note when a different primary
@@ -318,7 +318,7 @@ describe("gmail connect identity seeding: manual user.md override preserved", ()
 });
 
 // ---------------------------------------------------------------------------
-// Case 6b: Legacy "# You" file gets refreshed on reconnect
+// Case 6b: a "# You" file in the old format is refreshed on reconnect
 // ---------------------------------------------------------------------------
 
 describe("gmail connect identity seeding: legacy auto-md gets refreshed", () => {

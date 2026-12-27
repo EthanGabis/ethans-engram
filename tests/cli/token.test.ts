@@ -54,9 +54,7 @@ describe("resolveToken - S/T coord edge cases", () => {
 });
 
 describe("resolveToken - new orchestrator datetime coords", () => {
-  // Post-Phase-8 cutover, S-/T- coords use local-time datetime bodies
-  // instead of opaque unix timestamps. Both formats must resolve during the
-  // transition period (legacy DBs vs freshly bootstrapped DBs).
+  // S- and T- coords can hold a local datetime or a unix timestamp. Both must resolve.
   it("accepts new session datetime coord", () => {
     expect(resolveToken("S-2026-05-25T14:30")).toEqual({
       coord: "S-2026-05-25T14:30",
@@ -145,8 +143,7 @@ describe("resolveToken - shortcuts", () => {
 });
 
 describe("sundayNWeeksAgo DST boundary — Israel 2026-03-27 spring-forward", () => {
-  // Covers the bug fixed by switching to sundayDateOf(): raw-seconds subtraction
-  // across the DST transition landed in the wrong local day on one side.
+  // Subtracting raw seconds across a DST change gives the wrong local day on one side.
   // Both timestamps are Friday 2026-03-27 (week starts Sunday 2026-03-22).
   const PRE_DST = Date.UTC(2026, 2, 26, 23, 30, 0) / 1000;   // 01:30 IST pre-transition
   const POST_DST = Date.UTC(2026, 2, 27, 0, 30, 0) / 1000;   // 03:30 IST post-transition

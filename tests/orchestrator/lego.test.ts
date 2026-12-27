@@ -54,10 +54,7 @@ describe("createPending", () => {
   });
 
   it("round-trips parent_coord when provided", () => {
-    // Phase 1.5: createPending now accepts parent_coord. Phase 3's state-machine
-    // will start passing it (a cluster pointing at its day, etc.); this test
-    // just confirms the helper persists what it receives and getLegoByCoord
-    // reads it back via SELECT *.
+    // createPending stores parent_coord, and getLegoByCoord reads it back.
     createPending(db, {
       coord: "C-2026-05-22T18:00",
       grain: "session",
@@ -213,11 +210,10 @@ describe("getDirtyLegos / countDirty", () => {
 });
 
 // ---------------------------------------------------------------------------
-// getDirtyDayWindows — catchup day-by-day (2026-06-03), Test T9.
+// getDirtyDayWindows
 //
-// A day "has work" iff its day lego is dirty OR it has ≥1 non-failed atom in
-// [start,end) that isn't done yet. ORDER BY start_ts ASC is a HARD contract
-// (prior-context relies on atoms narrating oldest-first across day boundaries).
+// A day has work if its lego is dirty, or if an atom in [start,end) is neither done nor failed. The
+// order by start_ts is required: the context of an atom comes from the atom before it.
 // ---------------------------------------------------------------------------
 describe("getDirtyDayWindows", () => {
   // Three calendar days, inserted OUT of chronological order so a naive

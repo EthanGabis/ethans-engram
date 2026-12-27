@@ -1,6 +1,4 @@
-// isMachineNoise — content-based drop of machine-injected claude turns.
-// (First dedicated test file for this module, added with the stop-hook
-// ACTIVATION-echo rule, 2026-06-10.)
+// isMachineNoise: content-based drop of machine-injected claude turns.
 
 import { describe, expect, test } from "bun:test";
 import { isMachineNoise } from "../../src/events/claude-noise";

@@ -148,9 +148,8 @@ describe("dispatch: token validation", () => {
   });
 
   it("valid but absent coord → TEXT tree with nearest-available fallback line", () => {
-    // CONTRACT CHANGE (agent-UX redesign): coord reads emit the unified TEXT tree,
-    // not a JSON envelope. A valid-but-absent coord falls back to the nearest
-    // available memory, prefixed with one orientation line naming what was asked.
+    // A valid coord without data falls back to the nearest memory, after one line that names what was
+    // asked.
     const { stdout, exitCode } = runCli(["D-1999-01-01"]);
     expect(exitCode).toBe(0);
     expect(stdout.trimStart().startsWith("{")).toBe(false);
@@ -161,9 +160,8 @@ describe("dispatch: token validation", () => {
 });
 
 describe("dispatch: fallback-to-latest TEXT contract (agent-UX redesign)", () => {
-  // The old JSON fallback envelope ({meta.is_fallback, requested_coord/resolved_coord
-  // keys, FALLBACK: content prefix}) is replaced by a TEXT tree prefixed with one
-  // line: "(nearest available — you asked for <X>)". Reads are TEXT, not envelopes.
+  // A read of a missing coord prints a text tree with the first line
+  // "(nearest available — you asked for <X>)".
   it("absent coord → nearest-available prefix line + tree body, exit 0", () => {
     const { stdout, exitCode } = runCli(["D-1999-01-01"]);
     expect(exitCode).toBe(0);
@@ -186,9 +184,7 @@ describe("dispatch: fallback-to-latest TEXT contract (agent-UX redesign)", () =>
   });
 
   it("--full is no longer a coord-read flag → rejected as UNKNOWN_FLAG exit 1", () => {
-    // CONTRACT CHANGE: budget is a positional; --full/--timeline were dropped on
-    // the coord-read path. An unknown flag now fails loudly (fail() still emits
-    // the JSON error envelope — that ops error path is unchanged).
+    // The budget is a positional argument. An unknown flag is an error with a JSON envelope.
     const { stdout, exitCode } = runCli(["D-2026-04-14", "--full"]);
     expect(exitCode).toBe(1);
     expect(stdout).toContain("UNKNOWN_FLAG");
@@ -265,10 +261,8 @@ describe("dispatch: COMPOSE refs_from (P2 #9)", () => {
 
 describe("dispatch: grain aliases", () => {
   it("engram session → latest session lego rendered as the TEXT tree", () => {
-    // CONTRACT CHANGE: the grain alias resolves to the latest session lego, then
-    // renders the unified TEXT tree (not a JSON envelope). The seeded session is a
-    // leaf, so its verbatim content ("session content") is shown under the
-    // breadcrumb (which carries the raw S- coord for a parentless session).
+    // The grain alias resolves to the latest session. It has no children, so the tree shows its content
+    // under the breadcrumb, which contains the S- coord.
     const { stdout, exitCode } = runCli(["session"]);
     expect(exitCode).toBe(0);
     expect(stdout.trimStart().startsWith("{")).toBe(false);
@@ -282,8 +276,7 @@ describe("dispatch: help", () => {
   it("engram --help → plain text starting with `engram — fractal memory`", () => {
     const { stdout, exitCode } = runCli(["--help"]);
     expect(exitCode).toBe(0);
-    // Help opens with SKILL_TEXT which starts with `---\nname: engram`, then
-    // HELP_TEXT later. The spec wants `engram — fractal memory` somewhere.
+    // Help starts with SKILL_TEXT (`---\nname: engram`); HELP_TEXT follows.
     expect(stdout).toContain("engram — fractal memory");
   });
 
@@ -302,8 +295,7 @@ describe("dispatch: strict flag validation", () => {
   });
 
   it("engram today --timeline → UNKNOWN_FLAG exit 1 (--timeline dropped from reads)", () => {
-    // CONTRACT CHANGE: the budget positional replaces --timeline/--full on reads;
-    // coord reads take no flags, so --timeline is now rejected loudly.
+    // Coord reads take no flags, so --timeline is rejected.
     const { exitCode, stdout } = runCli(["today", "--timeline"]);
     expect(exitCode).toBe(1);
     expect(stdout).toContain("UNKNOWN_FLAG");
@@ -325,10 +317,8 @@ describe("dispatch: range prose synthesis", () => {
 });
 
 describe("dispatch: search TEXT contract (agent-UX redesign)", () => {
-  // CONTRACT CHANGE: `search` is TEXT-only now — the unified search view locates
-  // keyword hits in the tree (renderSearch over narrated legos). The old JSON
-  // envelope + --scope raw/legos/both split + BAD_QUERY error path are gone; the
-  // view is crash-safe on malformed FTS (it returns a "no matches" line, exit 0).
+  // `search` prints text: renderSearch over the narrated legos. A malformed FTS query gives a
+  // "no matches" line and exit 0.
   it("known lego summary term → located in the tree, TEXT output", () => {
     // 'apr14 summary' is the summary of the seeded D-2026-04-14 lego.
     const { stdout, exitCode } = runCli(["search", "apr14"]);
@@ -378,9 +368,7 @@ describe("dispatch: range next_action hint (P3 #2)", () => {
   it("range with no missing days has no next_action field", () => {
     const localTmp = mkdtempSync(join(tmpdir(), "engram-rng-nonxt-"));
     const localDbPath = join(localTmp, "engram.db");
-    // Use real Israel-TZ day bounds so dayCoord() derives the same coords the
-    // range branch enumerates. enumerateDayCoords walks 86400-stride from the
-    // resolved coord; seeding with dayCoordToTsRange guarantees coord match.
+    // Use local day bounds, so that dayCoord() gives the coords that the range branch reads.
     const db = openDb(localDbPath);
     const r14 = dayCoordToTsRange("D-2026-04-14")!;
     const r15 = dayCoordToTsRange("D-2026-04-15")!;
@@ -431,10 +419,8 @@ describe("dispatch: range coverage gap", () => {
 
 describe("dispatch: non-Sunday week coord (agent-UX redesign)", () => {
   it("W-2026-04-13 (Monday) → TEXT tree, exit 0 (resolves or falls back, never a JSON note)", () => {
-    // CONTRACT CHANGE: the old Sunday-anchoring JSON `fallback_note` is gone.
-    // A non-canonical week coord renders the unified TEXT tree — either the week
-    // the resolver maps it to, or (if it can't) the nearest-available fallback
-    // with its one-line prefix. Either way it's TEXT and orients the agent.
+    // A week coord that is not a Sunday prints the text tree: the week that the resolver finds, or the
+    // nearest one with its one-line prefix.
     const { stdout, exitCode } = runCli(["W-2026-04-13"]);
     expect(exitCode).toBe(0);
     expect(stdout.trimStart().startsWith("{")).toBe(false);
@@ -492,8 +478,7 @@ describe("dispatch: F1 — agent_read no dedup", () => {
 
 describe("dispatch: coverage TEXT contract (agent-UX redesign)", () => {
   it("coverage prints the per-source pretty table (TEXT, ISO date ranges), exit 0", () => {
-    // CONTRACT CHANGE: coverage is TEXT-only now (the JSON envelope is dropped).
-    // The pretty per-source view shows each source with its ISO date range.
+    // Each source is listed with its ISO date range.
     const { stdout, exitCode } = runCli(["coverage"]);
     expect(exitCode).toBe(0);
     expect(stdout.trimStart().startsWith("{")).toBe(false);
@@ -504,9 +489,7 @@ describe("dispatch: coverage TEXT contract (agent-UX redesign)", () => {
 });
 
 describe("dispatch: search flags still parse, output is TEXT (agent-UX redesign)", () => {
-  // CONTRACT CHANGE: search no longer emits a JSON envelope or a scope-shaped
-  // object. --scope/--limit/--grain remain accepted (no UNKNOWN_FLAG) for
-  // back-compat, but every invocation renders the unified TEXT search view.
+  // --scope, --limit and --grain are accepted, but every search prints the same text view.
   it("engram search (no flags) → TEXT, not a JSON envelope", () => {
     const { stdout, exitCode } = runCli(["search", "apr14"]);
     expect(exitCode).toBe(0);
@@ -581,7 +564,6 @@ describe("dispatch: engram dirty", () => {
   }
 
   it("empty result with no dirty legos → TEXT 'up to date' line", () => {
-    // CONTRACT CHANGE: dirty is TEXT-only now (the JSON envelope is dropped).
     clearAll();
     const { stdout, exitCode } = runLocalCli(["dirty"]);
     expect(exitCode).toBe(0);
@@ -681,9 +663,7 @@ describe("dispatch: raw --type filter", () => {
   }
 
   it("--type agent_read → only agent_read rows in the TEXT listing", () => {
-    // CONTRACT CHANGE: raw is TEXT-only (prettyRawEvents). Each row prints its
-    // type; filtering still applies, so only agent_read rows appear and the
-    // excluded note_observation rows do not.
+    // Each row prints its type. Only agent_read rows appear.
     clearAll();
     for (let i = 0; i < 3; i++) seedAgentRead(1776384000 + i, `cmd-${i}`);
     for (let i = 0; i < 2; i++) seedAgentNote(1776384100 + i, `note-${i}`);
@@ -763,8 +743,7 @@ describe("dispatch: raw --source agent default suppression", () => {
   }
 
   it("--source agent without --type excludes agent_read (TEXT)", () => {
-    // CONTRACT CHANGE: raw is TEXT-only. agent_read is suppressed by default, so
-    // the note_observation rows appear and no agent_read row is listed.
+    // agent_read is hidden by default; the note_observation rows appear.
     clearAll();
     seedAgentMix();
 
@@ -801,8 +780,7 @@ describe("dispatch: raw --source agent default suppression", () => {
 
     const { stdout, exitCode } = runLocalCli(["raw", "--source", "claude"]);
     expect(exitCode).toBe(0);
-    // CONTRACT CHANGE: raw is TEXT-only. The 3 user_said rows are listed; no
-    // agent_read suppression applies to a non-agent source.
+    // The 3 user_said rows are listed.
     expect(stdout.trimStart().startsWith("{")).toBe(false);
     expect(stdout).toContain("user_said");
     expect((stdout.match(/user_said/g) ?? []).length).toBe(3);
@@ -867,8 +845,7 @@ describe("dispatch: coverage excludes agent_read", () => {
 
     const { stdout, exitCode } = runLocalCli(["coverage"]);
     expect(exitCode).toBe(0);
-    // CONTRACT CHANGE: coverage is TEXT-only. The agent row shows count 5 (the
-    // 10 agent_read rows are excluded), rendered as "5  agent ...".
+    // The agent row shows a count of 5: the 10 agent_read rows do not count.
     expect(stdout.trimStart().startsWith("{")).toBe(false);
     expect(stdout).toMatch(/\b5\s+agent\b/);
   });
@@ -949,8 +926,7 @@ describe("dispatch: subject compact output", () => {
   }
 
   it("lists legos touching the subject as the TEXT view", () => {
-    // CONTRACT CHANGE: subject is TEXT-only (prettyLegoList). The matching lego's
-    // coord + summary appear under a "legos touching <id>" title.
+    // The matching lego's coord and summary appear under a "legos touching <id>" title.
     clearAll();
     seedLegoWithSubject("S-1776384000", "session", 1776384000, { id: "ethan", kind: "person", role: "actor" });
 
@@ -1012,9 +988,8 @@ describe("dispatch: note-id uniqueness", () => {
   }
 
   it("distinct content writes get distinct note_ids and all persist", () => {
-    // With content-hashed note_ids, distinct text → distinct id → distinct
-    // raw_events row. (The old wall-clock collision bug is structurally
-    // impossible now: dedup is keyed on payload, not on Date.now().)
+    // note_id is a hash of the content, so a different text gives a different raw_events row even in the
+    // same second.
     const before = (() => {
       const db = openDb(localDb);
       const n = (db.query(
@@ -1099,8 +1074,7 @@ describe("dispatch: note-id uniqueness", () => {
 
 describe("dispatch: list TEXT contract (agent-UX redesign)", () => {
   it("engram list day → the TEXT lego list (title + day coords)", () => {
-    // CONTRACT CHANGE: list is TEXT-only (prettyLegoList). The seeded day coords
-    // appear under a "latest N day legos" title.
+    // The seeded day coords appear under a "latest N day legos" title.
     const { stdout, exitCode } = runCli(["list", "day", "--limit", "5"]);
     expect(exitCode).toBe(0);
     expect(stdout.trimStart().startsWith("{")).toBe(false);
@@ -1250,8 +1224,7 @@ describe("dispatch: raw --compact (P3 #3)", () => {
   }
 
   it("--compact prints the bare {id, ts, source, type, summary} rows array (no envelope)", () => {
-    // CONTRACT CHANGE: raw --compact drops the {ok,data} envelope; the pretty rows
-    // array is printed directly (the agent reads it). Shape per row is unchanged.
+    // raw --compact prints the array of rows directly, without an {ok,data} envelope.
     const { stdout, exitCode } = runLocalCli(["raw", "--compact"]);
     expect(exitCode).toBe(0);
     const rows = parseJsonLine(stdout);
@@ -1342,9 +1315,8 @@ describe("dispatch: status (P3 #7)", () => {
     db.close();
   }
 
-  // CONTRACT CHANGE (agent-UX redesign): status is TEXT-only now. The pretty
-  // readout has a "daemon: running (pid N) | not running" line, a "lockfile: ..."
-  // line, a "watermarks:" block, and a "dirty legos: N" line.
+  // status prints a "daemon: running (pid N) | not running" line, a "lockfile: ..." line, a
+  // "watermarks:" block, and a "dirty legos: N" line.
   it("no lockfile → 'daemon: not running' + lockfile path (TEXT)", () => {
     clearLock();
     clearAll();
@@ -1423,7 +1395,7 @@ describe("dispatch: coverage --range matrix (P3 #10)", () => {
     const localTmp = mkdtempSync(join(tmpdir(), "engram-cov-range-"));
     const localDbPath = join(localTmp, "engram.db");
     const db = openDb(localDbPath);
-    // Seed events inside real Israel-TZ day bounds so dayCoord() buckets match.
+    // Seed the events inside local day bounds, so that they fall into the expected dayCoord().
     const r14 = dayCoordToTsRange("D-2026-04-14")!;
     const r15 = dayCoordToTsRange("D-2026-04-15")!;
     insertEvent(db, { ts: r14.start + 100, source: "claude", type: "user_said",    payload: { text: "hi1", uuid: "u-c1" }, subjects: [] });
@@ -1440,9 +1412,7 @@ describe("dispatch: coverage --range matrix (P3 #10)", () => {
       stderr: "pipe",
     });
     expect(proc.exitCode ?? 0).toBe(0);
-    // CONTRACT CHANGE: coverage --range is TEXT-only — the day × source matrix is
-    // rendered as a plain grid (days down rows, sources across columns, counts in
-    // cells), not a JSON object.
+    // coverage --range prints a grid: days as rows, sources as columns, counts in the cells.
     const out = proc.stdout.toString();
     expect(out.trimStart().startsWith("{")).toBe(false);
     expect(out).toContain("claude");

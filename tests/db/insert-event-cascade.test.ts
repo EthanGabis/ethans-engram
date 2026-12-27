@@ -1,8 +1,6 @@
-// insertEvent's `cascade` option (2026-06-07). Default true = the normal reactive
-// path (creates atom/day/week placeholders). cascade:false = a PURE raw_events
-// deposit (row only, no narration cascade) — used for bulk imports so
-// out-of-window history doesn't create dirty day legos the catchup drain
-// would narrate. The windowed rehydrate is the narration authority.
+// insertEvent's `cascade` option. By default an event creates atom, day and week placeholders.
+// cascade:false stores only the raw event. Bulk imports use it, so that days outside the window do
+// not become dirty legos that the catchup would narrate.
 
 import { describe, it, expect } from "bun:test";
 import { openDb, insertEvent } from "../../src/db";

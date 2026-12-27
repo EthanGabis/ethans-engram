@@ -1,6 +1,4 @@
-// Tests for `engram note "<text>" [addr …]` — the LIGHTWEIGHT connecting note.
-//
-// Behavior under test (Phase 3.5 note-connects-memories):
+// `engram note "<text>" [addr …]`: a short note that links memories.
 //   1. note with 2 trailing addresses stores 2 edges (text-first parse).
 //   2. note with NO addresses auto-links to the lego the agent last read
 //      (getLastReadContext → source_coord as the single edge).
@@ -268,9 +266,8 @@ describe("renderFind — surfaces notes alongside legos + raw events", () => {
   });
 
   it("multi-word query with a hyphenated token does not silently miss", () => {
-    // Regression: liberalizeQuery's injected OR made sanitizeFtsQuery skip
-    // quoting, so the bare hyphen token reached FTS5 raw ("no such column"),
-    // every searcher swallowed the error, and find reported "no matches".
+    // liberalizeQuery adds an OR. The hyphenated word must still be quoted; otherwise FTS5 reads it as a
+    // column name and `find` reports "no matches".
     insertNote(db, { ts: T0 + 50, note_type: "note", text: "the three-move surface is live", lca_coord: "", edges: ["D-2026-06-08"], author: "agent" });
     const out = renderFind(db, "three-move surface");
     expect(out).not.toMatch(/no matches/i);

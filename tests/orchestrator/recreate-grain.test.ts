@@ -104,7 +104,7 @@ describe("recreateGrain", () => {
     const daysAfter = db.prepare(`SELECT state FROM legos WHERE grain='day' ORDER BY start_ts`).all() as Array<{ state: string }>;
     expect(daysAfter.length).toBe(2);
     expect(daysAfter[0]!.state).toBe("done");                          // old day, untouched
-    expect(["pending", "dirty"]).toContain(daysAfter[1]!.state);       // recreated day (pending: the re-walk rebuilds the placeholder; V7 arrival doesn't dirty)
+        expect(["pending", "dirty"]).toContain(daysAfter[1]!.state);       // recreated day
   });
 
   it("parentsToWipe override — wipe only target grain (days kept as row)", () => {

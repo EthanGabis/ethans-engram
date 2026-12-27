@@ -1,6 +1,5 @@
-// Regression tests for propagateDirtyFromNarration after Phase 11 (tick grain
-// dropped). The atom → session cascade (via DB lookup) and session → day /
-// day → week / week → no-op cascades are exercised here.
+// propagateDirtyFromNarration: atom → session (a DB lookup), session → day, day → week, and week →
+// nothing.
 
 import { describe, it, expect } from "bun:test";
 import { openDb, upsertLego } from "../../src/db/index";

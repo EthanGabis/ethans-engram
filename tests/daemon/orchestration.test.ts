@@ -243,7 +243,7 @@ describe("runDaemon — replay invocation", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Test 4 — Catchup mode is a single batch-pre-fetch, not per-tick simulation.
+// Test 4 — Catchup fetches the whole window once, not once per simulated tick.
 // ---------------------------------------------------------------------------
 
 describe("runDaemon — catchup mode (batch-pre-fetch)", () => {
@@ -628,7 +628,7 @@ describe("runDaemon — NDJSON parse tolerance", () => {
 describe("runDaemon — real replay creates legos", () => {
   it("inserts events, eagerly creates day/week placeholders, and replay narrates them", async () => {
     const saved = process.env.ENGRAM_ORCHESTRATOR;
-    process.env.ENGRAM_ORCHESTRATOR = "0"; // legacy replay path
+        process.env.ENGRAM_ORCHESTRATOR = "0";
     try {
     const db = makeDb();
     const config = gitOnlyConfig();

@@ -169,9 +169,7 @@ describe("step 5: engram connect git --roots=<path> --json", () => {
 describe("step 6: bare engram before connect", () => {
   it("stdout contains the ONBOARDING guide banner", () => {
     const sandbox = mkSandbox();
-    // No sentinel file → fresh user. The fresh-machine arm is unchanged by the
-    // agent-UX redesign; it still prints ONBOARDING_TEXT pre-DB. (The banner is
-    // the current onboarding doc heading.)
+    // No sentinel file: a new user gets ONBOARDING_TEXT before a DB is opened.
     const { stdout, exitCode } = run(sandbox, []);
     expect(exitCode).toBe(0);
     expect(stdout).toContain("# engram — INSTALL & ONBOARDING GUIDE");
@@ -193,10 +191,8 @@ describe("step 7: bare engram after first connect", () => {
 
     const { stdout, exitCode } = run(sandbox, []);
     expect(exitCode).toBe(0);
-    // CONTRACT CHANGE (agent-UX redesign): a returning user's bare `engram` now
-    // renders today's date-coord tree (TEXT) instead of dumping SKILL_TEXT. The
-    // sandbox DB is empty, so the tree read shows the nearest-available / not-yet-
-    // narrated framing — never the SKILL frontmatter or the onboarding banner.
+    // A returning user's bare `engram` prints today's tree. The DB is empty here, so the output is the
+    // nearest-available line or an empty tree, not SKILL_TEXT and not the onboarding text.
     expect(stdout).not.toMatch(/name:\s*engram/);
     expect(stdout).not.toContain("# engram — INSTALL & ONBOARDING GUIDE");
     expect(stdout.toLowerCase()).toMatch(/nearest available|you are here|not found/);

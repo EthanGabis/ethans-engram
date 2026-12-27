@@ -1,6 +1,4 @@
-// Shared test helpers for orchestrator tests.
-// Uses the canonical V6 schema from src/orchestrator/schema.ts so test
-// schema and production schema can never drift.
+// Helpers for the orchestrator tests. They use the schema from src/orchestrator/schema.ts.
 
 import { Database } from "bun:sqlite";
 import { applyV6Schema } from "../../src/orchestrator/schema";

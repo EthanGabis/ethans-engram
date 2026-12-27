@@ -1,37 +1,10 @@
-// Task 2.1 — anti-drop safeguard for the two inclusion gates in
-// narrator-wrapper.ts.
+// A done child with an empty summary or content must still appear in the parent's `#N` list. If the
+// queries in narrator-wrapper.ts (walkCluster, narrateDayRecursive) filtered such children out, the
+// parent's narration would leave out that thread without a sign.
 //
-// THE BUG THIS GUARDS AGAINST:
-// The cluster narrator (walkCluster) builds its child-row list from a query
-// gated on `summary IS NOT NULL AND summary != ''` (narrator-wrapper.ts
-// ~:468-474); the day narrator (narrateDayRecursive) builds its direct-child
-// list from a query gated on `content IS NOT NULL AND content != ''`
-// (~:357-367). A child lego that reached state='done' but happens to carry an
-// EMPTY summary (cluster gate) or EMPTY content (day gate) is SILENTLY DROPPED
-// from the parent's `#N` item list — it never reaches the narrator, so the
-// parent narration acts as if that thread never happened. Task 2.1 loosens
-// BOTH gates to `state='done'` only, so EVERY done child appears as a
-// structural row even with an empty summary/content, and adds `?? ""` at the
-// cluster body-builder so a now-nullable summary renders cleanly.
-//
-// WHY A SUBPROCESS (matches tests/orchestrator/narrator-wrapper-day-tree.test.ts):
-// `narrator-wrapper.ts` captures `FRACTAL_CLUSTERS = process.env
-// .ENGRAM_FRACTAL_CLUSTERS === "1"` at module-init. Bun's `bun test` shares
-// the ESM module cache across files, so mutating process.env after another
-// test imported the module first does nothing. Each subprocess gets a fresh
-// module graph that picks up our env. Likewise `OLLAMA_HOST` is captured at
-// `ollama-json.ts` module-init, so it MUST be set in the child env BEFORE the
-// subprocess starts (the parent picks a free port and passes it in).
-//
-// WHY A STUB OLLAMA SERVER (not a NarrateFn stub):
-// We need the REAL narrateDayRecursive + walkCluster gate queries to run, and
-// to observe the EXACT items string handed to the narrator. createNarratorWrapper
-// drives `productionNarrate` (defaultNarrate in service.ts) which POSTs to
-// OLLAMA_HOST. The parent allocates a free port; the child stands up a local
-// HTTP server on that port that (a) RECORDS each user prompt it receives and
-// (b) returns valid, fully-cited NDJSON. The recorded prompts let us assert
-// the empty-summary / empty-content done children survive as `#N` rows. This
-// keeps the test hermetic — it NEVER contacts a real Ollama (let alone prod).
+// A child process runs the real queries against a local HTTP server in place of Ollama. The server
+// records each prompt and returns valid narrations, so the test can check the rows of the prompt.
+// OLLAMA_HOST is read when ollama-json.ts loads, so it has to be set before the process starts.
 
 import { describe, it, expect, beforeAll } from "bun:test";
 import { createServer } from "node:http";
@@ -236,11 +209,11 @@ async function runScenario(): Promise<ScenarioResult> {
   return JSON.parse(jsonLine) as ScenarioResult;
 }
 
-/** The prompt of whichever CLUSTER holds the 11:xx session. Topology-agnostic
- *  (the v9 subset-DP chooses its own grouping): identified as the prompt whose
- *  ITEMS rows include the full 11:25..11:50 run — only that session's direct
- *  parent has those atom rows; the day prompt sees the cluster's stub summary
- *  instead. */
+/**
+ * The prompt of the cluster that holds the 11:xx session: the one whose ITEMS include every row from
+ * 11:25 to 11:50. The day prompt has only the cluster's summary. This does not depend on how the
+ * clustering groups the other atoms.
+ */
 function findClusterPrompt(prompts: string[]): string | undefined {
   const SESSION_TIMES = ["11:25", "11:30", "11:35", "11:40", "11:45", "11:50"];
   return prompts.find((p) => {
@@ -273,12 +246,8 @@ describe("inclusion gates loosened to state='done' (Task 2.1 anti-drop)", () => 
   });
 
   it("a done atom with an EMPTY summary still appears as a cluster #N row", () => {
-    // The cluster holding the 11:xx session contains the empty-summary atom at
-    // 11:35. Under the OLD gate (summary != '') that row is silently dropped
-    // from the cluster prompt; under Task 2.1 all SIX session rows appear,
-    // including 11:35. Subset assertion — the v9 subset-DP may legitimately
-    // put other neighbors in the same cluster; the GATE is what's under test,
-    // not the topology.
+    // All six rows of the session must be there, also 11:35 with the empty summary. The cluster can hold
+    // other atoms too.
     const clusterPrompt = findClusterPrompt(result.prompts);
     expect(clusterPrompt).toBeDefined();
     const rows = [...clusterPrompt!.matchAll(/^#\d+\s+(\d{2}:\d{2})-/gm)].map((m) => m[1]!);

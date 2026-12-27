@@ -1,7 +1,5 @@
-// Tombstone + atom-remake (escape-edit reconcile, 2026-06-10).
-// supersedeEvents must: tombstone by (source, natural_id); remake the covering
-// atom from its remaining live events; delete an atom whose only event died;
-// dirty the day; and be idempotent.
+// supersedeEvents must mark events by (source, natural_id), rebuild the covering atom from the events
+// that remain, delete an atom without events, mark the day dirty, and do nothing on a second run.
 
 import { describe, expect, test } from "bun:test";
 import { setupTestDb } from "./test-helpers";

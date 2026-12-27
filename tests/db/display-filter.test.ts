@@ -1,9 +1,5 @@
-// Phase 3 — isDisplayableEvent unification.
-//
-// Anchors the behavior of the display-path query (getRawEventsForDisplay)
-// and the flipped default in getRawEvents: infrastructure events like
-// agent_read never appear in display queries unless the caller explicitly
-// opts in via includeInfrastructure: true.
+// Infrastructure events such as agent_read never appear in getRawEventsForDisplay, or in getRawEvents
+// without includeInfrastructure: true.
 
 import { describe, it, expect } from "bun:test";
 import { openDb, insertEvent, getRawEvents, getRawEventsForDisplay, dbCoverage, upsertLego } from "../../src/db";
@@ -177,10 +173,8 @@ describe("isDisplayableEvent / getRawEventsForDisplay", () => {
   });
 
   it("getRawEvents honors --type agent_read when includeInfrastructure is set", () => {
-    // Regression guard: the CLI raw branch sets includeInfrastructure:true
-    // when --type is passed, so the type filter can match infrastructure
-    // types directly. Without that flag, the default display filter would
-    // swallow all rows and return an empty result.
+    // With --type the CLI's raw command sets includeInfrastructure:true, so that the type filter can match
+    // infrastructure types. Without it the default filter would hide every row.
     const db = makeDb();
     for (let i = 0; i < 3; i++) {
       insertEvent(db, {

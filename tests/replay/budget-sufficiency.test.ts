@@ -144,10 +144,7 @@ describe("budget sufficiency: CLI defaults drain a typical fixture", () => {
 // Insufficient-budget case
 //
 // Same fixture, but maxDayNarrations=2 — far below what reactive narration
-// needs. Cap MUST still trip (skip-log emits, dirty rows stay dirty). This
-// is the safety-mechanism regression test: if the cap or its log is silently
-// bypassed, this branch starts failing even though the sufficient-budget
-// case looks healthy.
+// needs. The cap must apply: the skip is logged and the dirty rows stay dirty.
 // ---------------------------------------------------------------------------
 
 describe("budget sufficiency: insufficient budget still trips the cap", () => {

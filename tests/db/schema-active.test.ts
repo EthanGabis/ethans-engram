@@ -19,7 +19,7 @@ describe("raw_events.active column", () => {
   });
 
   it("ALTER migration adds active to legacy DB without it; existing rows have NULL", () => {
-    // Build a DB by hand WITHOUT the active column to simulate a pre-Phase-8 DB.
+    // Build a DB by hand without the active column, as in an older database.
     const db = new Database(":memory:", { create: true });
     db.exec(`
       CREATE TABLE raw_events (

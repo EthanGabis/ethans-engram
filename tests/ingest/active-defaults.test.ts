@@ -19,7 +19,7 @@ describe("active defaults", () => {
   });
 
   // Git commits are active iff the author's email is the journal-keeper's.
-  // No userEmails ctx → safe legacy default of passive (must opt in explicitly).
+  // Without userEmails every commit is passive.
   const gitDump = (authorEmail: string) => ({
     repos: [{
       repo: "Engram",

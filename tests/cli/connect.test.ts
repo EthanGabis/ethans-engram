@@ -767,7 +767,7 @@ describe("CLI dispatch: connect git --roots=<path> (equals-sign form)", () => {
       const stdout = await new Response(proc.stdout).text();
       const result = JSON.parse(stdout);
 
-      // Regression guard: old broken path returns actions: ["help"]
+      // connect must patch the config, not only print the help
       expect(result.data.actions).not.toContain("help");
       expect(result.data.actions).toContain("patched config");
     } finally {

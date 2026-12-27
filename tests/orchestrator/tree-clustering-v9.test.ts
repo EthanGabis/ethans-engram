@@ -1,8 +1,5 @@
-// v9 SUBSET-DP invariants (2026-06-10). The search chooses boundaries from a
-// candidate set instead of forcing the top K-1 gaps, with a dominant-but-finite
-// penalty below MIN_CLUSTER_SIZE. These tests pin the properties the change
-// was measured on (zero sub-5 clusters on prod data, identical leaf coverage,
-// bounded depth, determinism) using synthetic layouts.
+// Properties of the tree on synthetic days: no cluster below MIN_CLUSTER_SIZE, every atom exactly once,
+// limited depth, and the same result on every run.
 
 import { describe, it, expect } from "bun:test";
 import {
@@ -62,11 +59,9 @@ describe("v9 subset-DP tree invariants", () => {
   });
 
   it("a tree always exists — dense uniform day terminates within the depth cap", () => {
-    // 600 uniform atoms sits far above the review-found ~204-atom cliff: with
-    // top-gap-only candidates, tie-stable sorting peeled ≤16 atoms per level
-    // and the depth cap made the WHOLE day infeasible (degenerate multi-atom
-    // leaf → silent day corruption). The evenly-spaced candidate floor must
-    // keep arbitrarily dense uniform days feasible and shallow.
+    // 600 atoms with equal gaps. If the candidates were only the largest gaps, each level would remove a
+    // few atoms and the depth limit would make the whole day impossible. The evenly spaced candidates
+    // prevent that.
     nextId = 0;
     const atoms: AtomInput[] = [];
     for (let i = 0; i < 600; i++) atoms.push(atom(T0 + i * 60));

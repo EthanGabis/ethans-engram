@@ -1,9 +1,7 @@
-// Anti-pestering invariants (Task 7.5). These tests codify the rules the
-// surface MUST uphold so the system never asks the user the same question
-// twice without justification:
+// engram must not ask the user the same question twice:
 //
 //   1. PENDING REVIEW caps at 3 even when many candidates qualify.
-//   2. Dismissed conversations don't re-surface (no TTL).
+//   2. Dismissed conversations never come back.
 //   3. Filtered conversations don't re-surface (the rule excludes the
 //      candidate set in the snapshot composer).
 //   4. filter-decide is idempotent — calling it twice with the same key

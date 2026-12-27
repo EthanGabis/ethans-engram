@@ -1,11 +1,5 @@
-// Regression coverage for the cite-strip step inside engramRenderer.
-//
-// Bug: at non-atom grains, the parent narrator was occasionally copying
-// child-grain cite tokens (#eccy, #ec7k) directly into its own narration
-// instead of using its own #N positional cites. Root cause: the renderer
-// passed atom content through verbatim, and atom content carries renew-style
-// short-id cite prefixes on every sentence. Fix: strip leading cite blocks
-// from every line of child content before composing the rendered row.
+// engramRenderer removes the cites at the start of every line of a child's text. Without that a parent
+// narrator copies the child's cites (#eccy, #ec7k) into its own text instead of its own #N numbers.
 
 import { describe, test, expect } from "bun:test";
 import { renderTimeline } from "../../src/render/timeline";
@@ -96,10 +90,8 @@ describe("engramRenderer cite strip", () => {
   });
 
   test("strips cite prefix from passive_summary one_line? NO — passive_summary uses one_line verbatim", () => {
-    // Defensive doc-test: passive_summary takes a different branch in the
-    // renderer (no cite stripping). Its content is pre-formatted by
-    // buildPassiveRollup ("← email from X: subject") and never carries cite
-    // tokens. If this ever changes, revisit the strip site placement.
+    // passive_summary has its own branch in the renderer without cite removal: buildPassiveRollup writes
+    // its text ("← email from X: subject") without cites.
     const ev = rollup(1_700_000_000, "passive_summary" as any, {
       one_line: "← email from foo@bar.com: subject line",
     });
@@ -109,11 +101,8 @@ describe("engramRenderer cite strip", () => {
 });
 
 describe("renderTimeline numberItems option", () => {
-  // Without #N prefixes, the grain narrators (tick/session/day/week) hallucinate
-  // cites from whatever numeric-looking token appears first per line — typically
-  // the rendered HH:MM column. This is the bug that produced `#13:04, #13:06`
-  // in tick narrations. The option is opt-in so test-shape callers stay
-  // unaffected.
+  // Without #N prefixes the narrators cite the first number of a line, usually the HH:MM column
+  // (`#13:04`). The option is off by default.
   test("default: NO numbering — rows render with HH:MM but no #N prefix", () => {
     const ev1 = rollup(1_700_000_000, "atom_narrated", {
       coord: "A-1", content: "First event.",

@@ -47,12 +47,11 @@ describe("gmail active tagging — normalize()", () => {
   });
 });
 
-// ── New thread-based rule: userSentThreads opt-in ────────────────────────────
-// These tests all pass `userSentThreads` in ctx to activate the new rule:
+// ── Thread rule: userSentThreads ─────────────────────────────────────────────
+// With `userSentThreads` in ctx:
 //   active = sentByUser || userHasRepliedInThread
-// Without it (legacy tests above), the classifier falls back to
+// Without it (tests above):
 //   active = sentByUser || directlyAddressed
-// This distinction is the core behavioral contract these tests exercise.
 describe("gmail active tagging — new thread-based rule (userSentThreads)", () => {
   // ── Basic new-rule cases ──────────────────────────────────────────────────
 
@@ -97,9 +96,7 @@ describe("gmail active tagging — new thread-based rule (userSentThreads)", () 
   });
 
   test("email_received with no thread_id (defensive guard) → 0 events emitted", () => {
-    // The normalize loop skips threads with a falsy/missing id entirely, so no
-    // events are emitted at all.  This is unreachable in production (Gmail API
-    // always provides threadId) but we guard the regression here.
+    // The normalize loop skips threads without an id. The Gmail API always sends a threadId.
     const data = {
       threads: [
         {
@@ -123,7 +120,7 @@ describe("gmail active tagging — new thread-based rule (userSentThreads)", () 
     expect(events).toHaveLength(0);
   });
 
-  // ── Two-pass order-independence (Opus C2 regression guard) ────────────────
+  // ── The order of the messages does not matter ─────────────────────────────
   // The classifier runs a full Pass 1 scan before Pass 2 emission, so the
   // position of email_sent relative to email_received in the messages array
   // must not affect the active classification.
@@ -270,22 +267,14 @@ describe("gmail active tagging — new thread-based rule (userSentThreads)", () 
     expect(receivedB.active).toBe(false);  // user never touched thread-B
   });
 
-  // ── scripts/replay.ts golden — Opus C1 regression guard ──────────────────
-  // Option (b): unit assertion directly against gmailIngestor.normalize() with
-  // no userSentThreads (legacy ctx).  This is simpler and more reliable than
-  // running the replay script end-to-end; it verifies the same behavioral
-  // contract that replay.ts depends on (legacy fallback = directlyAddressed).
-  //
-  // scripts/replay.ts calls normalize() with { userEmails } and never passes
-  // userSentThreads, so it gets the OLD rule. This test documents that
-  // contract and will break loudly if the legacy fallback is accidentally
-  // removed or changed.
+  // ── Without userSentThreads ───────────────────────────────────────────────
+  // scripts/replay.ts calls normalize() with { userEmails } only, so it depends on this fallback.
   test("legacy ctx (no userSentThreads): user in 'to' → active (directlyAddressed rule preserved)", () => {
-    // No userSentThreads → legacy rule: active = sentByUser || directlyAddressed
+    // No userSentThreads → active = sentByUser || directlyAddressed
     const legacyCtx = { userEmails: [USER_EMAIL] };
     const events = gmailIngestor.normalize(makeThread("friend@gmail.com", [USER_EMAIL]), legacyCtx);
     expect(events).toHaveLength(1);
-    // Under legacy rule: user is in 'to' → directlyAddressed=true → active
+    // The user is in 'to' → directlyAddressed=true → active
     expect(events[0]!.active).toBe(true);
 
     // Verify the new rule gives the OPPOSITE answer with the same data and an
