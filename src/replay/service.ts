@@ -657,6 +657,12 @@ async function processAtomGrain(
   return narrated;
 }
 
+/** An empty text must not replace a stored one. The callers catch the error, log it and leave the
+ *  lego dirty for the next run. */
+function assertUsable(r: NarrateResponse): void {
+  if (!r.ok) throw new Error("the model gave no usable reply");
+}
+
 export async function replayDirtyOnly(
   db: Database,
   narrate: NarrateFn,
@@ -736,6 +742,7 @@ export async function replayDirtyOnly(
           identity,
           userContext,
         });
+        assertUsable(r);
         narrated += 1;
         upsertLego(db, {
           ...lego,
@@ -884,7 +891,7 @@ export async function runCascade(
       // this the scoped cascade stops at the tick layer because the freshly-
       // dirtied session isn't in the scope set and replayDirtyOnly filters
       // it out on the session pass.
-      if (scopeCoords) {
+      if (scopeCoords && res.ok) {
         const lego = lookupLegoStartTs(db, req.coord);
         if (lego) {
           const parent = parentCoordForScope(db, grain, lego.start_ts);
@@ -1098,6 +1105,9 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
   // dirtyDayRows + sessionDays), the week pass only sees the latest snapshot
   // and groupByWeek doesn't accumulate duplicates.
   const dayEntriesByCoord = new Map<string, PriorEntry>();
+  // Days and weeks that failed. The passes run on every simulated step, so without this set one bad
+  // reply would cause a new model call on each step. The last pass tries them once more.
+  const failedNarrations = new Set<string>();
   let dayNarrationCount = 0;
   let reusedDayCount = 0;
   let dirtyBacklogDays = 0;
@@ -1211,6 +1221,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       if (opts.readyAsOf !== undefined && dayEnd + INACTIVITY_SEC > opts.readyAsOf) {
         continue;
       }
+      if (opts.readyAsOf !== undefined && failedNarrations.has(dayCoordStr)) continue;
 
       const sessionRollup: Event[] = chronological.map((e) => ({
         ts: e.end_ts,
@@ -1302,9 +1313,10 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       try {
         const dayPriorText = buildPriorTextFromHistory(db, "day", firstTs);
         const r = await narrate({ grain: "day", coord: dayCoordStr, timeline, priorText: dayPriorText, identity, userContext });
+        assertUsable(r);
         dayNarrationCount += 1;
         const secs = (r.elapsedMs / 1000).toFixed(1);
-        log(`  narrated (${secs}s, ok=${r.ok}) :: ${r.summary.slice(0, 100)}`);
+        log(`  narrated (${secs}s) :: ${r.summary.slice(0, 100)}`);
 
         const unionSubs = unionSubjects(
           chronological.flatMap((c) => c.subjects.map((s) => ({ subjects: [s] }))),
@@ -1349,6 +1361,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
           writeMarkdown(join(outputDir, `${dayCoordStr}.md`), md);
         }
       } catch (err) {
+        failedNarrations.add(dayCoordStr);
         const msg = err instanceof Error ? err.message : String(err);
         log(`  narration FAILED: ${msg}`);
       }
@@ -1401,6 +1414,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       if (opts.readyAsOf !== undefined && lastTs + INACTIVITY_SEC > opts.readyAsOf) {
         continue;
       }
+      if (opts.readyAsOf !== undefined && failedNarrations.has(weekCoordStr)) continue;
 
       const rollupEvents: Event[] = chronological.map((e) => ({
         ts: e.end_ts,
@@ -1444,9 +1458,10 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       try {
         const weekPriorText = buildPriorTextFromHistory(db, "week", firstTs);
         const r = await narrate({ grain: "week", coord: weekCoordStr, timeline, priorText: weekPriorText, identity, userContext });
+        assertUsable(r);
         weekNarrationCount += 1;
         const secs = (r.elapsedMs / 1000).toFixed(1);
-        log(`  narrated (${secs}s, ok=${r.ok}) :: ${r.summary.slice(0, 100)}`);
+        log(`  narrated (${secs}s) :: ${r.summary.slice(0, 100)}`);
 
         const weekSubs = unionSubjects(
           chronological.flatMap((c) => c.subjects.map((s) => ({ subjects: [s] }))),
@@ -1479,6 +1494,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
           writeMarkdown(join(outputDir, `${weekCoordStr}.md`), md);
         }
       } catch (err) {
+        failedNarrations.add(weekCoordStr);
         const msg = err instanceof Error ? err.message : String(err);
         log(`  narration FAILED: ${msg}`);
       }
@@ -1669,11 +1685,12 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       const timeline = buildSessionTimeline();
       try {
         const r = await narrate({ grain: "session", coord: s.id, timeline, priorText, identity, userContext });
+        assertUsable(r);
         rollupNarrationCount += 1;
         const secs = (r.elapsedMs / 1000).toFixed(1);
         log(
           `\n[session-close ${fmtLocal(now)}] session ${s.id}  ${fmtLocal(s.start_ts)} → ${fmtLocal(s.end_ts)} · ${looseAtoms.length} atoms · ${priorCtx.length} priors` +
-            `\n  narrated (${secs}s, ok=${r.ok}) :: ${r.summary.slice(0, 100)}`,
+            `\n  narrated (${secs}s) :: ${r.summary.slice(0, 100)}`,
         );
 
         priorIndex.add({
