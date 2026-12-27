@@ -746,9 +746,14 @@ function createFlow() {
 const SPLIT_MS = 540;   // --duration-slow (500ms) plus a frame of settle
 let paneReadyT = null;
 
-// Open a dashboard in its own tab via a blob URL — its own origin, not ours.
-function openBlob(html) {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+// Opens a dashboard in a tab of its own. A model wrote its HTML and a blob URL has this page's origin, so the tab holds a
+// sandboxed frame, as the pane does.
+function openInTab({ title, html }) {
+  const quoted = (text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const page = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>${quoted(title)}</title><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block}</style>
+<iframe sandbox="allow-scripts" srcdoc="${quoted(html)}"></iframe>`;
+  const url = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
@@ -769,7 +774,7 @@ function inlineDashboard(d) {
   const dock = el('button', 'pane-btn msg-dash-dock', 'side panel ⇥');
   dock.addEventListener('click', () => dockDashboards(state.dashboards.indexOf(d)));
   const open = el('button', 'pane-btn', 'open ⤢');
-  open.addEventListener('click', () => openBlob(d.html));
+  open.addEventListener('click', () => openInTab(d));
   foot.append(el('span', null, d.title), el('span', 'sep'), dock, open);
   card.append(frame, foot);
   $('#thread-inner').append(card);
@@ -881,7 +886,7 @@ function paintPane() {
 
 $('#pane-close').addEventListener('click', closePane);
 $('#pane-expand').addEventListener('click', () => {
-  openBlob(state.dashboards[state.active].html);
+  openInTab(state.dashboards[state.active]);
 });
 
 // ── The run ─────────────────────────────────────────────────────────────────
