@@ -10,6 +10,8 @@
 
 ![The replay demo: an agent answers a question from a year of memory and builds a dashboard](docs/images/demo-dashboard.jpg)
 
+**See it in your browser:** the [replay demo](https://ethangabis.com/demo/) and the [memory monitor](https://ethangabis.com/monitor/), both with fictional data.
+
 ## Try it in one minute
 
 You need [Bun](https://bun.sh) 1.3 or later. No model, no account, no API key.
