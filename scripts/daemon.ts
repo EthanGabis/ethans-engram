@@ -25,7 +25,7 @@
 //   bun scripts/daemon.ts --catchup 7        1 week catchup
 //   bun scripts/daemon.ts --interval 60      live poll every 60s (overrides config)
 
-import { existsSync, writeFileSync, unlinkSync, readFileSync, appendFileSync, copyFileSync } from "node:fs";
+import { existsSync, writeFileSync, unlinkSync, readFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { spawn as bunSpawn, type Subprocess } from "bun";
@@ -84,6 +84,7 @@ import { callOllama } from "../src/narrate/ollama";
 import type { Event } from "../src/types";
 import type { SourceName } from "../src/connectors/types";
 import { connectors, connectorMap } from "../src/connectors/index";
+import { makePrivate } from "../src/private-files";
 
 export type { SourceName };
 
@@ -689,9 +690,9 @@ async function runCatchup(
     const snapStamp = new Date().toISOString().replace(/[:.]/g, "-"); // e.g. 2030-01-31T14-23-45-123Z
     const snapPath = `${dbPath}.pre-full-${snapStamp}`;
     try {
-      // Flush WAL into the main db file so the cp snapshot is complete/restorable.
-      try { db.run("PRAGMA wal_checkpoint(TRUNCATE)"); } catch {}
-      copyFileSync(dbPath, snapPath);
+      // Not a file copy: while another process reads the DB, recent writes exist only in the WAL file.
+      db.run("VACUUM INTO ?", [snapPath]);
+      makePrivate(snapPath);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       throw new Error(

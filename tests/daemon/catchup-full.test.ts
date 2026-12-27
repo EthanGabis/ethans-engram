@@ -10,7 +10,7 @@
 //   (e) events that are already stored get their atom and day placeholders back
 
 import { describe, it, expect, beforeAll, afterEach } from "bun:test";
-import { mkdtempSync, readdirSync, chmodSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, chmodSync, writeFileSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Database } from "bun:sqlite";
@@ -71,9 +71,8 @@ function gitOnlyConfig(): EngramConfig {
   };
 }
 
-/** Temp FILE-backed DB so the --full snapshot (copyFileSync of db.filename)
- *  has a real path to copy. Returns the dir too so tests can scan for the
- *  `.pre-full-<date>` sidecar. */
+/** A DB in a file, because --full needs a file to copy. Tests look for the `.pre-full-<date>` copy
+ *  in the returned dir. */
 function makeFileDb(): { db: Database; path: string; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), "ws1-catchup-full-"));
   const path = join(dir, "engram.db");
@@ -211,6 +210,39 @@ describe("runCatchup --full deletes the legos of the window", () => {
     db.close();
   });
 
+  it("takes a complete snapshot while another process reads the DB", async () => {
+    const { db, path, dir } = makeFileDb();
+    const reader = new Database(path);
+    reader.run("BEGIN");
+    reader.query("SELECT COUNT(*) FROM legos").get(); // the open read keeps later writes in the WAL file
+    createPending(db, { coord: "D-late", grain: "day", start_ts: CATCHUP_START + 86400, end_ts: CATCHUP_START + 2 * 86400 });
+
+    await runDaemon({
+      db,
+      config: gitOnlyConfig(),
+      catchupDays: CATCHUP_DAYS,
+      full: true,
+      realNowSec: () => REAL_NOW,
+      spawnFn: () => cannedAdapter([], 0),
+      catchupReplayFn: async () => zeroReplay(),
+      replayFn: async () => zeroReplay(),
+      isTty: false,
+      log: () => {},
+      logErr: () => {},
+      sleep: async () => {},
+      maxTicks: 0,
+    });
+
+    reader.close();
+    expect(getLegoByCoord(db, "D-late")).toBeNull();
+    const snapPath = join(dir, readdirSync(dir).find((f) => f.startsWith("engram.db.pre-full-"))!);
+    const snap = new Database(snapPath);
+    expect(getLegoByCoord(snap, "D-late")).not.toBeNull();
+    expect(statSync(snapPath).mode & 0o077).toBe(0);
+    snap.close();
+    db.close();
+  });
+
   it("snaps the wipe window DOWN to local midnight so the whole leading day is rebuilt", async () => {
     // CATCHUP_START is in the middle of a day (08:00 UTC here). A lego from the morning of that day must
     // be deleted too; otherwise the first day keeps half of its old narrations.
@@ -247,8 +279,8 @@ describe("runCatchup --full deletes the legos of the window", () => {
   it("refuses to wipe (throws the GUARD, not an incidental copy error) on an in-memory DB", async () => {
     // bun:sqlite reports `.filename === ":memory:"` (TRUTHY) for an in-memory DB
     // — NOT "". So the guard must explicitly catch ":memory:"; otherwise it
-    // would fall through to copyFileSync and only fail by an incidental ENOENT.
-    // Assert the guard's SPECIFIC message fired (proves the guard, not the copy).
+    // would reach the snapshot and fail there for another reason.
+    // Assert the guard's SPECIFIC message fired .
     const memDb = openDb(":memory:");
 
     let threw = false;
