@@ -1,6 +1,6 @@
 // Global test preload (wired via bunfig.toml `[test] preload`).
 
-import { mock } from "bun:test";
+import { afterEach, mock } from "bun:test";
 import * as os from "node:os";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,3 +29,8 @@ for (const name of ["spawn", "spawnSync"] as const) {
 
 // No test may depend on a model server: a request to this closed port fails at once.
 process.env.OLLAMA_HOST = "http://127.0.0.1:9";
+
+// A simulated time also hides newer memory, so it must not stay on for the next test file. The
+// order of the files is not the same on every machine.
+const { clearSimulatedTime } = await import("../src/clock");
+afterEach(clearSimulatedTime);
