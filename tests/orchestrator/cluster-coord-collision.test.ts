@@ -44,7 +44,7 @@ function runSubprocess(body: string): any {
       const eid = nextEventId++;
       const coord = serializeCoord("atom", ts);
       db.prepare("INSERT INTO raw_events (id, ts, source, type, payload, active) VALUES (?, ?, 'claude', 'agent_said', ?, 1)").run(eid, ts, JSON.stringify({ sessionId: "s1", text: "did thing " + eid }));
-      db.prepare("INSERT INTO event_subjects (event_id, subject_id, subject_kind, subject_role) VALUES (?, 'ethan', 'person', 'actor')").run(eid);
+      db.prepare("INSERT INTO event_subjects (event_id, subject_id, subject_kind, subject_role) VALUES (?, 'nora', 'person', 'actor')").run(eid);
       db.prepare("INSERT INTO legos (coord, grain, start_ts, end_ts, state, retry_count, scope_key, parent_coord, stats, updated_ts) VALUES (?, 'atom', ?, ?, 'pending', 0, 'claude|s1', ?, ?, strftime('%s','now'))").run(coord, ts, ts, DAY_COORD, JSON.stringify({ event_ids: [eid] }));
     }
     const narrate = createNarratorWrapper({ narrateLeaves: true });
@@ -64,15 +64,11 @@ function runSubprocess(body: string): any {
 describe("cluster coord collision — every distinct DP node persists as its own row", () => {
   it("42-atom day with a forced node↔first-internal-child collision: dbSessions === pure internal-node count, no self-parent, no >11-child cluster", () => {
     const result = runSubprocess(`
-      // v9 layout (the old 3-atom-burst layout relied on v8 producing sub-5
-      // clusters, which the subset-DP correctly refuses — and v9 also dodges
-      // soft collisions by inlining a parent's first atoms as singletons).
-      // Force the collision instead: group A = 8 tight atoms @1s + 4 bursts of
-      // 6 @15s (5min apart). Inlining the 8-burst needs 8 + 4 = 12 > 11 slots,
-      // so the depth-1 group-A cluster MUST wrap its first segment as a
-      // sub-cluster starting at the same second → same-minute coord collision.
-      // 10 lone filler atoms (hours apart) fill the root and isolate group A.
-      // Verified deterministic under v9: internal=4, collisions=1.
+      // Group A: 8 atoms 1 second apart and 4 bursts of 6 atoms, 5 minutes apart. The 8 atoms as single
+      // children would need 8 + 4 = 12 slots, above the limit of 11, so group A must wrap them in a
+      // cluster that starts in the same second as its parent: the same minute, so the same short coord.
+      // 10 single atoms, hours apart, fill the root and separate group A.
+      // Expected: internal=4, collisions=1.
       const M = 60;
       for (let i = 0; i < 8; i++) seedAtom(DAY_START + i);
       for (let b = 0; b < 4; b++) for (let i = 0; i < 6; i++) seedAtom(DAY_START + 5 * M + b * 5 * M + i * 15);

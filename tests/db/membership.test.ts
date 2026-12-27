@@ -10,7 +10,7 @@ import { dayCoordToTsRange } from "../../src/grouper/day";
 import { weekCoordToTsRange } from "../../src/grouper/week";
 import type { Lego } from "../../src/types";
 
-// Israel-TZ boundary fixtures. Saturday Apr 18, 2026 belongs to the week
+// Week boundary fixtures. Saturday Apr 18, 2026 belongs to the week
 // W-2026-04-12 (Sunday-start weeks). Sunday Apr 19 belongs to W-2026-04-19.
 const SAT_RANGE = dayCoordToTsRange("D-2026-04-18")!;
 const SUN_RANGE = dayCoordToTsRange("D-2026-04-19")!;

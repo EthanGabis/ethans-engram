@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { gmailIngestor } from "../../src/connectors/gmail/normalize";
 
-const USER_EMAIL = "j.kaminski@enron.com";
+const USER_EMAIL = "p.marlowe@example.com";
 const ctx = { userEmails: [USER_EMAIL] };
 
 function makeThread(sender: string, to: string[], cc: string[] = [], msgId = "m1") {
@@ -52,7 +52,7 @@ describe("gmail active tagging — normalize()", () => {
 //   active = sentByUser || userHasRepliedInThread
 // Without it (tests above):
 //   active = sentByUser || directlyAddressed
-describe("gmail active tagging — new thread-based rule (userSentThreads)", () => {
+describe("gmail active tagging — thread rule (userSentThreads)", () => {
   // ── Basic new-rule cases ──────────────────────────────────────────────────
 
   test("noreply@statuspage.io received, no prior sent in thread → passive", () => {
@@ -85,7 +85,7 @@ describe("gmail active tagging — new thread-based rule (userSentThreads)", () 
     expect(events[0]!.active).toBe(false);
   });
 
-  test("email_sent by user → active (regression: sentByUser still wins under new rule)", () => {
+  test("email_sent by user → active (sentByUser still wins with the thread rule)", () => {
     const events = gmailIngestor.normalize(
       makeThread(USER_EMAIL, ["alice@x.com"]),
       { userEmails: [USER_EMAIL], userSentThreads: new Set() },
@@ -269,7 +269,7 @@ describe("gmail active tagging — new thread-based rule (userSentThreads)", () 
 
   // ── Without userSentThreads ───────────────────────────────────────────────
   // scripts/replay.ts calls normalize() with { userEmails } only, so it depends on this fallback.
-  test("legacy ctx (no userSentThreads): user in 'to' → active (directlyAddressed rule preserved)", () => {
+  test("legacy ctx (no userSentThreads): user in 'to' → active (directlyAddressed rule)", () => {
     // No userSentThreads → active = sentByUser || directlyAddressed
     const legacyCtx = { userEmails: [USER_EMAIL] };
     const events = gmailIngestor.normalize(makeThread("friend@gmail.com", [USER_EMAIL]), legacyCtx);

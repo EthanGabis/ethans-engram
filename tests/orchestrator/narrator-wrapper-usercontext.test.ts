@@ -13,8 +13,8 @@ import { describe, it, expect, beforeAll } from "bun:test";
 
 const REPO_ROOT = import.meta.dir + "/../..";
 
-const JOURNAL_KEEPER = "Ethan Gabis";
-const PRIMARY_EMAIL = "ethan@example.com";
+const JOURNAL_KEEPER = "Nora Lindqvist";
+const PRIMARY_EMAIL = "nora@example.com";
 
 // 14 atoms, 60 seconds apart. With up to 11 atoms the day root would hold them all and no cluster
 // prompt would be sent. With 14 the limit of 11 children forces one cluster of 10; the day then has
@@ -85,9 +85,7 @@ function runScenario(): ScenarioResult {
     //      <grain>-prompt.ts). We tag by substring — NOT by call order, so a
     //      retry can never be mislabeled. ----
     const grainOf = (system) => {
-      // Opener wording: "You are naming a CLUSTER" (was "summarizing a CLUSTER"
-      // before the 2026-06-02 prompt-quality patch / b8ab1e4 — anchor-don't-
-      // inventory rewrite). Match the current cluster opener.
+      // Words from the start of each system prompt.
       if (system.includes("naming a CLUSTER")) return "cluster";
       if (system.includes("operating at the DAY grain")) return "day";
       if (system.includes("operating at the WEEK grain")) return "week";
@@ -149,8 +147,7 @@ function runScenario(): ScenarioResult {
     const port = server.address().port;
     process.env.OLLAMA_HOST = "http://127.0.0.1:" + port;
 
-    // Import the wrapper AFTER env is set so its FRACTAL_CLUSTERS capture +
-    // ollama host resolve correctly.
+    // Import the wrapper after OLLAMA_HOST is set, because it reads the value when it loads.
     const { createNarratorWrapper } = await import("${REPO_ROOT}/src/orchestrator/narrator-wrapper");
     const { getLegoByCoord } = await import("${REPO_ROOT}/src/orchestrator/lego");
 
@@ -202,7 +199,7 @@ function runScenario(): ScenarioResult {
 
     // ========================================================================
     // Scenario B — week: a dirty week lego with one done DAY child in window.
-    // The week grain goes through the legacy buildTimelineForGrain +
+    // The week grain goes through buildTimelineForGrain +
     // productionNarrate path (narrateNonAtom), firing the week site. We seed a
     // SEPARATE done day so buildTimelineForGrain('week') has a real child to
     // render into the ITEMS list.

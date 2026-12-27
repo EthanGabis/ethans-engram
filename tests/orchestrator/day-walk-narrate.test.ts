@@ -61,7 +61,7 @@ function prelude(): string {
       const eid = nextEventId++;
       db.prepare("INSERT INTO raw_events (id, ts, source, type, payload, active) VALUES (?, ?, 'claude', 'agent_said', ?, 1)")
         .run(eid, ts, JSON.stringify({ sessionId: "s1", text: "did thing " + eid }));
-      db.prepare("INSERT INTO event_subjects (event_id, subject_id, subject_kind, subject_role) VALUES (?, 'ethan', 'person', 'actor')").run(eid);
+      db.prepare("INSERT INTO event_subjects (event_id, subject_id, subject_kind, subject_role) VALUES (?, 'nora', 'person', 'actor')").run(eid);
       db.prepare(\`INSERT INTO legos (coord, grain, start_ts, end_ts, state, retry_count, scope_key, parent_coord, stats, updated_ts)
                   VALUES (?, 'atom', ?, ?, ?, 0, 'claude|s1', ?, ?, strftime('%s','now'))\`)
         .run(coord, ts, ts, state, DAY_COORD, JSON.stringify({ event_ids: [eid] }));
@@ -96,15 +96,12 @@ function runSubprocess(body: string): any {
   return JSON.parse(lines[lines.length - 1]!);
 }
 
-describe("Phase 1 — day handler narrates atoms cluster-by-cluster", () => {
-  it("T1: every atom of cluster K emits item_done (asc) BEFORE cluster_done(K), before any atom of K+1; atoms end done + parented to their cluster", () => {
+describe("day handler narrates atoms cluster-by-cluster", () => {
+  it("every atom of cluster K emits item_done (asc) BEFORE cluster_done(K), before any atom of K+1; atoms end done + parented to their cluster", () => {
     const result = runSubprocess(`
-      // Seed 18 PENDING atoms across 3 sessions (6 each, 5min apart), plus 7
-      // lone fillers (hours apart, pre-morning) that fill the day root to
-      // exactly 11 natural children. Without the fillers the v9 subset-DP has
-      // spare root slots and legitimately inlines/merges the sessions into a
-      // single cluster — the fillers force ≥2 wrapped clusters so the
-      // cluster-by-cluster ORDERING invariant under test is exercised.
+      // 18 pending atoms in 3 sessions (6 each, 5 min apart) and 7 single atoms, hours apart, that fill the
+      // day root to 11 children. Without them the clustering would put the sessions into one cluster,
+      // and there would be no order between clusters to check.
       let idx = 0;
       for (let f = 0; f < 7; f++) {
         const fts = DAY_START + 30 * 60 + f * 3600;
@@ -172,7 +169,7 @@ describe("Phase 1 — day handler narrates atoms cluster-by-cluster", () => {
     expect(result.clusterDoneCount).toBe(result.clusterCount);
   });
 
-  it("T2: a pre-failed atom is EXCLUDED from the tree; cluster boundaries == clean run; no item_done for it; cluster narrates from the rest", () => {
+  it("a pre-failed atom is EXCLUDED from the tree; cluster boundaries == clean run; no item_done for it; cluster narrates from the rest", () => {
     const result = runSubprocess(`
       // Seed 6 atoms in ONE session; pre-fail the 4th. The tree (state!='failed')
       // must be computed from the other 5; the failed one yields no item_done.
@@ -211,7 +208,7 @@ describe("Phase 1 — day handler narrates atoms cluster-by-cluster", () => {
     expect(result.doneAtoms).toBe(5);
   });
 
-  it("T3: re-running a fully-done day SKIPS every leaf (idempotent) + reuses clusters via fingerprint (no cluster re-narration)", () => {
+  it("re-running a fully-done day SKIPS every leaf (idempotent) + reuses clusters via fingerprint (no cluster re-narration)", () => {
     const result = runSubprocess(`
       let idx = 0;
       for (const sStart of SESSION_STARTS_SEC) {
@@ -246,7 +243,7 @@ describe("Phase 1 — day handler narrates atoms cluster-by-cluster", () => {
     expect(result.secondClusterDone).toBe(0);
   });
 
-  it("T8: a cluster whose ONLY atom permanently fails → atom failed, cluster abandons (0 done children), atom not left on a deleted cluster, day narrates from the rest", () => {
+  it("a cluster whose ONLY atom permanently fails → atom failed, cluster abandons (0 done children), atom not left on a deleted cluster, day narrates from the rest", () => {
     // Make the lone atom of the FIRST session a permanent-failure (oversize
     // payload >50K). The stub never gets called for it (narrateAtomGrain rejects
     // pre-flight). The other two sessions narrate normally.

@@ -46,7 +46,7 @@ function makeDb(): Database {
 function baseConfig(): EngramConfig {
   return {
     user: { timezone: "UTC" },
-    user_actor: "ethan",
+    user_actor: "nora",
     model: "qwen3:8b",
     ollama_host: "http://127.0.0.1:11434",
     sources: {},

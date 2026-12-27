@@ -27,8 +27,8 @@ describe("validateExampleEcho", () => {
   });
 
   it("never flags slot-shaped tokens copied from the source", () => {
-    const items = "#1 10:00 — Ethan renamed the component to <my-widget> in the design system";
-    expect(validateExampleEcho("Ethan renamed the component to <my-widget>.", items).ok).toBe(true);
+    const items = "#1 10:00 — Nora renamed the component to <my-widget> in the design system";
+    expect(validateExampleEcho("Nora renamed the component to <my-widget>.", items).ok).toBe(true);
   });
 
   it("never flags single-word brackets (html tags, <time>, <div>)", () => {

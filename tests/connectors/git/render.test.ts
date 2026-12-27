@@ -8,8 +8,8 @@ import { describe, it, expect } from "bun:test";
 import { gitRenderer } from "../../../src/connectors/git/render";
 import type { Event, UserIdentity } from "../../../src/types";
 
-function mkUser(name: string = "Ethan"): UserIdentity {
-  return { primary: { email: "ethan@example.com", name }, aliases: [] };
+function mkUser(name: string = "Nora"): UserIdentity {
+  return { primary: { email: "nora@example.com", name }, aliases: [] };
 }
 
 function commit(payload: Record<string, unknown>, active: boolean): Event {
@@ -21,14 +21,14 @@ describe("gitRenderer — ACTIVE shape (user's own commit)", () => {
     const e = commit({
       repo: "engram",
       message: "wire up renderers",
-      author_name: "Ethan G",
-      author_email: "ethan@example.com",
+      author_name: "Nora L",
+      author_email: "nora@example.com",
       files_changed: 3,
       insertions: 42,
       deletions: 7,
     }, true);
     const out = gitRenderer(e, { user: mkUser() });
-    expect(out).toBe(`Ethan committed to engram: "wire up renderers" (+42 -7 across 3 files)`);
+    expect(out).toBe(`Nora committed to engram: "wire up renderers" (+42 -7 across 3 files)`);
   });
 
   it("single-file stats use 'file' singular", () => {
@@ -40,7 +40,7 @@ describe("gitRenderer — ACTIVE shape (user's own commit)", () => {
       deletions: 1,
     }, true);
     const out = gitRenderer(e, { user: mkUser() });
-    expect(out).toBe(`Ethan committed to engram: "tiny fix" (+1 -1 across 1 file)`);
+    expect(out).toBe(`Nora committed to engram: "tiny fix" (+1 -1 across 1 file)`);
   });
 });
 
@@ -78,14 +78,14 @@ describe("gitRenderer — PASSIVE shape (teammate or no identity)", () => {
     const e = commit({
       repo: "engram",
       message: "anon commit",
-      author_name: "Ethan G",
-      author_email: "ethan@example.com",
+      author_name: "Nora L",
+      author_email: "nora@example.com",
       files_changed: 1,
       insertions: 3,
       deletions: 0,
     }, true);
     const out = gitRenderer(e, {});
-    expect(out).toBe(`Ethan G committed to engram: "anon commit" (+3 -0 across 1 file)`);
+    expect(out).toBe(`Nora L committed to engram: "anon commit" (+3 -0 across 1 file)`);
   });
 
   it("empty stats (files_changed=0) → omits stats suffix entirely", () => {
@@ -97,6 +97,6 @@ describe("gitRenderer — PASSIVE shape (teammate or no identity)", () => {
       deletions: 0,
     }, true);
     const out = gitRenderer(e, { user: mkUser() });
-    expect(out).toBe(`Ethan committed to engram: "empty"`);
+    expect(out).toBe(`Nora committed to engram: "empty"`);
   });
 });

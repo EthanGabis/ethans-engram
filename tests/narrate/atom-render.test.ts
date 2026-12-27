@@ -14,7 +14,7 @@ beforeAll(() => {
 });
 
 const USER: UserIdentity = {
-  primary: { email: "ethan@example.com", name: "Ethan Gabis" },
+  primary: { email: "nora@example.com", name: "Nora Lindqvist" },
   aliases: [],
 };
 
@@ -49,7 +49,7 @@ describe("renderAtomItems — Claude", () => {
       CTX,
     );
     // With ctx.user set, the actor label "User" becomes the journal-keeper's display name.
-    expect(tail(out, 1)).toBe(`[user] Ethan Gabis said: "hello world"`);
+    expect(tail(out, 1)).toBe(`[user] Nora Lindqvist said: "hello world"`);
   });
 
   test("user_said starting '! ' → executed shell command, bang stripped", () => {
@@ -59,7 +59,7 @@ describe("renderAtomItems — Claude", () => {
       [ev({ source: "claude", type: "user_said", payload: { text: "! bun tmp-probe.ts --fast" } })],
       CTX,
     );
-    expect(tail(out, 1)).toBe(`Ethan Gabis ran the shell command: "bun tmp-probe.ts --fast"`);
+    expect(tail(out, 1)).toBe(`Nora Lindqvist ran the shell command: "bun tmp-probe.ts --fast"`);
   });
 
   test("mid-text exclamation is NOT treated as a shell command", () => {
@@ -67,7 +67,7 @@ describe("renderAtomItems — Claude", () => {
       [ev({ source: "claude", type: "user_said", payload: { text: "wow! that worked" } })],
       CTX,
     );
-    expect(tail(out, 1)).toBe(`[user] Ethan Gabis said: "wow! that worked"`);
+    expect(tail(out, 1)).toBe(`[user] Nora Lindqvist said: "wow! that worked"`);
   });
 
   test("agent_said with model claude-opus-4-6 → '(opus-4-6) replied: \"<text>\"'", () => {
@@ -117,7 +117,7 @@ describe("renderAtomItems — Gmail", () => {
       })],
       CTX,
     );
-    expect(tail(out, 1)).toBe(`[email SENT by Ethan Gabis to alex@example.com] Ethan Gabis emailed alex@example.com about "PR review": "Pushed the rebased branch"`);
+    expect(tail(out, 1)).toBe(`[email SENT by Nora Lindqvist to alex@example.com] Nora Lindqvist emailed alex@example.com about "PR review": "Pushed the rebased branch"`);
   });
 });
 
@@ -127,14 +127,14 @@ describe("renderAtomItems — Git / Calendar", () => {
       [ev({
         source: "git",
         type: "commit_pushed",
-        payload: { author_name: "Ethan Gabis", message: "fix(narrate): cite resolver" },
+        payload: { author_name: "Nora Lindqvist", message: "fix(narrate): cite resolver" },
       })],
       CTX,
     );
-    expect(tail(out, 1)).toBe(`git commit by Ethan Gabis: "fix(narrate): cite resolver"`);
+    expect(tail(out, 1)).toBe(`git commit by Nora Lindqvist: "fix(narrate): cite resolver"`);
   });
 
-  test("event_scheduled → passive 'A calendar event titled … was scheduled' (O1)", () => {
+  test("event_scheduled → passive 'A calendar event titled … was scheduled'", () => {
     // The text says "scheduled": with only `Calendar event "X"` the model writes that the user attended.
     const out = renderAtomItems(
       [ev({
@@ -204,7 +204,7 @@ describe("renderAtomItems — orchestrator behavior", () => {
       [
         ev({ source: "claude",   type: "user_said",     payload: { text: "morning" } }),
         ev({ source: "claude",   type: "agent_said",    payload: { text: "hi" } }),
-        ev({ source: "git",      type: "commit_pushed", payload: { author_name: "Ethan", message: "init" } }),
+        ev({ source: "git",      type: "commit_pushed", payload: { author_name: "Nora", message: "init" } }),
       ],
       CTX,
     );
@@ -213,8 +213,8 @@ describe("renderAtomItems — orchestrator behavior", () => {
     expect(lines[0]!.startsWith("#1 ")).toBe(true);
     expect(lines[1]!.startsWith("#2 ")).toBe(true);
     expect(lines[2]!.startsWith("#3 ")).toBe(true);
-    expect(tail(lines[0]!, 1)).toBe(`[user] Ethan Gabis said: "morning"`);
-    expect(tail(lines[2]!, 3)).toBe(`git commit by Ethan: "init"`);
+    expect(tail(lines[0]!, 1)).toBe(`[user] Nora Lindqvist said: "morning"`);
+    expect(tail(lines[2]!, 3)).toBe(`git commit by Nora: "init"`);
   });
 
   test("daypart resolution: 02:30 → early morning, 14:30 → afternoon, 23:00 → night", () => {
@@ -242,7 +242,7 @@ describe("renderAtomItems — orchestrator behavior", () => {
       CTX,
     );
     // After clean(), internal " becomes \", and the outer quotes stay literal.
-    expect(tail(out, 1)).toBe(`[user] Ethan Gabis said: "she said \\"hi\\" loudly"`);
+    expect(tail(out, 1)).toBe(`[user] Nora Lindqvist said: "she said \\"hi\\" loudly"`);
   });
 
   test("a 5000-char message is kept in full (the cap applies to the whole atom)", () => {

@@ -22,11 +22,11 @@ function makeActiveEvent(tsOffset: number, source = "claude", type = "user_said"
     type,
     active: true,
     payload: {},
-    subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+    subjects: [{ id: "nora", kind: "person", role: "actor" }],
   };
 }
 
-describe("splitSessions boundary alignment (Phase 1 invariant)", () => {
+describe("splitSessions boundary alignment", () => {
   test("empty events → empty sessions", () => {
     expect(splitSessions([])).toEqual([]);
   });

@@ -40,7 +40,7 @@ test("modeOf: read when own ≥ subtree, drill when a descendant is hotter", () 
 
 test("lexicalHits: contiguous substring → SET of all matching coords (no dedup); silent on paraphrase", () => {
   const atoms: AtomText[] = [
-    { coord: "x1", text: "Ethan replied to Dana Cole by email", start_ts: 100 },
+    { coord: "x1", text: "Nora replied to Dana Cole by email", start_ts: 100 },
     { coord: "x2", text: "a discussion about recursive clustering", start_ts: 200 },
     { coord: "x3", text: "Dana Cole sent a link", start_ts: 300 },
     { coord: "x1b", text: "later: Dana Cole again", start_ts: 150 },

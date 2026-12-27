@@ -9,7 +9,7 @@ function makeCreds(): string {
   const path = join(dir, "creds.json");
   writeFileSync(
     path,
-    JSON.stringify({ user: "ethan@example.com", host: "imap.x", port: 993, app_password: "p" }),
+    JSON.stringify({ user: "nora@example.com", host: "imap.x", port: 993, app_password: "p" }),
   );
   return path;
 }
@@ -45,7 +45,7 @@ describe("scanGmail scoring", () => {
         date: new Date(),
         subject: `Weekly digest ${i}`,
         from: [{ address: "news@substack.com" }],
-        to: [{ address: "ethan@example.com" }],
+        to: [{ address: "nora@example.com" }],
       },
       headers: rawHeaders([
         "List-Unsubscribe: <mailto:u@x>",
@@ -71,7 +71,7 @@ describe("scanGmail scoring", () => {
         date: new Date(),
         subject: "lunch?",
         from: [{ address: "amir@friend.com" }],
-        to: [{ address: "ethan@example.com" }],
+        to: [{ address: "nora@example.com" }],
       },
       headers: rawHeaders([]),
     };
@@ -80,7 +80,7 @@ describe("scanGmail scoring", () => {
       envelope: {
         date: new Date(),
         subject: "re: lunch?",
-        from: [{ address: "ethan@example.com" }],
+        from: [{ address: "nora@example.com" }],
         to: [{ address: "amir@friend.com" }],
       },
       headers: rawHeaders([]),
@@ -106,7 +106,7 @@ describe("scanGmail scoring", () => {
           date: new Date(),
           subject: "intro",
           from: [{ address: "stranger@x.com" }],
-          to: [{ address: "ethan@example.com" }],
+          to: [{ address: "nora@example.com" }],
         },
         headers: rawHeaders([]),
       },

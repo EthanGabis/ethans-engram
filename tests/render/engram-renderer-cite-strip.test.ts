@@ -31,14 +31,14 @@ describe("engramRenderer cite strip", () => {
     const ev = rollup(1_700_000_000, "atom_narrated", {
       coord: "A-15797",
       content:
-        "#ec6s Ethan Gabis said: 'Continue from where you left off.'\n" +
-        "#ec6t, #ec6u Ethan Gabis asked how to be sure all connectors work.",
-      summary: "#ec6s, #ec6t, #ec6u Ethan continued and asked about connectors.",
+        "#ec6s Nora Lindqvist said: 'Continue from where you left off.'\n" +
+        "#ec6t, #ec6u Nora Lindqvist asked how to be sure all connectors work.",
+      summary: "#ec6s, #ec6t, #ec6u Nora continued and asked about connectors.",
     });
     const out = renderTimeline([ev]);
     expect(out).not.toContain("[A-15797]"); // coord prefix dropped in c84f4c2 (collided with [subagent] convention); coord is DB-reachable
     expect(out).not.toMatch(/#ec6[stu]/);
-    expect(out).toContain("Ethan Gabis said");
+    expect(out).toContain("Nora Lindqvist said");
     expect(out).toContain("asked how to be sure");
   });
 
@@ -144,11 +144,11 @@ describe("renderTimeline numberItems option", () => {
     // then THIS layer prepends its own #1 cite. No leakage of child cites.
     const ev = rollup(1_700_000_000, "atom_narrated", {
       coord: "A-15797",
-      content: "#ec6t, #ec6u Ethan Gabis asked how to be sure connectors work.",
+      content: "#ec6t, #ec6u Nora Lindqvist asked how to be sure connectors work.",
     });
     const out = renderTimeline([ev], undefined, undefined, { numberItems: true });
     expect(out).toMatch(/^#1 /);
     expect(out).not.toMatch(/#ec6[tu]/);
-    expect(out).toContain("Ethan Gabis asked how to be sure connectors work.");
+    expect(out).toContain("Nora Lindqvist asked how to be sure connectors work.");
   });
 });

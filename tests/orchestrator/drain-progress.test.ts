@@ -33,7 +33,7 @@ function prelude(): string {
     _resetTZForTest();
     const db = new Database(":memory:");
     applyV6Schema(db);
-    function ev(ts) { return insertEvent(db, { ts, source: "claude", type: "agent_said", payload: { sessionId: "s1", text: "t" }, subjects: [{ id: "ethan", kind: "person", role: "actor" }] }); }
+    function ev(ts) { return insertEvent(db, { ts, source: "claude", type: "agent_said", payload: { sessionId: "s1", text: "t" }, subjects: [{ id: "nora", kind: "person", role: "actor" }] }); }
     const progress = [];
     async function runCatchup(asOf) {
       // Catchup → narrateLeaves: true (the day walk narrates leaf atoms), wired
@@ -57,8 +57,8 @@ function runSubprocess(body: string): any {
   return JSON.parse(lines[lines.length - 1]!);
 }
 
-describe("Phase 3 + T7 — full chronological progress stream", () => {
-  it("T7: per-day [day_start → (items… cluster)×K → day_done], days don't interleave, day N precedes N+1, weeks last, items globally ascending", () => {
+describe("full chronological progress stream", () => {
+  it("per-day [day_start → (items… cluster)×K → day_done], days don't interleave, day N precedes N+1, weeks last, items globally ascending", () => {
     const result = runSubprocess(`
       const D0 = ${dayMidnight(0)}, D1 = ${dayMidnight(1)};
       // Two well-separated sessions per day (~08:00 + ~15:00, 7h apart). 6

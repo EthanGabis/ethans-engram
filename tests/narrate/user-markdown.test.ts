@@ -3,8 +3,8 @@ import { buildNarrateUserPrompt, buildNarrateSystemPrompt } from "../../src/narr
 
 const TIMELINE = "09:14   (morning) gmail email_received from=alice";
 
-const VINCE_USER_CTX =
-  "# Journal-keeper: **Vince Kaminski**\n\nEmail addresses:\n- j.kaminski@enron.com  (primary)";
+const PAUL_USER_CTX =
+  "# Journal-keeper: **Paul Marlowe**\n\nEmail addresses:\n- p.marlowe@example.com  (primary)";
 
 describe("buildNarrateUserPrompt USER block", () => {
   it("renders USER block when userContext given", () => {
@@ -12,10 +12,10 @@ describe("buildNarrateUserPrompt USER block", () => {
       grain: "day",
       coord: "D-2026-04-29",
       timeline: TIMELINE,
-      userContext: VINCE_USER_CTX,
+      userContext: PAUL_USER_CTX,
     });
     expect(out).toContain("USER:\n# Journal-keeper:");
-    expect(out).toContain("Vince Kaminski");
+    expect(out).toContain("Paul Marlowe");
     expect(out.indexOf("USER:")).toBeLessThan(out.indexOf("TIMELINE:"));
     expect(out).toContain("PERIOD: day · D-2026-04-29");
   });
@@ -35,7 +35,7 @@ describe("buildNarrateUserPrompt USER block", () => {
       grain: "week",
       coord: "W-2026-17",
       timeline: TIMELINE,
-      userContext: VINCE_USER_CTX,
+      userContext: PAUL_USER_CTX,
       priorContext: "Last week: nothing happened.",
     });
     const periodIdx = out.indexOf("PERIOD:");
@@ -51,7 +51,7 @@ describe("buildNarrateUserPrompt USER block", () => {
     const out = buildNarrateUserPrompt({
       grain: "session",
       timeline: TIMELINE,
-      userContext: VINCE_USER_CTX,
+      userContext: PAUL_USER_CTX,
     });
     expect(out).not.toContain("PRIOR:");
     expect(out.indexOf("USER:")).toBeLessThan(out.indexOf("TIMELINE:"));

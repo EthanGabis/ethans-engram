@@ -127,19 +127,19 @@ describe("buildSubjects", () => {
   };
 
   test("always includes thread (sessionId) and person (userActor)", () => {
-    const subs = buildSubjects(entry, { sessionId: "sess-1", agentId: "main" }, "ethan");
+    const subs = buildSubjects(entry, { sessionId: "sess-1", agentId: "main" }, "nora");
     const kinds = subs.map((s) => `${s.kind}:${s.id}:${s.role}`);
     expect(kinds).toContain("thread:sess-1:container");
-    expect(kinds).toContain("person:ethan:actor");
+    expect(kinds).toContain("person:nora:actor");
   });
 
   test("skips workspace when agentId === 'main'", () => {
-    const subs = buildSubjects(entry, { sessionId: "s", agentId: "main" }, "ethan");
+    const subs = buildSubjects(entry, { sessionId: "s", agentId: "main" }, "nora");
     expect(subs.find((s) => s.kind === "workspace")).toBeUndefined();
   });
 
   test("includes workspace when agentId !== 'main'", () => {
-    const subs = buildSubjects(entry, { sessionId: "s", agentId: "assistant" }, "ethan");
+    const subs = buildSubjects(entry, { sessionId: "s", agentId: "assistant" }, "nora");
     const ws = subs.find((s) => s.kind === "workspace");
     expect(ws).toBeDefined();
     expect(ws!.id).toBe("assistant");
@@ -150,7 +150,7 @@ describe("buildSubjects", () => {
     const subs = buildSubjects(
       entry,
       { sessionId: "s", agentId: "main", meta: { provider: "discord", chatType: "direct" } },
-      "ethan",
+      "nora",
     );
     const ch = subs.find((s) => s.kind === "channel");
     expect(ch).toBeDefined();
@@ -161,7 +161,7 @@ describe("buildSubjects", () => {
   });
 
   test("skips channel when provider absent", () => {
-    const subs = buildSubjects(entry, { sessionId: "s", agentId: "main" }, "ethan");
+    const subs = buildSubjects(entry, { sessionId: "s", agentId: "main" }, "nora");
     expect(subs.find((s) => s.kind === "channel")).toBeUndefined();
   });
 
@@ -173,7 +173,7 @@ describe("buildSubjects", () => {
         agentId: "main",
         meta: { provider: "discord", chatType: "group", room: "room-123" },
       },
-      "ethan",
+      "nora",
     );
     expect(group.find((s) => s.kind === "room")?.id).toBe("room-123");
 
@@ -184,7 +184,7 @@ describe("buildSubjects", () => {
         agentId: "main",
         meta: { provider: "discord", chatType: "direct", room: "should-not-appear" },
       },
-      "ethan",
+      "nora",
     );
     expect(direct.find((s) => s.kind === "room")).toBeUndefined();
   });
@@ -197,7 +197,7 @@ describe("buildSubjects", () => {
     const subs = buildSubjects(
       assistantEntry,
       { sessionId: "s", agentId: "main" },
-      "ethan",
+      "nora",
     );
     const agent = subs.find((s) => s.kind === "agent");
     expect(agent).toBeDefined();
@@ -206,7 +206,7 @@ describe("buildSubjects", () => {
   });
 
   test("user entries do NOT include an agent subject", () => {
-    const subs = buildSubjects(entry, { sessionId: "s", agentId: "main" }, "ethan");
+    const subs = buildSubjects(entry, { sessionId: "s", agentId: "main" }, "nora");
     expect(subs.find((s) => s.kind === "agent")).toBeUndefined();
   });
 });
@@ -219,7 +219,7 @@ describe("normalize — happy path", () => {
     const events = normalize(parsed.entries, {
       sessionId: parsed.sessionId!,
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
       sessionMeta: meta["happy-path-session"],
       sourcePath: path,
     });
@@ -253,7 +253,7 @@ describe("normalize — content variants + skip rules", () => {
     const events = normalize(parsed.entries, {
       sessionId: parsed.sessionId!,
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
       sessionMeta: meta["content-variants-session"],
       sourcePath: path,
     });
@@ -280,7 +280,7 @@ describe("normalize — content variants + skip rules", () => {
     const events = normalize([entry], {
       sessionId: "s",
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
     });
     expect(events.length).toBe(1);
     expect(events[0]!.payload.text).toBe("this was dictated aloud");
@@ -295,7 +295,7 @@ describe("normalize — subjects derivation", () => {
     const events = normalize(parsed.entries, {
       sessionId: parsed.sessionId!,
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
       sessionMeta: meta["happy-path-session"],
     });
     const assistant = events.find((e) => e.type === "agent_said")!;
@@ -312,7 +312,7 @@ describe("normalize — subjects derivation", () => {
     const directEvents = normalize(directParsed.entries, {
       sessionId: directParsed.sessionId!,
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
       sessionMeta: meta["happy-path-session"],
     });
     for (const e of directEvents) {
@@ -323,7 +323,7 @@ describe("normalize — subjects derivation", () => {
     const groupEvents = normalize(groupParsed.entries, {
       sessionId: groupParsed.sessionId!,
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
       sessionMeta: meta["group-session"],
     });
     for (const e of groupEvents) {
@@ -339,7 +339,7 @@ describe("normalize — subjects derivation", () => {
     const events = normalize(parsed.entries, {
       sessionId: parsed.sessionId!,
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
     });
     for (const e of events) {
       expect(e.subjects.find((s) => s.kind === "workspace")).toBeUndefined();

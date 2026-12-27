@@ -34,20 +34,20 @@ describe("handleFind (raw scope)", () => {
     db = openTestDb();
     setSimulatedTime(T0 + 86400 * 7);
     seedRawEvent(db, 100, "gmail", "email_received", T0, {
-      sender: "alice@enron.com",
-      to: ["vince.kaminski@enron.com"],
+      sender: "alice@example.com",
+      to: ["paul.marlowe@example.com"],
       subject: "Raptor hedge structure question",
-      snippet: "Vince — quick question about the raptor hedge structure on the LJM2 side. The notional we're considering is $50M.",
+      snippet: "Paul — quick question about the raptor hedge structure on the LJM2 side. The notional we're considering is $50M.",
     }, "msg-100");
     seedRawEvent(db, 200, "gmail", "email_sent", T0 + 3600, {
-      sender: "vince.kaminski@enron.com",
-      to: ["alice@enron.com"],
+      sender: "paul.marlowe@example.com",
+      to: ["alice@example.com"],
       subject: "Re: Raptor hedge",
       snippet: "Alice — the raptor structure works for that notional. Loop in Mike for sign-off.",
     }, "msg-200");
     seedRawEvent(db, 300, "gmail", "email_received", T0 + 7200, {
-      sender: "bob@enron.com",
-      to: ["vince.kaminski@enron.com"],
+      sender: "bob@example.com",
+      to: ["paul.marlowe@example.com"],
       subject: "Lunch?",
       snippet: "Want to grab lunch tomorrow?",
     }, "msg-300");

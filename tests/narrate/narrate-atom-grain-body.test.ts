@@ -37,7 +37,7 @@ function claudeAtom(): { atom: Atom; events: Event[] } {
   return { atom, events };
 }
 
-describe("Task 2.4 — atom body is the deterministic render, summary is the headline", () => {
+describe("atom body is the deterministic render, summary is the headline", () => {
   it("persists content == verbatim render (NOT the LLM prose) and summary == headline", async () => {
     const db = freshDb();
     const { atom, events } = claudeAtom();
@@ -105,7 +105,7 @@ describe("Task 2.4 — atom body is the deterministic render, summary is the hea
   });
 
   // The stored body has no leading "#N " event markers.
-  it("LOCKED 2: strips leading #N event markers from the persisted body", async () => {
+  it("strips leading #N event markers from the persisted body", async () => {
     const db = freshDb();
     const { atom, events } = claudeAtom();
 
@@ -132,7 +132,7 @@ describe("Task 2.4 — atom body is the deterministic render, summary is the hea
   });
 
   // "User" becomes ctx.user's display name in the rendered body.
-  it("LOCKED 1: resolves the literal \"User\" label to the journal-keeper's name in the body", async () => {
+  it("resolves the literal \"User\" label to the journal-keeper's name in the body", async () => {
     const db = freshDb();
     const { atom, events } = claudeAtom();
     const user: UserIdentity = { primary: { email: "jordan@example.com", name: "Jordan Lee" }, aliases: [] };
@@ -151,7 +151,7 @@ describe("Task 2.4 — atom body is the deterministic render, summary is the hea
     expect(row.content).not.toContain("User said:");
   });
 
-  it("LOCKED 1: renderAtomItems resolves \"User\" when ctx.user is provided", () => {
+  it("renderAtomItems resolves \"User\" when ctx.user is provided", () => {
     const { events } = claudeAtom();
     const user: UserIdentity = { primary: { email: "jordan@example.com", name: "Jordan Lee" }, aliases: [] };
     const withUser = renderAtomItems(events, { user });

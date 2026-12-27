@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { simpleParser } from "mailparser";
 import { gmailIngestor } from "../../src/connectors/gmail/normalize";
 
-const USER = "ethan@example.com";
+const USER = "nora@example.com";
 const ctx = { userEmails: [USER] };
 
 async function buildEvent(rawMime: string) {

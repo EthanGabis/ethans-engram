@@ -8,8 +8,8 @@ import { describe, it, expect } from "bun:test";
 import { openclawRenderer } from "../../../src/connectors/openclaw/render";
 import type { Event, UserIdentity } from "../../../src/types";
 
-function mkUser(name: string = "Ethan"): UserIdentity {
-  return { primary: { email: "ethan@example.com", name }, aliases: [] };
+function mkUser(name: string = "Nora"): UserIdentity {
+  return { primary: { email: "nora@example.com", name }, aliases: [] };
 }
 
 function evt(type: string, payload: Record<string, unknown>): Event {
@@ -19,7 +19,7 @@ function evt(type: string, payload: Record<string, unknown>): Event {
 describe("openclawRenderer", () => {
   it("user_said with journal-keeper → '${name} said: \"...\"'", () => {
     const out = openclawRenderer(evt("user_said", { text: "hello agent" }), { user: mkUser() });
-    expect(out).toBe(`Ethan said: "hello agent"`);
+    expect(out).toBe(`Nora said: "hello agent"`);
   });
 
   it("user_said without ctx.user → 'The user said: \"...\"'", () => {

@@ -37,11 +37,11 @@ function makeEvent(): Event {
     source: "claude",
     type: "user_said",
     payload: { text: "hello", sessionId: "s1" },
-    subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+    subjects: [{ id: "nora", kind: "person", role: "actor" }],
   };
 }
 
-describe("insertEvent — orchestrator gate (default-ON after Phase 11)", () => {
+describe("insertEvent — orchestrator gate (on by default)", () => {
   it("default (env unset): routes through orchestrator, creates atom + day + week as 'pending'", () => {
     delete process.env.ENGRAM_ORCHESTRATOR;
     const result = insertEvent(db, makeEvent());
@@ -70,7 +70,7 @@ describe("insertEvent — orchestrator gate (default-ON after Phase 11)", () => 
     expect(atoms.c).toBe(1);
   });
 
-  it("dirtied[] contains atom + day + week (session intentionally omitted; tick dropped in Phase 11)", () => {
+  it("dirtied[] contains atom + day + week (no session)", () => {
     // A session is not in the returned list, and no "T-" coord exists.
     delete process.env.ENGRAM_ORCHESTRATOR;
     const result = insertEvent(db, makeEvent());

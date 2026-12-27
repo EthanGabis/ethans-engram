@@ -47,7 +47,7 @@ test("window AFTER the filter also resolves both", () => {
   expect(r.query).toBe("apology");
 });
 
-test("a MID-query 'in <filterword>' is NOT stripped (the bug the greedy/trailing parse fixes)", () => {
+test("a MID-query 'in <filterword>' is NOT stripped", () => {
   const r = pf(["emails", "I", "sent", "in", "chat", "yesterday"]); // "in chat" is mid-sentence
   expect(r.filter).toEqual({}); // not treated as a filter — query words follow it
   expect(r.query).toBe("emails I sent in chat yesterday");

@@ -84,10 +84,7 @@ function runScenario(): ScenarioResult {
                  VALUES (?, 'week', ?, ?, 'pending', 0, strftime('%s','now'))\`)
       .run("W-2026-05-17", WEEK_START, WEEK_START + 7 * 86400);
 
-    // 18 atoms, parent_coord initially = day coord (matches Phase 3.1 default
-    // under FRACTAL_CLUSTERS). state='done' with content + summary so the
-    // narrator's child-fetch sees them. event_ids placeholder isn't needed
-    // for the day path — only atom-grain narration consumes it.
+    // 18 done atoms whose parent_coord is the day. The day path does not read event_ids.
     const insertAtom = db.prepare(\`
       INSERT INTO legos (coord, grain, start_ts, end_ts, state, retry_count,
                           content, summary, parent_coord, stats, updated_ts)
@@ -109,11 +106,8 @@ function runScenario(): ScenarioResult {
       }
     }
 
-    // Custom NarrateFn — mirrors narrator-wrapper.ts narrateDayRecursive:
-    // under FRACTAL_CLUSTERS=1, the day handler narrates clusters bottom-up
-    // INTERNALLY (single-pass, no drainer involvement for session grain).
-    // For this test we narrate clusters with stub content and persist them
-    // directly as state='done', then return stub for the day itself.
+    // Like narrateDayRecursive in narrator-wrapper.ts: the day handler narrates the clusters from the
+    // bottom up and stores them as done. The texts are stubs.
     const narrateFn = async (req) => {
       const { lego, db: ddb } = req;
       if (lego.grain === "day") {
@@ -128,8 +122,7 @@ function runScenario(): ScenarioResult {
         }));
         const tree = computeDayTree(atoms);
         if (tree !== null) {
-          // Recursive cluster narration — bottom-up DFS, persist state='done'
-          // directly. Replaces the old reconcile-then-let-drainer-narrate flow.
+          // Clusters from the bottom up, stored as done.
           const walkAndPersist = (node, parentCoord) => {
             if (node.kind === "leaf") {
               if (node.atomCoord) {
@@ -188,14 +181,7 @@ function runScenario(): ScenarioResult {
     const atomRows = db.prepare(\`
       SELECT parent_coord FROM legos WHERE grain='atom'
     \`).all();
-    // Partition atoms by where they ended up. "underClusters" = atom's
-    // parent_coord matches a real cluster lego (the DP grouped them).
-    // "underDay" = atom is a loose singleton inlined at the day root (this
-    // is a LEGITIMATE DP outcome — depth=0 is exempt from cluster cost, so
-    // inlining single atoms at the day root is free and earns boundary reward;
-    // see tree-clustering.test.ts and the day-root-exempt header comment).
-    // "orphan" = parent_coord null OR pointing at something that doesn't exist
-    // — this would be a wiring bug.
+    // See the result type above for the three groups.
     let underClusters = 0, underDay = 0, orphan = 0;
     for (const a of atomRows) {
       if (a.parent_coord && clusterCoordSet.has(a.parent_coord)) underClusters++;

@@ -11,7 +11,7 @@ const ev = (ts: number) =>
     source: "claude" as const,
     type: "user_said",
     payload: { text: "hello world", uuid: `u-${ts}` },
-    subjects: [{ id: "ethan", kind: "person" as const, role: "actor" as const }],
+    subjects: [{ id: "nora", kind: "person" as const, role: "actor" as const }],
   }) as any;
 
 describe("insertEvent — cascade option", () => {

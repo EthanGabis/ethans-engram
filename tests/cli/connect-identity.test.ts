@@ -41,7 +41,7 @@ function makeDb(): Database {
 function baseConfig(): EngramConfig {
   return {
     user: { timezone: "UTC" },
-    user_actor: "ethan",
+    user_actor: "nora",
     model: "qwen3:8b",
     ollama_host: "http://127.0.0.1:11434",
     sources: {},
@@ -401,7 +401,7 @@ function makeGitConfig(home: string, roots: string[]): void {
     join(home, ".engram", "config.json"),
     JSON.stringify({
       user: { timezone: "UTC" },
-      user_actor: "ethan",
+      user_actor: "nora",
       model: "qwen3:8b",
       ollama_host: "http://127.0.0.1:11434",
       sources: { git: { roots } },
@@ -624,7 +624,7 @@ describe("git connect identity seeding: backfill name when primary has no name",
       join(home, ".engram", "config.json"),
       JSON.stringify({
         user: { primary: { email: "known@example.com" }, timezone: "UTC" },
-        user_actor: "ethan",
+        user_actor: "nora",
         model: "qwen3:8b",
         ollama_host: "http://127.0.0.1:11434",
         sources: { git: { roots: [repoDir] } },

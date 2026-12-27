@@ -8,7 +8,7 @@ describe("isMachineNoise", () => {
     expect(isMachineNoise('Stop hook feedback:\n[do the thing until done]')).toBe(true);
   });
 
-  test("stop-hook ACTIVATION echo is noise (2026-06-10 — was narrated in 26 atoms)", () => {
+  test("stop-hook ACTIVATION echo is noise", () => {
     expect(
       isMachineNoise('A session-scoped Stop hook is now active with condition: "make it work"'),
     ).toBe(true);

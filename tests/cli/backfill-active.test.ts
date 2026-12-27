@@ -28,7 +28,7 @@ afterEach(() => {
 describe("backfill-active — empty DB", () => {
   it("returns {tagged:0, skipped:0} on empty DB", async () => {
     writeFileSync(cfgPath, JSON.stringify({
-      user: { primary: { email: "j.kaminski@enron.com", name: "Vince Kaminski" }, timezone: "UTC" },
+      user: { primary: { email: "p.marlowe@example.com", name: "Paul Marlowe" }, timezone: "UTC" },
       model: "qwen3:8b",
       ollama_host: "http://127.0.0.1:11434",
       sources: {},
@@ -53,7 +53,7 @@ describe("backfill-active — gmail events, no identity", () => {
       ts: 1000,
       source: "gmail",
       type: "email_received",
-      payload: { sender: "boss@enron.com", to: ["j.kaminski@enron.com"] },
+      payload: { sender: "boss@example.com", to: ["p.marlowe@example.com"] },
       subjects: [],
     });
     insertEvent(db, {
@@ -98,7 +98,7 @@ describe("backfill-active — gmail events, no identity", () => {
 describe("backfill-active — gmail with identity", () => {
   it("correctly tags gmail from/to user, third-party, calendar, claude", async () => {
     writeFileSync(cfgPath, JSON.stringify({
-      user: { primary: { email: "j.kaminski@enron.com", name: "Vince Kaminski" }, timezone: "UTC" },
+      user: { primary: { email: "p.marlowe@example.com", name: "Paul Marlowe" }, timezone: "UTC" },
       model: "qwen3:8b",
       ollama_host: "http://127.0.0.1:11434",
       sources: {},
@@ -110,7 +110,7 @@ describe("backfill-active — gmail with identity", () => {
       ts: 1000,
       source: "gmail",
       type: "email_sent",
-      payload: { sender: "j.kaminski@enron.com", to: ["boss@enron.com"] },
+      payload: { sender: "p.marlowe@example.com", to: ["boss@example.com"] },
       subjects: [],
     });
     // to primary
@@ -118,7 +118,7 @@ describe("backfill-active — gmail with identity", () => {
       ts: 1001,
       source: "gmail",
       type: "email_received",
-      payload: { sender: "boss@enron.com", to: ["j.kaminski@enron.com"] },
+      payload: { sender: "boss@example.com", to: ["p.marlowe@example.com"] },
       subjects: [],
     });
     // third party, not involving user
@@ -166,7 +166,7 @@ describe("backfill-active — gmail with identity", () => {
 describe("backfill-active — idempotent re-run", () => {
   it("returns {tagged:0} on second run when all rows already correct", async () => {
     writeFileSync(cfgPath, JSON.stringify({
-      user: { primary: { email: "j.kaminski@enron.com", name: "Vince Kaminski" }, timezone: "UTC" },
+      user: { primary: { email: "p.marlowe@example.com", name: "Paul Marlowe" }, timezone: "UTC" },
       model: "qwen3:8b",
       ollama_host: "http://127.0.0.1:11434",
       sources: {},
@@ -177,7 +177,7 @@ describe("backfill-active — idempotent re-run", () => {
       ts: 1000,
       source: "gmail",
       type: "email_sent",
-      payload: { sender: "j.kaminski@enron.com", to: ["boss@enron.com"] },
+      payload: { sender: "p.marlowe@example.com", to: ["boss@example.com"] },
       subjects: [],
     });
     insertEvent(db, {
@@ -202,7 +202,7 @@ describe("backfill-active — idempotent re-run", () => {
 describe("backfill-active — dirty legos", () => {
   it("marks done legos dirty after tagging", async () => {
     writeFileSync(cfgPath, JSON.stringify({
-      user: { primary: { email: "j.kaminski@enron.com", name: "Vince Kaminski" }, timezone: "UTC" },
+      user: { primary: { email: "p.marlowe@example.com", name: "Paul Marlowe" }, timezone: "UTC" },
       model: "qwen3:8b",
       ollama_host: "http://127.0.0.1:11434",
       sources: {},

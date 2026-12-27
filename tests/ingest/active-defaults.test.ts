@@ -11,7 +11,7 @@ describe("active defaults", () => {
       sessionId: "sess1",
       message: { content: "hello" },
     });
-    const events = claudeIngestor.normalize(line, { userActor: "ethan" });
+    const events = claudeIngestor.normalize(line, { userActor: "nora" });
     expect(events.length).toBeGreaterThan(0);
     for (const e of events) {
       expect(e.active).toBe(true);
@@ -38,8 +38,8 @@ describe("active defaults", () => {
 
   test("git commit by user-email → active: true", () => {
     const events = gitIngestor.normalize(
-      gitDump("ethan@example.com"),
-      { userEmails: ["ethan@example.com"] },
+      gitDump("nora@example.com"),
+      { userEmails: ["nora@example.com"] },
     );
     expect(events.length).toBeGreaterThan(0);
     for (const e of events) {
@@ -50,7 +50,7 @@ describe("active defaults", () => {
   test("git commit by non-user-email → active: false", () => {
     const events = gitIngestor.normalize(
       gitDump("teammate@example.com"),
-      { userEmails: ["ethan@example.com"] },
+      { userEmails: ["nora@example.com"] },
     );
     expect(events.length).toBeGreaterThan(0);
     for (const e of events) {
@@ -59,7 +59,7 @@ describe("active defaults", () => {
   });
 
   test("git commit with no userEmails ctx → active: false (safe legacy default)", () => {
-    const events = gitIngestor.normalize(gitDump("ethan@example.com"), {});
+    const events = gitIngestor.normalize(gitDump("nora@example.com"), {});
     expect(events.length).toBeGreaterThan(0);
     for (const e of events) {
       expect(e.active).toBe(false);
@@ -76,7 +76,7 @@ describe("active defaults", () => {
     const events = openclawNormalize(entries, {
       sessionId: "sess1",
       agentId: "main",
-      userActor: "ethan",
+      userActor: "nora",
     });
     expect(events.length).toBeGreaterThan(0);
     for (const e of events) {

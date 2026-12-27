@@ -45,7 +45,7 @@ function makeEvent(tsOffset: number, type: string): Event {
     source: "claude",
     type,
     payload: { sessionId: "s1" },
-    subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+    subjects: [{ id: "nora", kind: "person", role: "actor" }],
   };
 }
 

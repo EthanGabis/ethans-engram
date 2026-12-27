@@ -37,7 +37,7 @@ function prelude(): string {
     // One claude session 's1'. agent_said (NOT user_said — user_said is a
     // freshStartType that always splits the atom; agent_said extends it).
     function ev(ts) {
-      return insertEvent(db, { ts, source: "claude", type: "agent_said", payload: { sessionId: "s1", text: "t" }, subjects: [{ id: "ethan", kind: "person", role: "actor" }] });
+      return insertEvent(db, { ts, source: "claude", type: "agent_said", payload: { sessionId: "s1", text: "t" }, subjects: [{ id: "nora", kind: "person", role: "actor" }] });
     }
 
     const progress = [];
@@ -64,7 +64,7 @@ function runSubprocess(body: string): any {
   return JSON.parse(lines[lines.length - 1]!);
 }
 
-describe("LIVE regression — pending near-midnight atom not closed early by the day walk", () => {
+describe("live mode: pending near-midnight atom not closed early by the day walk", () => {
   it("T6b: day closes while a gap-atom is still pending → LIVE walk does NOT narrate it; a straggler in its gap window EXTENDS rather than splits", () => {
     const result = runSubprocess(`
       const NEXT_MIDNIGHT = ${NEXT_MIDNIGHT};
@@ -78,7 +78,7 @@ describe("LIVE regression — pending near-midnight atom not closed early by the
       // → the DAY closes (pending → dirty). Atom end_ts + gap_sec
       // = (NEXT_MIDNIGHT - 300) + 900 = NEXT_MIDNIGHT + 600 > asOf
       // = NEXT_MIDNIGHT + 100 → the ATOM stays pending. So the day walk runs
-      // with a still-pending atom in its window — the exact regression setup.
+      // with a still-pending atom in its window.
       const asOf1 = NEXT_MIDNIGHT + 100;
       setSimulatedTime(asOf1);
       const r1 = await runLive(asOf1);
@@ -98,7 +98,7 @@ describe("LIVE regression — pending near-midnight atom not closed early by the
       // (orig end_ts + gap_sec = NEXT_MIDNIGHT + 600 >= NEXT_MIDNIGHT + 50).
       // If the atom is still PENDING (correct LIVE behavior), insertEvent's
       // extend query finds it and APPENDS → still ONE atom. If the walk had
-      // closed it to 'done' (the regression), the extend query (which filters
+      // closed it to 'done', the extend query (which filters
       // state='pending') finds nothing → a SECOND atom is created (split).
       ev(NEXT_MIDNIGHT + 50);
 

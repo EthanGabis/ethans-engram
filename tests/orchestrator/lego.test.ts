@@ -121,12 +121,12 @@ describe("persistNarration", () => {
       content: "c",
       summary: "s",
       timeline: "rendered timeline",
-      subjects: '[{"id":"ethan","kind":"person","role":"actor"}]',
+      subjects: '[{"id":"nora","kind":"person","role":"actor"}]',
       stats: '{"event_count":3}',
     });
     const row = getLegoByCoord(db, "S-x");
     expect(row?.timeline).toBe("rendered timeline");
-    expect(row?.subjects).toContain("ethan");
+    expect(row?.subjects).toContain("nora");
     expect(row?.stats).toContain("event_count");
   });
 });

@@ -85,7 +85,7 @@ actors into narration faithfully:
   content (e.g. "You are IMPLEMENTER-1.1" addresses a subagent named
   IMPLEMENTER-1.1). "You" inside these messages is NEVER the journal-
   keeper. Attribute actions accordingly: "[X] sent task to IMPLEMENTER-Y"
-  or "[X] reported DONE to team-lead", not "Ethan was assigned X".
+  or "[X] reported DONE to team-lead", not "Nora was assigned X".
 - A specific name (e.g. someone else's first name, "Daniel", "Maya") →
   keep that name verbatim.
 - "(Engram observation)" / "(Engram note)" / "(Engram decision)" →

@@ -40,14 +40,11 @@ function prelude(): string {
     applyV6Schema(db);
 
     function ev(ts, type) {
-      return insertEvent(db, { ts, source: "claude", type: type ?? "agent_said", payload: { sessionId: "s1", text: "t" }, subjects: [{ id: "ethan", kind: "person", role: "actor" }] });
+      return insertEvent(db, { ts, source: "claude", type: type ?? "agent_said", payload: { sessionId: "s1", text: "t" }, subjects: [{ id: "nora", kind: "person", role: "actor" }] });
     }
 
-    // Drive orchestrate with the production wrapper; the SAME recorder receives
-    // both wrapper-emitted and drain-emitted progress events. narrateLeaves
-    // tracks dayPartitioned EXACTLY as orchestratorReplay wires it in the daemon
-    // (catchup → narrate leaves in the day walk; live → leave them to the atom
-    // phase). This is what makes T6 a real LIVE-path test.
+    // The same recorder gets the events of the wrapper and of the drain. narrateLeaves follows
+    // dayPartitioned, as in orchestratorReplay in the daemon.
     const progress = [];
     function recorder(e) { progress.push(e); }
     async function runOrchestrate(asOf, dayPartitioned) {
@@ -70,8 +67,8 @@ function runSubprocess(body: string): any {
   return JSON.parse(lines[lines.length - 1]!);
 }
 
-describe("Phase 2 — catchup per-day drain loop", () => {
-  it("T5: catchup (dayPartitioned:true) narrates day-by-day; atoms cluster-by-cluster within a day; weeks last; re-run = no-op", () => {
+describe("catchup per-day drain loop", () => {
+  it("catchup (dayPartitioned:true) narrates day-by-day; atoms cluster-by-cluster within a day; weeks last; re-run = no-op", () => {
     const result = runSubprocess(`
       const D0 = ${dayMidnight(0)}, D1 = ${dayMidnight(1)}, D2 = ${dayMidnight(2)};
       // Two sessions per day (~08:00 + ~15:00, each 3 events 5min apart).
@@ -146,7 +143,7 @@ describe("Phase 2 — catchup per-day drain loop", () => {
     expect(result.secondProgress).toBe(0);
   });
 
-  it("T6: live (dayPartitioned:false) narrates the atom, then its completion narrates the day the SAME pass (markContainerDirty flips the open day); after midnight nothing re-narrates", () => {
+  it("live (dayPartitioned:false) narrates the atom, then its completion narrates the day the SAME pass (markContainerDirty flips the open day); after midnight nothing re-narrates", () => {
     const result = runSubprocess(`
       const D0 = ${dayMidnight(0)};
       // One session (3 events) at 08:00. Atom gap_sec for claude is finite, so

@@ -9,8 +9,8 @@ import { describe, it, expect } from "bun:test";
 import { claudeRenderer } from "../../../src/connectors/claude/render";
 import type { Event, UserIdentity } from "../../../src/types";
 
-function mkUser(name: string = "Ethan"): UserIdentity {
-  return { primary: { email: "ethan@example.com", name }, aliases: [] };
+function mkUser(name: string = "Nora"): UserIdentity {
+  return { primary: { email: "nora@example.com", name }, aliases: [] };
 }
 
 function evt(type: string, payload: Record<string, unknown>): Event {
@@ -20,7 +20,7 @@ function evt(type: string, payload: Record<string, unknown>): Event {
 describe("claudeRenderer — user_said", () => {
   it("with journal-keeper → '${name} said: \"...\"'", () => {
     const out = claudeRenderer(evt("user_said", { text: "hello" }), { user: mkUser() });
-    expect(out).toBe(`Ethan said: "hello"`);
+    expect(out).toBe(`Nora said: "hello"`);
   });
 
   it("without ctx.user → 'The user said: \"...\"'", () => {

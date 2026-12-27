@@ -36,7 +36,7 @@ describe("redactSecrets: NEGATIVES (must pass through untouched)", () => {
     expect(redactSecrets("reply to alice@example.com about the plan")).toBe("reply to alice@example.com about the plan");
   });
   test("plain prose with no secrets is untouched", () => {
-    const text = "Ethan reviewed the weekly plan and merged the branch.";
+    const text = "Nora reviewed the weekly plan and merged the branch.";
     expect(redactSecrets(text)).toBe(text);
   });
   test("empty string returns empty", () => {

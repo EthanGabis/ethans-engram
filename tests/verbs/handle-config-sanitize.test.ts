@@ -75,11 +75,11 @@ describe("sanitizeConfigForDisplay", () => {
   });
 
   it("keeps user.primary.email verbatim", () => {
-    const cfg = buildConfig({ email: "ethan@example.com" });
+    const cfg = buildConfig({ email: "nora@example.com" });
     const out = sanitizeConfigForDisplay(cfg);
     const user = out.user as Record<string, unknown>;
     const primary = user.primary as Record<string, unknown>;
-    expect(primary.email).toBe("ethan@example.com");
+    expect(primary.email).toBe("nora@example.com");
   });
 
   it("omits filter_rules from output", () => {
@@ -132,7 +132,7 @@ describe("sanitizeConfigForDisplay", () => {
     const cfg = buildConfig({
       ical_url: "https://secret-calendar-url.ics",
       phone: "+972501234567",
-      email: "ethan@example.com",
+      email: "nora@example.com",
       withFilterRules: true,
       withFilterDismissed: true,
       withMeta: true,
@@ -149,7 +149,7 @@ describe("sanitizeConfigForDisplay", () => {
     expect(primary.phone).toBe("set ✓");
 
     // Email kept
-    expect(primary.email).toBe("ethan@example.com");
+    expect(primary.email).toBe("nora@example.com");
 
     // Omitted
     expect(out.filter_rules).toBeUndefined();

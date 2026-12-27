@@ -10,8 +10,8 @@ import { describe, it, expect } from "bun:test";
 import { codexRenderer } from "../../../src/connectors/codex/render";
 import type { Event, UserIdentity } from "../../../src/types";
 
-function mkUser(name: string = "Ethan"): UserIdentity {
-  return { primary: { email: "ethan@example.com", name }, aliases: [] };
+function mkUser(name: string = "Nora"): UserIdentity {
+  return { primary: { email: "nora@example.com", name }, aliases: [] };
 }
 
 function evt(type: string, payload: Record<string, unknown>): Event {
@@ -21,7 +21,7 @@ function evt(type: string, payload: Record<string, unknown>): Event {
 describe("codexRenderer", () => {
   it("user_said with journal-keeper → '${name} said: \"...\"'", () => {
     const out = codexRenderer(evt("user_said", { text: "fix the thing" }), { user: mkUser() });
-    expect(out).toBe(`Ethan said: "fix the thing"`);
+    expect(out).toBe(`Nora said: "fix the thing"`);
   });
 
   it("user_said without ctx.user → 'The user said: \"...\"'", () => {

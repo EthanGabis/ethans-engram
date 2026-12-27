@@ -52,7 +52,7 @@ describe("daemon + calendar config fields", () => {
     expect(daemon.catchup_days).toBe(7);
   });
 
-  it("existing sources (claude, git) still work — no regression", () => {
+  it("claude and git are enabled as well", () => {
     const cfg: EngramConfig = {
       user: { primary: { email: "test@example.com" }, timezone: "America/New_York" },
       model: "qwen3:8b",

@@ -29,7 +29,7 @@ function claudeEvent(ts: number, text: string, uuid: string): Event {
     source: "claude",
     type: "user_said",
     payload: { text, uuid },
-    subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+    subjects: [{ id: "nora", kind: "person", role: "actor" }],
   };
 }
 

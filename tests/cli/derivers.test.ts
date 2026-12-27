@@ -94,7 +94,7 @@ describe("deriveReciprocity", () => {
     expect(rc.deposits).toBe(1);
   });
 
-  it("includes pre-Phase-0 events (no session_id) as fallback", () => {
+  it("includes events without session_id as fallback", () => {
     const now = Math.floor(Date.now() / 1000);
     setSimulatedTime(now);
     insertRawEvent(db, "agent", "agent_read", now - 3, { cmd: "today" });
@@ -230,7 +230,7 @@ describe("getLastReadContext", () => {
     expect(ctx.source_coord).toBeNull();
   });
 
-  it("includes pre-Phase-0 events (no session_id) as fallback", () => {
+  it("includes events without session_id as fallback", () => {
     insertLego(db, "S-1776701514", "session");
     insertRawEvent(db, "agent", "agent_read", now - 5, { cmd: "S-1776701514" });
     const ctx = getLastReadContext(db, "p_test");
@@ -275,7 +275,7 @@ describe("computeAlerts", () => {
     expect(hasReadsAlert).toBe(false);
   });
 
-  it("still emits dirty-lego alert when dirty legos exist (regression guard)", () => {
+  it("still emits dirty-lego alert when dirty legos exist", () => {
     insertLego(db, "D-2026-04-20", "day", "dirty");
     const alerts = computeAlerts(db);
     const hasDirtyAlert = alerts.some((a) => /stale lego.*engram dirty/i.test(a.text));
@@ -308,7 +308,7 @@ describe("deriveSessionId", () => {
     expect(deriveSessionId(db)).toBe("p_99999");
   });
 
-  it("falls back to natural_id for pre-Phase-0 events that lack session_id", () => {
+  it("falls back to natural_id for events that lack session_id", () => {
     db.run(
       `INSERT INTO raw_events (source, type, ts, payload, natural_id) VALUES (?, ?, ?, ?, ?)`,
       ["agent", "agent_read", now - 5, JSON.stringify({ cmd: "today" }), "r_legacy_id"],

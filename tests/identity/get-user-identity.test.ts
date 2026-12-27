@@ -7,8 +7,8 @@ import { resetConfigCache } from "../../src/config";
 import { getUserIdentity } from "../../src/identity";
 import type { Event } from "../../src/types";
 
-const BASE_EMAIL = "j.kaminski@enron.com";
-const BASE_NAME = "Vince Kaminski";
+const BASE_EMAIL = "p.marlowe@example.com";
+const BASE_NAME = "Paul Marlowe";
 
 function makeAliasEvent(overrides: Partial<{
   ts: number;
@@ -23,14 +23,14 @@ function makeAliasEvent(overrides: Partial<{
     source: "agent",
     type: "note_alias",
     payload: {
-      text: `${overrides.alias_value ?? "vkaminski@aol.com"} = ${overrides.primary ?? BASE_EMAIL}`,
+      text: `${overrides.alias_value ?? "pmarlowe@example.net"} = ${overrides.primary ?? BASE_EMAIL}`,
       kind: "alias",
       note_id: overrides.note_id ?? "n_test1",
       session_id: "test",
       scope: overrides.scope ?? "user",
       primary: overrides.primary ?? BASE_EMAIL,
       alias_kind: overrides.alias_kind ?? "email",
-      alias_value: overrides.alias_value ?? "vkaminski@aol.com",
+      alias_value: overrides.alias_value ?? "pmarlowe@example.net",
       display_name: BASE_NAME,
     },
     subjects: [],
@@ -100,11 +100,11 @@ describe("getUserIdentity", () => {
   it("config primary + matching note_alias → 1 alias with correct fields", () => {
     setConfigWithPrimary(tmpDir, BASE_EMAIL, BASE_NAME);
     const db = openDb(":memory:");
-    insertEvent(db, makeAliasEvent({ note_id: "n_test1", alias_value: "vkaminski@aol.com" }));
+    insertEvent(db, makeAliasEvent({ note_id: "n_test1", alias_value: "pmarlowe@example.net" }));
     const id = getUserIdentity(db);
     expect(id).not.toBeNull();
     expect(id!.aliases).toHaveLength(1);
-    expect(id!.aliases[0]!.value).toBe("vkaminski@aol.com");
+    expect(id!.aliases[0]!.value).toBe("pmarlowe@example.net");
     expect(id!.aliases[0]!.source).toBe("note");
     expect(id!.aliases[0]!.note_id).toBe("n_test1");
   });
@@ -120,7 +120,7 @@ describe("getUserIdentity", () => {
   it("note with mismatched primary → ignored", () => {
     setConfigWithPrimary(tmpDir, BASE_EMAIL, BASE_NAME);
     const db = openDb(":memory:");
-    insertEvent(db, makeAliasEvent({ primary: "someone-else@enron.com" }));
+    insertEvent(db, makeAliasEvent({ primary: "someone-else@example.com" }));
     const id = getUserIdentity(db);
     expect(id!.aliases).toHaveLength(0);
   });
@@ -128,8 +128,8 @@ describe("getUserIdentity", () => {
   it("two duplicate aliases (same kind+value) → deduped, earliest (ts=100) wins", () => {
     setConfigWithPrimary(tmpDir, BASE_EMAIL, BASE_NAME);
     const db = openDb(":memory:");
-    insertEvent(db, makeAliasEvent({ ts: 100, note_id: "n_early", alias_value: "vkaminski@aol.com" }));
-    insertEvent(db, makeAliasEvent({ ts: 200, note_id: "n_late", alias_value: "vkaminski@aol.com" }));
+    insertEvent(db, makeAliasEvent({ ts: 100, note_id: "n_early", alias_value: "pmarlowe@example.net" }));
+    insertEvent(db, makeAliasEvent({ ts: 200, note_id: "n_late", alias_value: "pmarlowe@example.net" }));
     const id = getUserIdentity(db);
     expect(id!.aliases).toHaveLength(1);
     expect(id!.aliases[0]!.ts).toBe(100);
@@ -139,10 +139,10 @@ describe("getUserIdentity", () => {
   it("case-insensitive primary matching: note primary uppercase → matches config lowercase", () => {
     setConfigWithPrimary(tmpDir, BASE_EMAIL.toLowerCase(), BASE_NAME);
     const db = openDb(":memory:");
-    insertEvent(db, makeAliasEvent({ primary: "J.Kaminski@Enron.com", alias_value: "vkaminski@aol.com" }));
+    insertEvent(db, makeAliasEvent({ primary: "P.Marlowe@Example.com", alias_value: "pmarlowe@example.net" }));
     const id = getUserIdentity(db);
     expect(id!.aliases).toHaveLength(1);
-    expect(id!.aliases[0]!.value).toBe("vkaminski@aol.com");
+    expect(id!.aliases[0]!.value).toBe("pmarlowe@example.net");
   });
 
   it("100+ note_alias events → returns within 50ms", () => {

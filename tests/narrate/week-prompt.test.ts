@@ -33,7 +33,7 @@ describe("WEEK_SYSTEM_PROMPT", () => {
     expect(WEEK_SYSTEM_PROMPT).toContain("RE-EXPERIENCE");
   });
 
-  it("writes a short no-cite paragraph at week grain (Task 2.3 — dropping source removed)", () => {
+  it("writes a short no-cite paragraph at week grain (dropping source removed)", () => {
     const noteSection = WEEK_SYSTEM_PROMPT.split(GRAIN_NOTE_DELIMITER)[1]!;
     expect(noteSection).toContain("COMPLETE SENTENCES");
     expect(noteSection).toContain("NO cite");

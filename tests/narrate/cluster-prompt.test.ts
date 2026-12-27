@@ -26,8 +26,8 @@ describe("CLUSTER_SYSTEM_PROMPT", () => {
 
 describe("buildClusterUserPrompt", () => {
   it("includes USER and ITEMS blocks when user is provided", () => {
-    const result = buildClusterUserPrompt({ user: "Ethan", items: "#1 foo" });
-    expect(result).toBe("USER:\nEthan\n\nITEMS:\n#1 foo");
+    const result = buildClusterUserPrompt({ user: "Nora", items: "#1 foo" });
+    expect(result).toBe("USER:\nNora\n\nITEMS:\n#1 foo");
   });
 
   it("appends CONTEXT block when context is provided", () => {

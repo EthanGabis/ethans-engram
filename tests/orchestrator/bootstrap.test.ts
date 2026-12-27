@@ -35,7 +35,7 @@ function seedOldDb(): void {
       (200, 'claude', 'agent_said', '{"sessionId":"s1"}'),
       (300, 'gmail', 'email_received', '{"thread_id":"t1"}');
     INSERT INTO event_subjects (event_id, subject_id, subject_kind, subject_role) VALUES
-      (1, 'ethan', 'person', 'actor'),
+      (1, 'nora', 'person', 'actor'),
       (2, 'opus-4-7', 'agent', 'actor');
     INSERT INTO system_state (key, value) VALUES
       ('last_poll_ts:claude', '300'),

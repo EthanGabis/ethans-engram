@@ -83,7 +83,7 @@ describe("finalHideRows", () => {
 
 describe("resolveUserEmails", () => {
   it("reads config primary email", () => {
-    const cfg = { ...DEFAULT_CONFIG, user: { primary: { email: "ethan@x.com" }, timezone: "UTC" } } as any;
-    expect(resolveUserEmails(cfg)).toContain("ethan@x.com");
+    const cfg = { ...DEFAULT_CONFIG, user: { primary: { email: "nora@x.com" }, timezone: "UTC" } } as any;
+    expect(resolveUserEmails(cfg)).toContain("nora@x.com");
   });
 });

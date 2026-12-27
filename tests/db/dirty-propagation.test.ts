@@ -62,7 +62,7 @@ function makeWeekLego(start_ts: number, end_ts: number, state: Lego["state"]): L
   } as Lego;
 }
 
-describe("propagateDirtyFromNarration: existing cascade rules (no regression)", () => {
+describe("propagateDirtyFromNarration: existing cascade rules", () => {
   it("session re-narration marks parent day dirty", () => {
     const db = openDb(":memory:");
     const sStart = BASE_TS;

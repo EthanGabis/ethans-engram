@@ -21,21 +21,21 @@ describe("writeNote aliasMeta", () => {
     const db = freshDb();
     const result = writeNote(db, SESSION, {
       type: "alias",
-      text: "vkaminski@aol.com = j.kaminski@enron.com → Vince Kaminski",
+      text: "pmarlowe@example.net = p.marlowe@example.com → Paul Marlowe",
       aliasMeta: {
         scope: "user",
-        primary: "j.kaminski@enron.com",
+        primary: "p.marlowe@example.com",
         alias_kind: "email",
-        alias_value: "vkaminski@aol.com",
-        display_name: "Vince Kaminski",
+        alias_value: "pmarlowe@example.net",
+        display_name: "Paul Marlowe",
       },
     });
     const payload = getPayload(db, result.natural_id);
     expect(payload.scope).toBe("user");
-    expect(payload.primary).toBe("j.kaminski@enron.com");
+    expect(payload.primary).toBe("p.marlowe@example.com");
     expect(payload.alias_kind).toBe("email");
-    expect(payload.alias_value).toBe("vkaminski@aol.com");
-    expect(payload.display_name).toBe("Vince Kaminski");
+    expect(payload.alias_value).toBe("pmarlowe@example.net");
+    expect(payload.display_name).toBe("Paul Marlowe");
     expect(payload.kind).toBe("alias");
     expect(payload.text).toBeTruthy();
   });

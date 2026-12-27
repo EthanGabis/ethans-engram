@@ -29,7 +29,7 @@ function depthOf(t: DPTree): number {
   return 1 + Math.max(0, ...t.children.map(depthOf));
 }
 
-describe("v9 subset-DP tree invariants", () => {
+describe("computeDayTree invariants", () => {
   it("bursty day: every cluster lands in the [MIN..MAX] band (no sub-5)", () => {
     nextId = 0;
     const atoms: AtomInput[] = [];

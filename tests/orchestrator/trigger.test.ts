@@ -150,7 +150,7 @@ describe("startIdleTimer", () => {
   });
 });
 
-describe("setCatchupInProgress — suppress live drain during catchup (FIX-A)", () => {
+describe("setCatchupInProgress — suppress live drain during catchup", () => {
   it("does not arm a drain while catchup is in progress, resumes after", async () => {
     createPending(db, { coord: "A-1", grain: "atom", start_ts: 0, end_ts: 0 });
     db.prepare(`UPDATE legos SET state='dirty' WHERE coord='A-1'`).run();

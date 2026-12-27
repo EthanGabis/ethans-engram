@@ -43,9 +43,7 @@ function runScenario(extraEnv: Record<string, string | undefined> = {}): Scenari
     `const db = new Database(":memory:");`,
     `applyV6Schema(db);`,
     `const ts = ${ANCHOR_TS};`,
-    // Use an ACTIVE claude user_said — under legacy that opens a session;
-    // under FRACTAL_CLUSTERS=1 the session-creation path is skipped. Same
-    // scenario, different expected outcomes per flag.
+    // An active event, which would belong to a session
     `const row = db.prepare("INSERT INTO raw_events (ts, source, type, payload, active) VALUES (?, ?, ?, ?, ?) RETURNING id").get(ts, "claude", "user_said", JSON.stringify({ sessionId: "s1" }), 1);`,
     `onEventInserted(db, { id: row.id, ts, source: "claude", type: "user_said", payload: { sessionId: "s1" }, subjects: [], active: true });`,
     `const atom = db.prepare("SELECT parent_coord FROM legos WHERE grain='atom' LIMIT 1").get();`,
@@ -90,7 +88,7 @@ function runScenario(extraEnv: Record<string, string | undefined> = {}): Scenari
   return JSON.parse(stdout) as ScenarioResult;
 }
 
-describe("V7 post-tick-removal — atom parent_coord behavior", () => {
+describe("onEventInserted: parent_coord of a new atom", () => {
   // One subprocess per describe block (via beforeAll) — cheaper than one per
   // test, and the scenario is deterministic so reusing the result is safe.
   let result: ScenarioResult;

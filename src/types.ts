@@ -74,7 +74,7 @@ export interface Lego {
 // A known alias for a user — email or display name, with provenance.
 export interface UserAlias {
   kind: "email" | "name";
-  value: string;                              // "vkaminski@aol.com", "Vince"
+  value: string;                              // "pmarlowe@example.net", "Paul"
   source: "onboarding" | "note" | "derived";  // provenance
   ts: number;                                 // unix seconds when added
   note_id?: string;                           // back-pointer to source note

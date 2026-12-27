@@ -76,7 +76,7 @@ describe("dbCoverageByDay", () => {
   it("date bucketing uses dayCoord (same events → same coord)", () => {
     const db = makeDb();
     // All 3 events have to fall into one local day.
-    const anchor = 1776400000; // 2026-04-14 inside Israel-local day
+    const anchor = 1776400000; // 2026-04-14 inside a local day
     const anchorCoord = dayCoord(anchor);
     for (const off of [0, 3600, 7200]) {
       insertEvent(db, {

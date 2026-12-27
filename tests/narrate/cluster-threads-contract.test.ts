@@ -98,8 +98,8 @@ describe("threads envelope — truncation salvage", () => {
   });
 });
 
-describe("threads salvage — review-proven repro cases (2026-06-10)", () => {
-  it("LOSSLESS on the pair_state unescaped-inner-quote class (FIX-B parity)", () => {
+describe("threads salvage — broken outputs that were seen", () => {
+  it("LOSSLESS on the pair_state unescaped-inner-quote class", () => {
     const raw = '{"threads":["the pair_state:"half_paired" fix landed in auth.ts."],"cite":"#1"}';
     const r = parseStrictJson(raw);
     expect(r.ok).toBe(true);

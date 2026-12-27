@@ -159,7 +159,7 @@ describe("dispatch: token validation", () => {
   });
 });
 
-describe("dispatch: fallback-to-latest TEXT contract (agent-UX redesign)", () => {
+describe("dispatch: fallback-to-latest TEXT contract", () => {
   // A read of a missing coord prints a text tree with the first line
   // "(nearest available — you asked for <X>)".
   it("absent coord → nearest-available prefix line + tree body, exit 0", () => {
@@ -198,7 +198,7 @@ describe("dispatch: fallback-to-latest TEXT contract (agent-UX redesign)", () =>
   });
 });
 
-describe("dispatch: COMPOSE refs_from (P2 #9)", () => {
+describe("dispatch: COMPOSE refs_from", () => {
   let localDb: string;
   let localTmp: string;
 
@@ -316,7 +316,7 @@ describe("dispatch: range prose synthesis", () => {
   });
 });
 
-describe("dispatch: search TEXT contract (agent-UX redesign)", () => {
+describe("dispatch: search TEXT contract", () => {
   // `search` prints text: renderSearch over the narrated legos. A malformed FTS query gives a
   // "no matches" line and exit 0.
   it("known lego summary term → located in the tree, TEXT output", () => {
@@ -351,7 +351,7 @@ describe("dispatch: COMPOSE canonical payload", () => {
   });
 });
 
-describe("dispatch: range next_action hint (P3 #2)", () => {
+describe("dispatch: range next_action hint", () => {
   it("range with missing days exposes next_action.cmd with raw --since/--until", () => {
     const { stdout, exitCode } = runCli(["D-2026-04-13..D-2026-04-19"]);
     expect(exitCode).toBe(0);
@@ -417,7 +417,7 @@ describe("dispatch: range coverage gap", () => {
   });
 });
 
-describe("dispatch: non-Sunday week coord (agent-UX redesign)", () => {
+describe("dispatch: non-Sunday week coord", () => {
   it("W-2026-04-13 (Monday) → TEXT tree, exit 0 (resolves or falls back, never a JSON note)", () => {
     // A week coord that is not a Sunday prints the text tree: the week that the resolver finds, or the
     // nearest one with its one-line prefix.
@@ -476,7 +476,7 @@ describe("dispatch: F1 — agent_read no dedup", () => {
   });
 });
 
-describe("dispatch: coverage TEXT contract (agent-UX redesign)", () => {
+describe("dispatch: coverage TEXT contract", () => {
   it("coverage prints the per-source pretty table (TEXT, ISO date ranges), exit 0", () => {
     // Each source is listed with its ISO date range.
     const { stdout, exitCode } = runCli(["coverage"]);
@@ -488,7 +488,7 @@ describe("dispatch: coverage TEXT contract (agent-UX redesign)", () => {
   });
 });
 
-describe("dispatch: search flags still parse, output is TEXT (agent-UX redesign)", () => {
+describe("dispatch: search flags still parse, output is TEXT", () => {
   // --scope, --limit and --grain are accepted, but every search prints the same text view.
   it("engram search (no flags) → TEXT, not a JSON envelope", () => {
     const { stdout, exitCode } = runCli(["search", "apr14"]);
@@ -504,7 +504,7 @@ describe("dispatch: search flags still parse, output is TEXT (agent-UX redesign)
   });
 });
 
-describe("dispatch: F5 — scope flag stays documented (search --help; main help teaches only the new surface)", () => {
+describe("dispatch: scope flag stays documented (search --help; main help teaches only the new surface)", () => {
   it("engram search --help mentions scope raw|legos|both", () => {
     const { stdout, exitCode } = runCli(["search", "--help"]);
     expect(exitCode).toBe(0);
@@ -928,22 +928,22 @@ describe("dispatch: subject compact output", () => {
   it("lists legos touching the subject as the TEXT view", () => {
     // The matching lego's coord and summary appear under a "legos touching <id>" title.
     clearAll();
-    seedLegoWithSubject("S-1776384000", "session", 1776384000, { id: "ethan", kind: "person", role: "actor" });
+    seedLegoWithSubject("S-1776384000", "session", 1776384000, { id: "nora", kind: "person", role: "actor" });
 
-    const { stdout, exitCode } = runLocalCli(["subject", "ethan"]);
+    const { stdout, exitCode } = runLocalCli(["subject", "nora"]);
     expect(exitCode).toBe(0);
     expect(stdout.trimStart().startsWith("{")).toBe(false);
-    expect(stdout).toContain("legos touching ethan");
+    expect(stdout).toContain("legos touching nora");
     expect(stdout).toContain("S-1776384000");
   });
 
   it("lists every matching lego (TEXT, one row each)", () => {
     clearAll();
-    seedLegoWithSubject("S-1776384000", "session", 1776384000, { id: "ethan", kind: "person", role: "actor" });
-    seedLegoWithSubject("S-1776384100", "session", 1776384100, { id: "ethan", kind: "person", role: "actor" });
-    seedLegoWithSubject("S-1776384200", "session", 1776384200, { id: "ethan", kind: "person", role: "actor" });
+    seedLegoWithSubject("S-1776384000", "session", 1776384000, { id: "nora", kind: "person", role: "actor" });
+    seedLegoWithSubject("S-1776384100", "session", 1776384100, { id: "nora", kind: "person", role: "actor" });
+    seedLegoWithSubject("S-1776384200", "session", 1776384200, { id: "nora", kind: "person", role: "actor" });
 
-    const { stdout, exitCode } = runLocalCli(["subject", "ethan"]);
+    const { stdout, exitCode } = runLocalCli(["subject", "nora"]);
     expect(exitCode).toBe(0);
     expect(stdout).toContain("S-1776384000");
     expect(stdout).toContain("S-1776384100");
@@ -1072,7 +1072,7 @@ describe("dispatch: note-id uniqueness", () => {
   });
 });
 
-describe("dispatch: list TEXT contract (agent-UX redesign)", () => {
+describe("dispatch: list TEXT contract", () => {
   it("engram list day → the TEXT lego list (title + day coords)", () => {
     // The seeded day coords appear under a "latest N day legos" title.
     const { stdout, exitCode } = runCli(["list", "day", "--limit", "5"]);
@@ -1171,7 +1171,7 @@ describe("dispatch: HELP_TEXT coverage", () => {
   });
 });
 
-describe("dispatch: raw --compact (P3 #3)", () => {
+describe("dispatch: raw --compact", () => {
   let localDb: string;
   let localTmp: string;
 
@@ -1266,7 +1266,7 @@ describe("dispatch: raw --compact (P3 #3)", () => {
   });
 });
 
-describe("dispatch: status (P3 #7)", () => {
+describe("dispatch: status", () => {
   let localDb: string;
   let localTmp: string;
   let lockPath: string;
@@ -1390,7 +1390,7 @@ describe("dispatch: status (P3 #7)", () => {
   });
 });
 
-describe("dispatch: coverage --range matrix (P3 #10)", () => {
+describe("dispatch: coverage --range matrix", () => {
   it("engram coverage --range D-A..D-B returns day × source matrix", () => {
     const localTmp = mkdtempSync(join(tmpdir(), "engram-cov-range-"));
     const localDbPath = join(localTmp, "engram.db");

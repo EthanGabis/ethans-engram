@@ -120,7 +120,7 @@ function prelude(): string {
       const eid = nextEventId++;
       db.prepare("INSERT INTO raw_events (id, ts, source, type, payload, active) VALUES (?, ?, 'claude', 'agent_said', ?, 1)")
         .run(eid, ts, JSON.stringify({ sessionId: "s1", text: "did thing " + eid }));
-      db.prepare("INSERT INTO event_subjects (event_id, subject_id, subject_kind, subject_role) VALUES (?, 'ethan', 'person', 'actor')").run(eid);
+      db.prepare("INSERT INTO event_subjects (event_id, subject_id, subject_kind, subject_role) VALUES (?, 'nora', 'person', 'actor')").run(eid);
       db.prepare(\`INSERT INTO legos (coord, grain, start_ts, end_ts, state, retry_count, scope_key, parent_coord, stats, updated_ts)
                   VALUES (?, 'atom', ?, ?, ?, 0, 'claude|s1', ?, ?, strftime('%s','now'))\`)
         .run(coord, ts, ts, state, DAY_COORD, JSON.stringify({ event_ids: [eid] }));

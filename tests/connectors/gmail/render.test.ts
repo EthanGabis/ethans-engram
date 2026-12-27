@@ -17,8 +17,8 @@ import { describe, it, expect } from "bun:test";
 import { gmailRenderer } from "../../../src/connectors/gmail/render";
 import type { Event, UserIdentity } from "../../../src/types";
 
-function mkUser(name: string = "Ethan"): UserIdentity {
-  return { primary: { email: "ethan@example.com", name }, aliases: [] };
+function mkUser(name: string = "Nora"): UserIdentity {
+  return { primary: { email: "nora@example.com", name }, aliases: [] };
 }
 
 function recv(payload: Record<string, unknown>, active?: boolean): Event {
@@ -31,44 +31,44 @@ function sent(payload: Record<string, unknown>, active?: boolean): Event {
 describe("gmailRenderer — ACTIVE shape", () => {
   it("sent to others → '${name} sent an email to a,b: \"subject\"'", () => {
     const e = sent({
-      sender: "ethan@example.com",
+      sender: "nora@example.com",
       to: ["alice@x.com", "bob@x.com"],
       subject: "lunch",
     }, true);
     const out = gmailRenderer(e, { user: mkUser() });
-    expect(out).toBe(`Ethan sent an email to alice@x.com,bob@x.com: "lunch"`);
+    expect(out).toBe(`Nora sent an email to alice@x.com,bob@x.com: "lunch"`);
   });
 
   it("sent self-only → '${name} sent an email to themself'", () => {
     const e = sent({
-      sender: "ethan@example.com",
-      to: ["ethan@example.com"],
+      sender: "nora@example.com",
+      to: ["nora@example.com"],
       subject: "note to self",
     }, true);
     const out = gmailRenderer(e, { user: mkUser() });
-    expect(out).toBe(`Ethan sent an email to themself: "note to self"`);
+    expect(out).toBe(`Nora sent an email to themself: "note to self"`);
   });
 
   it("received from sender → '${name} received an email from sender'", () => {
     const e = recv({
       sender: "alice@x.com",
-      to: ["ethan@example.com"],
+      to: ["nora@example.com"],
       subject: "hi",
     }, true);
     const out = gmailRenderer(e, { user: mkUser() });
-    expect(out).toBe(`Ethan received an email from alice@x.com: "hi"`);
+    expect(out).toBe(`Nora received an email from alice@x.com: "hi"`);
   });
 
   it("received self-forward (user→user) → '${name} sent an email to themself'", () => {
     // Most email_received rows with userIsSender && userIsRecipient are
     // self-forwards landing in inbox. Prose collapses to "to themself".
     const e = recv({
-      sender: "ethan@example.com",
-      to: ["ethan@example.com"],
+      sender: "nora@example.com",
+      to: ["nora@example.com"],
       subject: "reminder",
     }, true);
     const out = gmailRenderer(e, { user: mkUser() });
-    expect(out).toBe(`Ethan sent an email to themself: "reminder"`);
+    expect(out).toBe(`Nora sent an email to themself: "reminder"`);
   });
 });
 
@@ -77,11 +77,11 @@ describe("gmailRenderer — PASSIVE shape", () => {
     const e = recv({
       sender: "alice@x.com",
       to: ["bob@x.com"],
-      cc: ["ethan@example.com"],
+      cc: ["nora@example.com"],
       subject: "fyi",
     }, false);
     const out = gmailRenderer(e, { user: mkUser() });
-    expect(out).toBe(`An email arrived from alice@x.com (Ethan cc'd): "fyi"`);
+    expect(out).toBe(`An email arrived from alice@x.com (Nora cc'd): "fyi"`);
   });
 
   it("received third-party (no user involvement) → 'An email from sender arrived'", () => {

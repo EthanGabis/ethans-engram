@@ -114,18 +114,11 @@ async function runScenario(): Promise<ScenarioResult> {
     \`);
 
     // --- CLUSTER-GATE fixture -------------------------------------------------
-    // 3 sessions of 6 atoms, 5 min apart intra-session, ~3 h between sessions
-    // (mirrors narrator-wrapper-day-tree.test.ts). Atom idx 8 (the 3rd atom of
-    // session 1, at 11:35) carries an EMPTY summary — the OLD cluster gate
-    // (summary != '') drops it, so the 11:25 cluster prompt would show only 5
-    // rows (11:25,11:30,11:40,11:45,11:50) instead of 6.
+    // 3 sessions of 6 atoms, 5 min apart, ~3 h between sessions. The 3rd atom of session 1 (idx 8, at
+    // 11:35) has an empty summary.
     //
-    // v9 subset-DP note: with spare root slots the optimizer prefers INLINING a
-    // 6-atom group over wrapping it (cheaper by one LAYER_COST). 7 lone filler
-    // atoms below fill the root to exactly 11 natural children (7 fillers +
-    // 3 groups + the 09:00 marker), so inlining any group would blow the ≤11
-    // cap — all three groups MUST wrap as clusters, which is the topology this
-    // test's assertions are written against.
+    // 7 single atoms, the 3 groups and the 09:00 marker fill the 11 slots of the day root. So no group
+    // can be split into the root, and all three become clusters.
     const SESSION_STARTS = [8 * 3600, 11 * 3600 + 25 * 60, 14 * 3600 + 50 * 60];
     for (let f = 0; f < 7; f++) {
       const fts = DAY_START + 30 * 60 + f * 3600;   // 00:30 .. 06:30, hours apart
@@ -150,11 +143,8 @@ async function runScenario(): Promise<ScenarioResult> {
     }
 
     // --- DAY-GATE fixture -----------------------------------------------------
-    // A single done atom at 09:00 with EMPTY content but a distinctive summary.
-    // It inlines at the day root as a singleton (well separated from every
-    // session). The OLD day gate (content != '') drops it from the day's #N
-    // list; Task 2.1 keeps it. The other atoms keep the day timeline above
-    // MIN_TIMELINE_CHARS so the day always narrates either way.
+    // One done atom at 09:00 with empty content and a summary of its own. It is a direct child of the
+    // day root. The other atoms keep the day's timeline above MIN_TIMELINE_CHARS.
     insertAtom.run(
       serializeCoord("atom", DAY_START + 9 * 3600),
       DAY_START + 9 * 3600, DAY_START + 9 * 3600,
@@ -234,7 +224,7 @@ function findDayPrompt(prompts: string[]): string | undefined {
   });
 }
 
-describe("inclusion gates loosened to state='done' (Task 2.1 anti-drop)", () => {
+describe("inclusion gates loosened to state='done'", () => {
   let result: ScenarioResult;
   beforeAll(async () => {
     result = await runScenario();
@@ -257,8 +247,7 @@ describe("inclusion gates loosened to state='done' (Task 2.1 anti-drop)", () => 
   });
 
   it("a done child with EMPTY content still appears as a day #N row", () => {
-    // The 09:00 empty-content atom must surface in the day's ITEMS list by its
-    // distinctive summary. Under the OLD gate (content != '') it is dropped.
+    // The 09:00 atom must appear in the day's ITEMS list with its summary.
     const dayPrompt = findDayPrompt(result.prompts);
     expect(dayPrompt).toBeDefined();
     expect(dayPrompt!).toContain("EMPTY_CONTENT_DAY_MARKER");

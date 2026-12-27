@@ -89,7 +89,7 @@ const CATCHUP_END = REAL_NOW;
 // (a) the watermark is ignored
 // ---------------------------------------------------------------------------
 
-describe("runCatchup --full — R1 watermark bypass", () => {
+describe("runCatchup --full ignores the watermark", () => {
   it("full=false keeps the watermark cap (effectiveSince = max(watermark, catchupStart))", async () => {
     const { db } = makeFileDb();
     const watermark = CATCHUP_START + 5 * 86400; // newer than the window start
@@ -157,7 +157,7 @@ describe("runCatchup --full — R1 watermark bypass", () => {
 // (b) the legos of the window are deleted, raw_events stay, a snapshot is taken
 // ---------------------------------------------------------------------------
 
-describe("runCatchup --full — R2 window wipe", () => {
+describe("runCatchup --full deletes the legos of the window", () => {
   it("deletes ONLY the window's legos, leaves raw_events untouched, snapshots first", async () => {
     const { db, dir } = makeFileDb();
 
@@ -339,7 +339,7 @@ describe("runCatchup --full — dedup-gap closed by rehydrate", () => {
       //    also creates pending placeholders), then mark them 'done' to model a
       //    previously-narrated window. Two claude events → 2 atoms + 1 day + 1 week.
       const tIn = CATCHUP_START + 2 * 86400;
-      const subjects = [{ id: "ethan", kind: "person", role: "actor" }] as const;
+      const subjects = [{ id: "nora", kind: "person", role: "actor" }] as const;
       const seedEvents: Event[] = [
         { ts: tIn, source: "claude", type: "user_said", payload: { text: "hi", uuid: "rh1" }, subjects: [...subjects] },
         { ts: tIn + 30, source: "claude", type: "assistant_said", payload: { text: "yo", uuid: "rh2" }, subjects: [...subjects] },
@@ -397,7 +397,7 @@ describe("runCatchup --full — dedup-gap closed by rehydrate", () => {
 // (c) orchestrator gate: on unless "0"
 // ---------------------------------------------------------------------------
 
-describe("orchestratorEnabled() — R4 gate consistency", () => {
+describe("orchestratorEnabled() is on unless the value is 0", () => {
   const saved = process.env.ENGRAM_ORCHESTRATOR;
   afterEach(() => {
     if (saved === undefined) delete process.env.ENGRAM_ORCHESTRATOR;
@@ -426,7 +426,7 @@ describe("orchestratorEnabled() — R4 gate consistency", () => {
 // (d) a day-partitioned drain logs one line
 // ---------------------------------------------------------------------------
 
-describe("drainDirty dayPartitioned — R4 visible log line", () => {
+describe("drainDirty dayPartitioned logs one line", () => {
   it("logs '[drain] day-partitioned: <N> days'", async () => {
     const db = setupTestDb();
     createPending(db, { coord: "D-2026-05-15", grain: "day", start_ts: 100, end_ts: 86500 });
@@ -477,7 +477,7 @@ describe("runCatchup --full — interactive spam review", () => {
       for (let i = 0; i < 12; i++) insRaw.run(CATCHUP_START + 100 + i, "gmail", "email_received", JSON.stringify({ sender: "bulk@spam.com", list_unsubscribe: "<x>", subject: `m${i}` }), `b${i}`);
       for (let i = 0; i < 12; i++) insRaw.run(CATCHUP_START + 200 + i, "gmail", "email_received", JSON.stringify({ sender: "rescue@x.com", list_unsubscribe: "<x>", subject: `r${i}` }), `r${i}`);
       // A KEPT (unfiltered) in-window claude event → proves rehydrate ran after the wipe.
-      const subj = [{ id: "ethan", kind: "person", role: "actor" }];
+      const subj = [{ id: "nora", kind: "person", role: "actor" }];
       insertEvent(db, { ts: CATCHUP_START + 3 * 86400, source: "claude", type: "user_said", payload: { text: "hi", uuid: "k1" }, subjects: subj } as any);
 
       let reviewSeenByApproval: any = null;
@@ -528,7 +528,7 @@ describe("runCatchup --full — interactive spam review", () => {
     try {
       const { db } = makeFileDb();
       // A claude event, NO gmail → empty review → no pause.
-      const subj = [{ id: "ethan", kind: "person", role: "actor" }];
+      const subj = [{ id: "nora", kind: "person", role: "actor" }];
       insertEvent(db, { ts: CATCHUP_START + 2 * 86400, source: "claude", type: "user_said", payload: { text: "hi", uuid: "n1" }, subjects: subj } as any);
 
       let approvalCalled = false;

@@ -36,7 +36,7 @@ describe("DAY_SYSTEM_PROMPT", () => {
     expect(DAY_SYSTEM_PROMPT).toContain("Strip every adjective");
   });
 
-  it("no longer carries the stale [S-XXX] / [A-XXX] coord-prefix description (Task 2.3)", () => {
+  it("no longer carries the stale [S-XXX] / [A-XXX] coord-prefix description", () => {
     const noteSection = DAY_SYSTEM_PROMPT.split(GRAIN_NOTE_DELIMITER)[1]!;
     expect(noteSection).not.toContain("[S-XXX]");
     expect(noteSection).not.toContain("[A-XXX]");

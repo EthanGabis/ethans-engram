@@ -26,13 +26,13 @@ const PROMPT_FILES = [
   "week-prompt.ts",
 ].map((f) => join(import.meta.dir, "../../src/narrate", f));
 
-describe("Task 2.3 — BASE_PROMPT output contract + CONTEXT line", () => {
+describe("BASE_PROMPT output contract + CONTEXT line", () => {
   it("declares the one-line / short-paragraph output contract", () => {
     expect(BASE_PROMPT).toContain("You write ONE thing for this period at your grain");
     expect(BASE_PROMPT).toContain("preserved separately and VERBATIM");
   });
 
-  it("drops the legacy {summary, sentences} envelope and SENTENCE SHAPE rule", () => {
+  it("has no {summary, sentences} shape and no SENTENCE SHAPE rule", () => {
     expect(BASE_PROMPT).not.toContain("{summary, sentences}");
     expect(BASE_PROMPT).not.toContain("SENTENCE SHAPE");
     expect(BASE_PROMPT).not.toContain("ROLE APPLIES EQUALLY");
@@ -73,7 +73,7 @@ describe("shared NAME IT, DON'T PASTE IT rule", () => {
   });
 });
 
-describe("Task 2.3 — atom NOTE", () => {
+describe("atom NOTE", () => {
   it("drops COMPRESSION/every-item-cited and the Hebrew example + its callout", () => {
     const note = NOTE(ATOM_SYSTEM_PROMPT);
     expect(note).not.toContain("every item MUST appear in at least one");
@@ -91,7 +91,7 @@ describe("Task 2.3 — atom NOTE", () => {
   });
 });
 
-describe("Task 2.3 — cluster NOTE", () => {
+describe("cluster NOTE", () => {
   it("drops PARTITION/COMBINE-WITH-CARE/SUMMARY-recap framing", () => {
     const note = NOTE(CLUSTER_SYSTEM_PROMPT);
     expect(note).not.toContain("PARTITION");
@@ -105,7 +105,7 @@ describe("Task 2.3 — cluster NOTE", () => {
   });
 });
 
-describe("Task 2.3 — day NOTE", () => {
+describe("day NOTE", () => {
   it("writes a short paragraph with no cite and drops the find-THREADS coverage rules", () => {
     const note = NOTE(DAY_SYSTEM_PROMPT);
     expect(note).toContain("NO INVENTION");
@@ -121,7 +121,7 @@ describe("Task 2.3 — day NOTE", () => {
   });
 });
 
-describe("Task 2.3 — week NOTE", () => {
+describe("week NOTE", () => {
   it("drops the dropping source and is a no-cite paragraph", () => {
     const note = NOTE(WEEK_SYSTEM_PROMPT);
     expect(note).not.toContain("NO requirement to cover every day");
@@ -129,7 +129,7 @@ describe("Task 2.3 — week NOTE", () => {
   });
 });
 
-describe("Task 2.3 — privacy + legacy-block invariants", () => {
+describe("no Hebrew and no PRIOR: block", () => {
   it("contains NO Hebrew character in any prompt file", () => {
     for (const path of PROMPT_FILES) {
       const src = readFileSync(path, "utf8");
@@ -137,7 +137,7 @@ describe("Task 2.3 — privacy + legacy-block invariants", () => {
     }
   });
 
-  it("contains NO legacy PRIOR: block reference in src/narrate prompt files", () => {
+  it("contains no PRIOR: block reference in src/narrate prompt files", () => {
     for (const path of PROMPT_FILES) {
       const src = readFileSync(path, "utf8");
       expect(src).not.toContain("PRIOR:");

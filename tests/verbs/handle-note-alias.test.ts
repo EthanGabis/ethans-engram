@@ -17,7 +17,7 @@ beforeEach(() => {
   mkdirSync(tmpDir, { recursive: true });
   const cfgPath = join(tmpDir, "config.json");
   writeFileSync(cfgPath, JSON.stringify({
-    user: { primary: { email: "j.kaminski@enron.com", name: "Vince Kaminski" }, timezone: "UTC" },
+    user: { primary: { email: "p.marlowe@example.com", name: "Paul Marlowe" }, timezone: "UTC" },
     model: "qwen3:8b",
     ollama_host: "http://127.0.0.1:11434",
     sources: {},
@@ -49,16 +49,16 @@ describe("handleNote alias auto-scoping", () => {
   it("alias matching primary email — full equation with display name", () => {
     const r = handleNote(db, "test-session-1", {
       type: "alias",
-      text: "vkaminski@aol.com = j.kaminski@enron.com → Vince Kaminski",
+      text: "pmarlowe@example.net = p.marlowe@example.com → Paul Marlowe",
       refs: [],
       autoRef: false,
     });
     const payload = getInsertedPayload(r._result.natural_id);
     expect(payload.scope).toBe("user");
-    expect(payload.primary).toBe("j.kaminski@enron.com");
+    expect(payload.primary).toBe("p.marlowe@example.com");
     expect(payload.alias_kind).toBe("email");
-    expect(payload.alias_value).toBe("vkaminski@aol.com");
-    expect(payload.display_name).toBe("Vince Kaminski");
+    expect(payload.alias_value).toBe("pmarlowe@example.net");
+    expect(payload.display_name).toBe("Paul Marlowe");
   });
 
   it("alias NOT matching primary — scope is 'other'", () => {
@@ -79,13 +79,13 @@ describe("handleNote alias auto-scoping", () => {
   it("equation without display name — no display_name key in payload", () => {
     const r = handleNote(db, "test-session-3", {
       type: "alias",
-      text: "vkaminski@aol.com = j.kaminski@enron.com",
+      text: "pmarlowe@example.net = p.marlowe@example.com",
       refs: [],
       autoRef: false,
     });
     const payload = getInsertedPayload(r._result.natural_id);
-    expect(payload.alias_value).toBe("vkaminski@aol.com");
-    expect(payload.primary).toBe("j.kaminski@enron.com");
+    expect(payload.alias_value).toBe("pmarlowe@example.net");
+    expect(payload.primary).toBe("p.marlowe@example.com");
     expect(payload.alias_kind).toBe("email");
     expect(payload.scope).toBeDefined();
     expect("display_name" in payload).toBe(false);
@@ -114,7 +114,7 @@ describe("handleNote alias auto-scoping", () => {
   it("case-insensitive primary match — scope is 'user'", () => {
     const r = handleNote(db, "test-session-5", {
       type: "alias",
-      text: "vk = J.KAMINSKI@ENRON.COM → Vince",
+      text: "vk = P.MARLOWE@EXAMPLE.COM → Paul",
       refs: [],
       autoRef: false,
     });
@@ -126,14 +126,14 @@ describe("handleNote alias auto-scoping", () => {
   it("name-kind alias — alias_kind is 'name' when no @ in alias value", () => {
     const r = handleNote(db, "test-session-6", {
       type: "alias",
-      text: "Vince = vkaminski → Vince Kaminski",
+      text: "Paul = pmarlowe → Paul Marlowe",
       refs: [],
       autoRef: false,
     });
     const payload = getInsertedPayload(r._result.natural_id);
     expect(payload.alias_kind).toBe("name");
-    expect(payload.alias_value).toBe("Vince");
-    expect(payload.primary).toBe("vkaminski");
-    expect(payload.display_name).toBe("Vince Kaminski");
+    expect(payload.alias_value).toBe("Paul");
+    expect(payload.primary).toBe("pmarlowe");
+    expect(payload.display_name).toBe("Paul Marlowe");
   });
 });

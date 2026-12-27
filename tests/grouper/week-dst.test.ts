@@ -1,8 +1,8 @@
 import { describe, it, expect } from "bun:test";
 import { weekCoord } from "../../src/grouper/week";
 
-describe("weekCoord DST boundary — Israel 2026-03-27 spring-forward", () => {
-  // Israel DST transition: 2026-03-27 02:00 local → 03:00 local (UTC+2 → UTC+3).
+describe("weekCoord DST boundary — Asia/Jerusalem, 2026-03-27", () => {
+  // DST change in Asia/Jerusalem: 2026-03-27 02:00 local → 03:00 local (UTC+2 → UTC+3).
   // Both sides are Friday 2026-03-27 — same week, Sunday start = 2026-03-22.
 
   const PRE_DST = Date.UTC(2026, 2, 26, 23, 30, 0) / 1000;   // 2026-03-27 01:30 IST (pre, UTC+2)
@@ -20,7 +20,7 @@ describe("weekCoord DST boundary — Israel 2026-03-27 spring-forward", () => {
     expect(weekCoord(PRE_DST)).toBe(weekCoord(POST_DST));
   });
 
-  it("Sat 00:30 post-DST maps to correct Sunday (regression against raw-subtract bug)", () => {
+  it("Sat 00:30 post-DST maps to correct Sunday", () => {
     // 2026-03-28 00:30 IST (UTC+3, post-DST) — Saturday
     // ts - 6*86400 seconds gives 2026-03-21 23:30, the wrong week. Calendar days give Sunday 2026-03-22.
     const SAT = Date.UTC(2026, 2, 27, 21, 30, 0) / 1000;

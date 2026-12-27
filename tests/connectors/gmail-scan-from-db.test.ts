@@ -21,7 +21,7 @@ describe("scanGmailFromDb", () => {
   test("List-Unsubscribe bulk sender → high score, default_hide", () => {
     const db = makeDb();
     for (let i = 0; i < 6; i++) recv(db, 1000 + i, { sender: "noreply@news.example.com", subject: "promo " + i, list_unsubscribe: "<https://x/unsub>", precedence: "bulk" });
-    const rep = scanGmailFromDb(db, { userEmails: ["ethan@example.com"] });
+    const rep = scanGmailFromDb(db, { userEmails: ["nora@example.com"] });
     const s = rep.senders.find((x) => x.sender === "noreply@news.example.com")!;
     expect(s.score).toBeGreaterThanOrEqual(50);
     expect(s.default_hide).toBe(true);
@@ -31,8 +31,8 @@ describe("scanGmailFromDb", () => {
   test("a real person you replied to → score penalized, not hidden", () => {
     const db = makeDb();
     for (let i = 0; i < 6; i++) recv(db, 2000 + i, { sender: "colleague@work.com", subject: "re: project" });
-    sent(db, 2100, { sender: "ethan@example.com", to: ["colleague@work.com"] });
-    const rep = scanGmailFromDb(db, { userEmails: ["ethan@example.com"] });
+    sent(db, 2100, { sender: "nora@example.com", to: ["colleague@work.com"] });
+    const rep = scanGmailFromDb(db, { userEmails: ["nora@example.com"] });
     const s = rep.senders.find((x) => x.sender === "colleague@work.com")!;
     expect(s.user_replied).toBe(true);
     expect(s.default_hide).toBe(false);
@@ -40,15 +40,15 @@ describe("scanGmailFromDb", () => {
 
   test("your own outbound is not scored as a sender", () => {
     const db = makeDb();
-    sent(db, 3000, { sender: "ethan@example.com", to: ["someone@x.com"] });
-    const rep = scanGmailFromDb(db, { userEmails: ["ethan@example.com"] });
-    expect(rep.senders.find((x) => x.sender === "ethan@example.com")).toBeUndefined();
+    sent(db, 3000, { sender: "nora@example.com", to: ["someone@x.com"] });
+    const rep = scanGmailFromDb(db, { userEmails: ["nora@example.com"] });
+    expect(rep.senders.find((x) => x.sender === "nora@example.com")).toBeUndefined();
   });
 
   test("high-volume no-reply WITHOUT List-Unsubscribe scores low (the statuspage gap — surfaced, not auto-hidden)", () => {
     const db = makeDb();
     for (let i = 0; i < 50; i++) recv(db, 4000 + i, { sender: "noreply@statuspage.io", subject: "Incident " + i });
-    const rep = scanGmailFromDb(db, { userEmails: ["ethan@example.com"] });
+    const rep = scanGmailFromDb(db, { userEmails: ["nora@example.com"] });
     const s = rep.senders.find((x) => x.sender === "noreply@statuspage.io")!;
     expect(s.default_hide).toBe(false); // documents the gap → why the human-verify step matters
     expect(s.score).toBeLessThan(50);

@@ -53,7 +53,7 @@ describe("resolveToken - S/T coord edge cases", () => {
   });
 });
 
-describe("resolveToken - new orchestrator datetime coords", () => {
+describe("resolveToken - datetime coords", () => {
   // S- and T- coords can hold a local datetime or a unix timestamp. Both must resolve.
   it("accepts new session datetime coord", () => {
     expect(resolveToken("S-2026-05-25T14:30")).toEqual({
@@ -142,7 +142,7 @@ describe("resolveToken - shortcuts", () => {
   });
 });
 
-describe("sundayNWeeksAgo DST boundary — Israel 2026-03-27 spring-forward", () => {
+describe("sundayNWeeksAgo DST boundary — Asia/Jerusalem, 2026-03-27", () => {
   // Subtracting raw seconds across a DST change gives the wrong local day on one side.
   // Both timestamps are Friday 2026-03-27 (week starts Sunday 2026-03-22).
   const PRE_DST = Date.UTC(2026, 2, 26, 23, 30, 0) / 1000;   // 01:30 IST pre-transition

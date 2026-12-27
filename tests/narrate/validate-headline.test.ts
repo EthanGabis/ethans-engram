@@ -18,13 +18,13 @@ import {
 // apart by `sentences`.
 // ===========================================================================
 
-describe("parseStrictJson — new headline shape", () => {
+describe("parseStrictJson — headline shape", () => {
   it("accepts {summary, cite} (no sentences) and exposes .narration", () => {
-    const raw = JSON.stringify({ summary: "Ethan fixed the daemon", cite: "#1, #2" });
+    const raw = JSON.stringify({ summary: "Nora fixed the daemon", cite: "#1, #2" });
     const result = parseStrictJson(raw);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.narration.summary).toBe("Ethan fixed the daemon");
+      expect(result.narration.summary).toBe("Nora fixed the daemon");
       expect(result.narration.cite).toBe("#1, #2");
       // sentences must be an array, because readers iterate over it.
       expect(Array.isArray(result.narration.sentences)).toBe(true);
@@ -61,8 +61,8 @@ describe("parseStrictJson — new headline shape", () => {
   });
 });
 
-describe("parseStrictJson — legacy {summary, sentences[]} shape still works", () => {
-  it("accepts the legacy shape unchanged", () => {
+describe("parseStrictJson — {summary, sentences[]} shape", () => {
+  it("accepts the shape with sentences", () => {
     const raw = JSON.stringify({ summary: "#1 s", sentences: ["#1 hello", "#2 there"] });
     const result = parseStrictJson(raw);
     expect(result.ok).toBe(true);
@@ -72,14 +72,14 @@ describe("parseStrictJson — legacy {summary, sentences[]} shape still works", 
     }
   });
 
-  it("legacy: non-array sentences still rejected", () => {
+  it("with sentences: non-array sentences still rejected", () => {
     const raw = JSON.stringify({ summary: "#1 s", sentences: "nope" });
     const result = parseStrictJson(raw);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.failure.kind).toBe("schema");
   });
 
-  it("legacy: non-string sentence entry still rejected", () => {
+  it("with sentences: non-string sentence entry still rejected", () => {
     const raw = JSON.stringify({ summary: "#1 s", sentences: [{ text: "y" }] });
     const result = parseStrictJson(raw);
     expect(result.ok).toBe(false);
@@ -92,7 +92,7 @@ describe("validateHeadline", () => {
 
   it("accepts {summary, cite} with cite in range", () => {
     const parsed: ParsedNarration = {
-      summary: "Ethan raised the daemon test; Claude answered with a fix",
+      summary: "Nora raised the daemon test; Claude answered with a fix",
       sentences: [],
       cite: "#1, #2",
     };

@@ -43,7 +43,7 @@ function claudeEvent(ts: number, text: string, uuid: string): Event {
     source: "claude",
     type: "user_said",
     payload: { text, uuid },
-    subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+    subjects: [{ id: "nora", kind: "person", role: "actor" }],
   };
 }
 
@@ -290,7 +290,7 @@ describe("reactive narration: processedSessions efficiency cache preserved", () 
 // Test 5 — regression: realistic seed, all legos end up narrated
 // ---------------------------------------------------------------------------
 
-describe("reactive narration: regression on realistic seed", () => {
+describe("reactive narration: realistic seed", () => {
   it("all legos reach state=done with non-empty content", async () => {
     const db = makeDb();
     const t0 = tickStart(BASE_TS);

@@ -8,7 +8,7 @@ import { validateScriptNovelty } from "../../src/narrate/validate";
 // Gershayim normalization
 // ---------------------------------------------------------------------------
 
-describe("parseStrictJson — gershayim normalization (Task 3.2)", () => {
+describe("parseStrictJson — gershayim normalization", () => {
   test("parses ש\"ח without truncation", () => {
     // Without normalization, the ASCII " inside ש"ח terminates the JSON string
     // early and JSON.parse throws. With normalization the ״ is a safe content char.
@@ -46,7 +46,7 @@ describe("parseStrictJson — gershayim normalization (Task 3.2)", () => {
 // validateScriptNovelty
 // ---------------------------------------------------------------------------
 
-describe("validateScriptNovelty (Task 3.1)", () => {
+describe("validateScriptNovelty", () => {
   // --- CATCHES ---
 
   test("catches CJK contamination absent from source", () => {
@@ -100,7 +100,7 @@ describe("validateScriptNovelty (Task 3.1)", () => {
 
   test("pure English summary is always ok", () => {
     const result = validateScriptNovelty(
-      "Ethan reviewed the pull request and approved the deployment.",
+      "Nora reviewed the pull request and approved the deployment.",
       "review event triggered for PR #42",
     );
     expect(result.ok).toBe(true);
@@ -124,8 +124,8 @@ describe("validateScriptNovelty (Task 3.1)", () => {
 
   test("curly quotes and symbols in summary are ignored", () => {
     const result = validateScriptNovelty(
-      "Ethan said “hello” to the team",
-      "Ethan said hello to the team",
+      "Nora said “hello” to the team",
+      "Nora said hello to the team",
     );
     expect(result.ok).toBe(true);
   });
@@ -135,7 +135,7 @@ describe("validateScriptNovelty (Task 3.1)", () => {
 // Repair of unescaped quotes inside the text (repairEnvelopeQuotes)
 // ---------------------------------------------------------------------------
 
-describe("parseStrictJson — English inner-quote repair (FIX-B)", () => {
+describe("parseStrictJson — English inner-quote repair", () => {
   test('recovers full summary when an English key:"value" leaks an unescaped quote', () => {
     // Real prod case: source text pair_state:"half_paired" copied into the summary.
     // The stray " terminates the JSON string early; the repair escapes it so the

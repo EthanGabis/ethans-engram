@@ -47,7 +47,7 @@ function stub(headline: string, sink: string[]): any {
   };
 }
 
-describe("T4 — prior-context across cluster + day boundaries; cluster never the prior", () => {
+describe("prior-context across cluster + day boundaries; cluster never the prior", () => {
   it("each successor's prompt carries the predecessor's headline; a cluster lego between two atoms is never the prior", async () => {
     const db = freshDb();
 

@@ -7,8 +7,8 @@ import { resetConfigCache } from "../../src/config";
 import { renderUserMarkdown, loadUserMarkdown } from "../../src/identity";
 import type { UserIdentity } from "../../src/types";
 
-const BASE_EMAIL = "j.kaminski@enron.com";
-const BASE_NAME = "Vince Kaminski";
+const BASE_EMAIL = "p.marlowe@example.com";
+const BASE_NAME = "Paul Marlowe";
 
 function makeIdentity(overrides: Partial<UserIdentity> = {}): UserIdentity {
   return {
@@ -43,13 +43,13 @@ describe("renderUserMarkdown", () => {
   it("mixed aliases: only email-kind aliases appear in email list", () => {
     const id = makeIdentity({
       aliases: [
-        { kind: "email", value: "work@enron.com", source: "note", ts: 1 },
+        { kind: "email", value: "work@example.com", source: "note", ts: 1 },
         { kind: "email", value: "personal@gmail.com", source: "note", ts: 2 },
         { kind: "name", value: "VK", source: "note", ts: 3 },
       ],
     });
     const result = renderUserMarkdown(id);
-    expect(result).toContain("- work@enron.com");
+    expect(result).toContain("- work@example.com");
     expect(result).toContain("- personal@gmail.com");
     expect(result).not.toContain("- VK");
   });

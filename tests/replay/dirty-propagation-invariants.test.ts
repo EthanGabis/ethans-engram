@@ -50,7 +50,7 @@ function claudeEvent(ts: number, text: string, uuid: string): Event {
     source: "claude",
     type: "user_said",
     payload: { text, uuid },
-    subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+    subjects: [{ id: "nora", kind: "person", role: "actor" }],
   };
 }
 
@@ -77,7 +77,7 @@ function noop() {
 
 describe("dirty propagation invariants", () => {
   it("canary: reuse-persist of a done session does NOT dirty its parent day through session-level propagation", async () => {
-    // Bug B shape: session reuse-persist should not cause a session→day re-dirty.
+    // Session reuse-persist should not cause a session→day re-dirty.
     // A passive event may legitimately re-narrate the day (day has new passive
     // content), but the session itself must not trigger the cascade.
     const db = makeDb();
@@ -96,7 +96,7 @@ describe("dirty propagation invariants", () => {
       end_ts: sessionEnd,
       state: "done",
       stats: { event_count: 4, tick_count: 1 },
-      subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+      subjects: [{ id: "nora", kind: "person", role: "actor" }],
       timeline: "(existing session timeline)",
       content: "prior session content",
       summary: "prior session summary",
@@ -170,7 +170,7 @@ describe("dirty propagation invariants", () => {
     expect(result.days_narrated).toBeLessThanOrEqual(1);
     expect(result.weeks_narrated).toBeLessThanOrEqual(1);
 
-    // Invariant 4: the critical Bug B guard — no session-driven cascade of
+    // Invariant 4: no session-driven cascade of
     // redundant day/week narrations. The grand total across day+week stays <= 2.
     expect(result.days_narrated + result.weeks_narrated).toBeLessThanOrEqual(2);
 
@@ -243,8 +243,8 @@ describe("dirty propagation invariants", () => {
     expect(getLego(db, wCoord)!.state).toBe("done");
   });
 
-  it("reuse-persist of a done day does NOT dirty its week (Bug A shape)", async () => {
-    // Bug A shape: day reuse-persist should not re-dirty the week. A replay
+  it("reuse-persist of a done day does NOT dirty its week", async () => {
+    // Day reuse-persist should not re-dirty the week. A replay
     // with zero cascade triggers must produce zero week re-narrations.
     const db = makeDb();
     const tickAligned = tickStart(BASE_TS);
@@ -262,7 +262,7 @@ describe("dirty propagation invariants", () => {
       end_ts: sessionEnd,
       state: "done",
       stats: { event_count: 4, tick_count: 1 },
-      subjects: [{ id: "ethan", kind: "person", role: "actor" }],
+      subjects: [{ id: "nora", kind: "person", role: "actor" }],
       timeline: "(existing session timeline)",
       content: "prior session content",
       summary: "prior session summary",
