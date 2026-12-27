@@ -1067,6 +1067,8 @@ export function mapRawEventRow(db: Database, r: any): RawEventRow {
 }
 
 export interface GetRawEventsOpts {
+  /** Only the events with these ids. */
+  ids?: number[];
   limit?: number;
   since?: number;
   until?: number;
@@ -1114,6 +1116,10 @@ export function getRawEvents(
   const limit = opts.limit ?? 30;
   const clauses: string[] = [];
   const params: any[] = [];
+  if (opts.ids) {
+    clauses.push(`e.id IN (SELECT value FROM json_each(?))`);
+    params.push(JSON.stringify(opts.ids));
+  }
   if (opts.since !== undefined) {
     clauses.push(`e.ts >= ?`);
     params.push(opts.since);

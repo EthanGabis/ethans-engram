@@ -47,6 +47,14 @@ function childCoord(parentCoord: string, parentGrain: string, child: { coord: st
   return parentGrain === "week" ? (legoCoordToDate(child.coord) ?? child.coord) : `${parentCoord}.${i + 1}`;
 }
 
+/** The ids of the atom's events. Its time window is not enough: a parallel conversation has events
+ *  in the same window. Null for an atom without stored ids. */
+function atomEventIds(db: Database, coord: string): number[] | null {
+  const row = db.query("SELECT stats FROM legos WHERE coord = ?").get(coord) as { stats: string | null } | null;
+  const ids = JSON.parse(row?.stats || "{}").event_ids;
+  return Array.isArray(ids) && ids.length > 0 ? ids : null;
+}
+
 // depth-capped node + text (default 1 = node + immediate children). childCount reported
 // even at the truncation boundary so the client knows a node is navigable before loading.
 function buildTree(db: Database, coord: string, depth = 0, maxDepth = 1): any {
@@ -63,20 +71,24 @@ function buildTree(db: Database, coord: string, depth = 0, maxDepth = 1): any {
   // directly-requested atom (depth 0) — child atoms inside a parent's view stay summaries. Each body
   // is redacted via clean(). Atoms stay leaves (childCount unchanged) — this never enters the tree.
   let events: any[] | undefined, eventsTruncated = false;
+  const eventIds = depth === 0 && node.grain === "atom" ? atomEventIds(db, node.coord) : null;
   if (depth === 0 && node.grain === "atom") {
-    const rows = getRawEventsForDisplay(db, { since: node.start_ts, until: node.end_ts, asc: true, limit: 200 });
+    const which = eventIds ? { ids: eventIds } : { since: node.start_ts, until: node.end_ts };
+    const rows = getRawEventsForDisplay(db, { ...which, asc: true, limit: 200 });
     eventsTruncated = rows.length >= 200;
     events = rows.map((ev) => ({
       id: ev.id, source: ev.source, type: ev.type, ts: ev.ts,
       body: clean(renderOneEvent(ev, {})),
     }));
   }
-  // Compression stat (panel-only, depth-0): total raw payload chars in this node's
-  // time window — the "distilled X → Y chars (×N)" bar. Window is ts>=start AND
+  // Compression stat (panel-only, depth-0): total raw payload chars of the atom's events, or of this
+  // node's time window — the "distilled X → Y chars (×N)" bar. Window is ts>=start AND
   // ts<=end (inclusive end, matching the atom events query — a single-event atom
   // has start_ts === end_ts). Superseded rows excluded when the column exists.
   let rawChars: number | undefined;
-  if (depth === 0) {
+  if (eventIds) {
+    rawChars = (db.query("SELECT COALESCE(SUM(LENGTH(payload)),0) c FROM raw_events WHERE id IN (SELECT value FROM json_each(?)) AND COALESCE(superseded,0)=0").get(JSON.stringify(eventIds)) as { c: number }).c;
+  } else if (depth === 0) {
     try {
       rawChars = (db.query("SELECT COALESCE(SUM(LENGTH(payload)),0) c FROM raw_events WHERE ts >= ? AND ts <= ? AND COALESCE(superseded,0)=0").get(node.start_ts, node.end_ts) as any)?.c ?? 0;
     } catch {
@@ -111,7 +123,7 @@ function skel(db: Database, coord: string, depth = 0, max = 9): any {
   const counts: Record<string, number> = {};
   if (node.grain === "atom") {
     try {
-      const row: any = db.query("SELECT stats FROM legos WHERE grain='atom' AND start_ts=? AND end_ts=? LIMIT 1").get(node.start_ts, node.end_ts);
+      const row: any = db.query("SELECT stats FROM legos WHERE coord = ?").get(node.coord);
       const s = row && JSON.parse(row.stats || "{}").source;
       if (s) counts[s] = 1;
     } catch { /* no stats */ }

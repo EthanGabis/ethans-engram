@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../../src/cli/commands/serve";
-import { openDb } from "../../src/db";
+import { insertEvent, openDb } from "../../src/db";
 
 const dir = mkdtempSync(join(tmpdir(), "engram-serve-"));
 mkdirSync(join(dir, "web"));
@@ -66,6 +66,24 @@ describe("engram serve", () => {
     for (const path of ["/..%2fsecret.txt", "/%2e%2e/secret.txt", "/../secret.txt", "/..%5csecret.txt"]) {
       expect(await (await fetch(base + path)).text()).not.toBe("secret");
     }
+  });
+
+  it("shows only the events of the requested atom, not those of a parallel conversation", async () => {
+    const event = (ts: number, sha: string) =>
+      insertEvent(db, { ts, source: "git", type: "commit_pushed", payload: { sha, repo: "r", message: sha }, subjects: [] }, { cascade: false }).id;
+    const start = 1_780_000_000;
+    const mine = [event(start, "mine-1"), event(start + 60, "mine-2")];
+    event(start + 30, "parallel");
+    db.query(
+      `INSERT INTO legos (coord, grain, state, start_ts, end_ts, stats, subjects, timeline, content, summary, updated_ts)
+       VALUES ('T-parallel', 'atom', 'done', ?, ?, ?, '[]', '', 'text', 'text', ?)`,
+    ).run(start, start + 60, JSON.stringify({ event_ids: mine }), start);
+
+    const res = await fetch(`${base}/api/tree?coord=T-parallel`);
+    const { tree } = (await res.json()) as { tree: { events: { id: number }[]; rawChars: number } };
+    expect(tree.events.map((e) => e.id)).toEqual(mine);
+    const { n } = db.query("SELECT SUM(LENGTH(payload)) AS n FROM raw_events WHERE id IN (?, ?)").get(...mine) as { n: number };
+    expect(tree.rawChars).toBe(n);
   });
 
   it("stops the heartbeat timer when an /events client leaves", async () => {
