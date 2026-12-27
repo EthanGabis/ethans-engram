@@ -17,12 +17,11 @@
 //   - Step 3 fail  → uninstall hook if we installed via settings-fallback.
 //   - Steps 1/2 fail → nothing installed yet; no rollback needed.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { updateConfig, removeConfigKey } from "../../config";
 import { nowSeconds } from "../../clock";
-import { runInstallHook } from "../../cli/commands/install-hook";
+import { isEngramPluginInstalled, runInstallHook } from "../../cli/commands/install-hook";
 import {
   type ConnectOpts,
   type ConnectResult,
@@ -30,63 +29,6 @@ import {
   verifyAdapter,
 } from "../../cli/commands/connect/types";
 import { detectClaude } from "./detect";
-
-// ---------------------------------------------------------------------------
-// Plugin detection — mirrors install-hook.ts:isEngramPluginInstalled. We don't
-// import the internal helper; we inline the check so this connector is
-// decoupled from install-hook's private API.
-// ---------------------------------------------------------------------------
-
-function isPluginInstalled(home: string): boolean {
-  const jsonPath = join(home, ".claude", "plugins", "installed_plugins.json");
-  if (existsSync(jsonPath)) {
-    try {
-      const parsed = JSON.parse(readFileSync(jsonPath, "utf-8"));
-      if (findEngramEntry(parsed)) return true;
-    } catch {
-      // fall through
-    }
-  }
-  const cacheDir = join(home, ".claude", "plugins", "cache");
-  if (existsSync(cacheDir)) {
-    try {
-      for (const mkt of readdirSync(cacheDir)) {
-        const mktDir = join(cacheDir, mkt);
-        if (!isDir(mktDir)) continue;
-        for (const plugin of readdirSync(mktDir)) {
-          if (plugin !== "engram") continue;
-          const pluginDir = join(mktDir, plugin);
-          if (!isDir(pluginDir)) continue;
-          const versions = readdirSync(pluginDir).filter((v) => isDir(join(pluginDir, v)));
-          if (versions.length > 0) return true;
-        }
-      }
-    } catch {
-      // swallow
-    }
-  }
-  return false;
-}
-
-function isDir(p: string): boolean {
-  try {
-    return statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-function findEngramEntry(parsed: unknown): boolean {
-  if (!parsed || typeof parsed !== "object") return false;
-  if (Array.isArray(parsed)) return parsed.some(findEngramEntry);
-  const obj = parsed as Record<string, unknown>;
-  if (typeof obj.name === "string" && obj.name === "engram") return true;
-  for (const [k, v] of Object.entries(obj)) {
-    if (typeof k === "string" && /(^|[@/])engram($|[@/])/i.test(k)) return true;
-    if (findEngramEntry(v)) return true;
-  }
-  return false;
-}
 
 // ---------------------------------------------------------------------------
 // Connect
@@ -114,7 +56,7 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
   if (cfg.sources.claude?.connected === true) {
     // Idempotent: user has connected before.
     actions.push("hook: already connected (config present)");
-  } else if (isPluginInstalled(home)) {
+  } else if (isEngramPluginInstalled(home)) {
     actions.push("hook: plugin-managed");
   } else if (flags.settingsFallback) {
     const hookResult = await runInstallHook({ host: "claude-code", _homeOverride: home });

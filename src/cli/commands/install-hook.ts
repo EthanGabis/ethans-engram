@@ -96,7 +96,7 @@ function detectHost(
   return "unknown";
 }
 
-function isEngramPluginInstalled(homeDir: string): boolean {
+export function isEngramPluginInstalled(homeDir: string): boolean {
   // Primary: installed_plugins.json lists { name: "engram", ... } somewhere.
   const jsonPath = installedPluginsJsonPath(homeDir);
   if (existsSync(jsonPath)) {

@@ -7,7 +7,7 @@ export type { GmailCreds, AuthOpts } from "../../connectors/gmail/auth";
 export { runAuthCalendar } from "../../connectors/calendar/auth";
 export type { CalendarCreds, CalendarAuthOpts } from "../../connectors/calendar/auth";
 
-async function prompt(question: string, defaultVal?: string): Promise<string> {
+export async function prompt(question: string, defaultVal?: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const answer = await rl.question(question);

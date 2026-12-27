@@ -83,10 +83,10 @@ import type { Event } from "../src/types";
 import type { SourceName } from "../src/connectors/types";
 import { connectors, connectorMap } from "../src/connectors/index";
 import { makePrivate } from "../src/private-files";
+import { readLines } from "../src/lines";
 import { drainsAfterNewEvents, orchestratorEnabled } from "../src/orchestrator/mode";
 
 export type { SourceName };
-
 
 
 // ---------------------------------------------------------------------------
@@ -216,25 +216,7 @@ function defaultSpawn(source: SourceName, sinceTs: number, untilTs: number): Spa
     { env: process.env, stdout: "pipe", stderr: "inherit" },
   ) as Subprocess<"ignore", "pipe", "inherit">;
 
-  async function* iterLines(): AsyncGenerator<string> {
-    const reader = proc.stdout.getReader();
-    const decoder = new TextDecoder();
-    let buf = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      let i: number;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        if (line.trim()) yield line;
-      }
-    }
-    if (buf.trim()) yield buf;
-  }
-
-  return { lines: iterLines(), exited: proc.exited };
+  return { lines: readLines(proc.stdout), exited: proc.exited };
 }
 
 // ---------------------------------------------------------------------------
@@ -1118,7 +1100,6 @@ Flags:
     console.error("engram daemon: --full requires an explicit --catchup <N> (refusing to wipe on an auto-catchup).");
     process.exit(1);
   }
-
 
   // --full defaults structured progress NDJSON on (only if unset) so the
   // chronological day-by-day rebuild is watchable via a tail / the web UI.

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 
 import type { EngramConfig } from "../../../config";
+import { readLines } from "../../../lines";
 import type { SourceName, SourceStatus } from "./detectors";
 
 export interface ConnectOpts {
@@ -16,7 +17,7 @@ export interface ConnectOpts {
   /**
    * Test seam: lets a test stub subprocess spawn for the verify step. Mirrors
    * the `_openclawShell` pattern from install-hook.ts. Production leaves this
-   * undefined and the connector spawns `bun scripts/adapters/<src>.ts`.
+   * undefined and the connector spawns `bun src/connectors/<source>/adapter.ts`.
    */
   spawn?: VerifySpawnFn;
 }
@@ -78,25 +79,7 @@ export function defaultVerifySpawn(): VerifySpawnFn {
       { env: process.env, stdout: "pipe", stderr: "inherit" },
     );
 
-    async function* iterLines(): AsyncGenerator<string> {
-      const reader = proc.stdout.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        let i: number;
-        while ((i = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, i);
-          buf = buf.slice(i + 1);
-          if (line.trim()) yield line;
-        }
-      }
-      if (buf.trim()) yield buf;
-    }
-
-    return { lines: iterLines(), exited: proc.exited };
+    return { lines: readLines(proc.stdout), exited: proc.exited };
   };
 }
 

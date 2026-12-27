@@ -6,9 +6,9 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { nowSeconds } from "../../clock";
 import { makePrivate, writePrivateFile } from "../../private-files";
+import { prompt } from "../../cli/commands/auth";
 
 export interface CalendarCreds {
   ical_url: string;
@@ -29,16 +29,6 @@ function calendarCredsPath(): string {
 
 function redactUrl(_url: string): string {
   return "<redacted-ical-url>";
-}
-
-async function prompt(question: string, defaultVal?: string): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = await rl.question(question);
-    return answer.trim() || (defaultVal ?? "");
-  } finally {
-    rl.close();
-  }
 }
 
 export async function runAuthCalendar(

@@ -5,10 +5,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { nowSeconds } from "../../clock";
 import { makePrivate, writePrivateFile } from "../../private-files";
-import { readPasswordHidden } from "../../cli/commands/auth";
+import { prompt, readPasswordHidden } from "../../cli/commands/auth";
 
 export interface GmailCreds {
   user: string;
@@ -27,18 +26,8 @@ export interface AuthOpts {
   passwordPromptFn?: (question: string) => Promise<string>;
 }
 
-function credsPath(): string {
+export function credsPath(): string {
   return process.env.ENGRAM_GMAIL_CREDS ?? join(homedir(), ".engram", "gmail.creds.json");
-}
-
-async function prompt(question: string, defaultVal?: string): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = await rl.question(question);
-    return answer.trim() || (defaultVal ?? "");
-  } finally {
-    rl.close();
-  }
 }
 
 async function smokeTest(creds: GmailCreds): Promise<void> {

@@ -13,7 +13,6 @@
 
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { homedir } from "node:os";
 import { Database } from "bun:sqlite";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
@@ -23,6 +22,7 @@ import { loadConfig } from "../../config";
 import { openDb, defaultDbPath } from "../../db";
 import { getUserIdentity, userEmailSet } from "../../identity";
 import type { Event } from "../../types";
+import { credsPath } from "./auth";
 
 // ---------------------------------------------------------------------------
 // Arg parsing — mirrors git.ts / calendar.ts
@@ -72,10 +72,6 @@ interface GmailCreds {
   app_password: string;
   created_ts: number;
   folder?: string;
-}
-
-function credsPath(): string {
-  return process.env.ENGRAM_GMAIL_CREDS ?? join(homedir(), ".engram", "gmail.creds.json");
 }
 
 function loadCreds(): GmailCreds | null {
