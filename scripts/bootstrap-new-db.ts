@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { Database } from "bun:sqlite";
-import { applyV6Schema } from "../src/orchestrator/schema";
+import { applyOrchestratorSchema } from "../src/orchestrator/schema";
 
 const OLD_DB = process.env.ENGRAM_OLD_DB ?? `${homedir()}/.engram/engram.db`;
 const NEW_DB = process.env.ENGRAM_NEW_DB ?? `${homedir()}/.engram/engram.db.new`;
@@ -76,8 +76,8 @@ async function main(): Promise<void> {
 
   try {
     // 6. Apply the orchestrator schema to the new DB
-    applyV6Schema(newDb);
-    console.log(`  ✓ applied v6 schema`);
+    applyOrchestratorSchema(newDb);
+    console.log(`  ✓ applied orchestrator schema`);
 
     // 7. Count what we expect to copy
     const eventCount = (oldDb.prepare(`SELECT COUNT(*) AS n FROM raw_events`).get() as { n: number }).n;

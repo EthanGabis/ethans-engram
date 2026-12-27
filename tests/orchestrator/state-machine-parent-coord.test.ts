@@ -35,13 +35,13 @@ interface ScenarioResult {
 function runScenario(extraEnv: Record<string, string | undefined> = {}): ScenarioResult {
   const script = [
     `import { Database } from "bun:sqlite";`,
-    `import { applyV6Schema } from "${REPO_ROOT}/src/orchestrator/schema";`,
+    `import { applyOrchestratorSchema } from "${REPO_ROOT}/src/orchestrator/schema";`,
     `import { _resetTZForTest } from "${REPO_ROOT}/src/clock";`,
     `import { onEventInserted } from "${REPO_ROOT}/src/orchestrator/state-machine";`,
     ``,
     `_resetTZForTest();`,
     `const db = new Database(":memory:");`,
-    `applyV6Schema(db);`,
+    `applyOrchestratorSchema(db);`,
     `const ts = ${ANCHOR_TS};`,
     // An active event, which would belong to a session
     `const row = db.prepare("INSERT INTO raw_events (ts, source, type, payload, active) VALUES (?, ?, ?, ?, ?) RETURNING id").get(ts, "claude", "user_said", JSON.stringify({ sessionId: "s1" }), 1);`,

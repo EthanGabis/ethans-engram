@@ -1,14 +1,8 @@
-// The parent_coord column and its partial index legos_by_parent_coord. The V6_SCHEMA and applyV6Schema
-// aliases must give the same schema.
+// The parent_coord column and its partial index legos_by_parent_coord.
 
 import { describe, it, expect } from "bun:test";
 import { Database } from "bun:sqlite";
-import {
-  applyV6Schema,
-  applyV7Schema,
-  V6_SCHEMA,
-  V7_SCHEMA,
-} from "../../src/orchestrator/schema";
+import { applyOrchestratorSchema } from "../../src/orchestrator/schema";
 
 type PragmaColumn = {
   cid: number;
@@ -33,17 +27,10 @@ type PragmaIndexInfoRow = {
   name: string;
 };
 
-type SqliteMasterRow = {
-  type: string;
-  name: string;
-  tbl_name: string;
-  sql: string | null;
-};
-
-describe("V7_SCHEMA — parent_coord column", () => {
+describe("orchestrator schema: parent_coord column", () => {
   it("legos.parent_coord exists with type TEXT", () => {
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
     const cols = db.query(`PRAGMA table_info(legos)`).all() as PragmaColumn[];
     const parentCoord = cols.find((c) => c.name === "parent_coord");
     expect(parentCoord).toBeDefined();
@@ -52,7 +39,7 @@ describe("V7_SCHEMA — parent_coord column", () => {
 
   it("legos.parent_coord is nullable with no default", () => {
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
     const cols = db.query(`PRAGMA table_info(legos)`).all() as PragmaColumn[];
     const parentCoord = cols.find((c) => c.name === "parent_coord")!;
     // notnull=0 means the column is NULLable.
@@ -65,7 +52,7 @@ describe("V7_SCHEMA — parent_coord column", () => {
 
   it("rows can be inserted without specifying parent_coord (defaults to NULL)", () => {
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
     db.exec(`
       INSERT INTO legos (coord, grain, start_ts, end_ts, state, updated_ts)
       VALUES ('A-2026-05-15T18:04:32', 'atom', 0, 0, 'pending', 0)
@@ -78,7 +65,7 @@ describe("V7_SCHEMA — parent_coord column", () => {
 
   it("rows can be inserted with an explicit parent_coord", () => {
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
     db.exec(`
       INSERT INTO legos (coord, grain, start_ts, end_ts, state, parent_coord, updated_ts)
       VALUES ('A-2026-05-15T18:04:32', 'atom', 0, 0, 'pending', 'S-2026-05-15T18:00:00', 0)
@@ -90,10 +77,10 @@ describe("V7_SCHEMA — parent_coord column", () => {
   });
 });
 
-describe("V7_SCHEMA — legos_by_parent_coord index", () => {
+describe("orchestrator schema: legos_by_parent_coord index", () => {
   it("index exists on legos", () => {
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
     const indexes = db
       .query(`PRAGMA index_list(legos)`)
       .all() as PragmaIndexListRow[];
@@ -103,7 +90,7 @@ describe("V7_SCHEMA — legos_by_parent_coord index", () => {
 
   it("index is partial (WHERE parent_coord IS NOT NULL)", () => {
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
     const indexes = db
       .query(`PRAGMA index_list(legos)`)
       .all() as PragmaIndexListRow[];
@@ -122,52 +109,10 @@ describe("V7_SCHEMA — legos_by_parent_coord index", () => {
 
   it("index is keyed on (parent_coord, start_ts) in that order", () => {
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
     const info = db
       .query(`PRAGMA index_info(legos_by_parent_coord)`)
       .all() as PragmaIndexInfoRow[];
     expect(info.map((r) => r.name)).toEqual(["parent_coord", "start_ts"]);
-  });
-});
-
-describe("V6_SCHEMA / applyV6Schema — backward-compat aliases", () => {
-  it("V6_SCHEMA is the same string as V7_SCHEMA (alias re-export)", () => {
-    expect(V6_SCHEMA).toBe(V7_SCHEMA);
-  });
-
-  it("applyV6Schema on a fresh DB does not throw", () => {
-    const db = new Database(":memory:");
-    expect(() => applyV6Schema(db)).not.toThrow();
-  });
-
-  it("applyV6Schema and applyV7Schema produce identical sqlite_master rows", () => {
-    const dbV6 = new Database(":memory:");
-    const dbV7 = new Database(":memory:");
-    applyV6Schema(dbV6);
-    applyV7Schema(dbV7);
-
-    const rowsV6 = dbV6
-      .query(
-        `SELECT type, name, tbl_name, sql FROM sqlite_master
-         WHERE name NOT LIKE 'sqlite_%'
-         ORDER BY type, name`,
-      )
-      .all() as SqliteMasterRow[];
-    const rowsV7 = dbV7
-      .query(
-        `SELECT type, name, tbl_name, sql FROM sqlite_master
-         WHERE name NOT LIKE 'sqlite_%'
-         ORDER BY type, name`,
-      )
-      .all() as SqliteMasterRow[];
-
-    expect(rowsV6).toEqual(rowsV7);
-  });
-
-  it("applyV6Schema yields the parent_coord column (v6 callers transparently get v7)", () => {
-    const db = new Database(":memory:");
-    applyV6Schema(db);
-    const cols = db.query(`PRAGMA table_info(legos)`).all() as PragmaColumn[];
-    expect(cols.map((c) => c.name)).toContain("parent_coord");
   });
 });

@@ -10,7 +10,7 @@ import type { Database } from "bun:sqlite";
 // src/db/schema.sql, because bootstrap copies their rows. `legos` is stricter here: it has CHECK
 // constraints on state and grain.
 
-export const V7_SCHEMA = `
+export const ORCHESTRATOR_SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
@@ -23,8 +23,7 @@ CREATE TABLE IF NOT EXISTS raw_events (
   natural_id      TEXT,
   references_json TEXT,
   active          INTEGER,
-  -- escape-edit tombstone (2026-06-10): 1 = edited away in source; audit-only,
-  -- excluded from narration/display/search (see src/orchestrator/supersede.ts)
+  -- 1 = edited away in the source: kept, but not narrated, shown or searched (supersede.ts)
   superseded      INTEGER
 );
 
@@ -86,12 +85,6 @@ CREATE TABLE IF NOT EXISTS system_state (
 `;
 
 /** Apply the schema. Idempotent. */
-export function applyV7Schema(db: Database): void {
-  db.exec(V7_SCHEMA);
-}
-
-// Aliases for callers that use the older name.
-export const V6_SCHEMA = V7_SCHEMA;
-export function applyV6Schema(db: Database): void {
-  applyV7Schema(db);
+export function applyOrchestratorSchema(db: Database): void {
+  db.exec(ORCHESTRATOR_SCHEMA);
 }

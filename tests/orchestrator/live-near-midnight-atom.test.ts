@@ -23,7 +23,7 @@ function prelude(): string {
     mock.module("${REPO_ROOT}/src/narrate/ollama-json", () => ({ callOllamaForAtom: stubCall, callOllamaForGrain: stubCall }));
 
     import { Database } from "bun:sqlite";
-    import { applyV6Schema } from "${REPO_ROOT}/src/orchestrator/schema";
+    import { applyOrchestratorSchema } from "${REPO_ROOT}/src/orchestrator/schema";
     import { _resetTZForTest, setSimulatedTime } from "${REPO_ROOT}/src/clock";
     import { insertEvent } from "${REPO_ROOT}/src/db/index";
     import { orchestrate } from "${REPO_ROOT}/src/orchestrator/index";
@@ -32,7 +32,7 @@ function prelude(): string {
     process.env.ENGRAM_ORCHESTRATOR = "1";
     _resetTZForTest();
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
 
     // One claude session 's1'. agent_said (NOT user_said — user_said is a
     // freshStartType that always splits the atom; agent_said extends it).

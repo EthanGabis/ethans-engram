@@ -58,7 +58,7 @@ function runScenario(): ScenarioResult {
   // bun runtime + can be passed via `bun -e` with deterministic env.
   const script = `
     import { Database } from "bun:sqlite";
-    import { applyV6Schema } from "${REPO_ROOT}/src/orchestrator/schema";
+    import { applyOrchestratorSchema } from "${REPO_ROOT}/src/orchestrator/schema";
     import { _resetTZForTest } from "${REPO_ROOT}/src/clock";
     import { orchestrate } from "${REPO_ROOT}/src/orchestrator/index";
     import { serializeCoord } from "${REPO_ROOT}/src/orchestrator/coord";
@@ -66,7 +66,7 @@ function runScenario(): ScenarioResult {
 
     _resetTZForTest();
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
 
     const DAY_COORD = ${JSON.stringify(DAY_COORD)};
     const DAY_START = ${DAY_START};

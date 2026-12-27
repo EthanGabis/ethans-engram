@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
-import { applyV6Schema } from "../../src/orchestrator/schema";
+import { applyOrchestratorSchema } from "../../src/orchestrator/schema";
 import { insertEvent } from "../../src/db/index";
 import { orchestratorReplay } from "../../scripts/daemon";
 import { _resetTZForTest, setSimulatedTime, clearSimulatedTime } from "../../src/clock";
@@ -20,7 +20,7 @@ let savedStubAllFlag: string | undefined;
 
 beforeEach(() => {
   db = new Database(":memory:");
-  applyV6Schema(db);
+  applyOrchestratorSchema(db);
   savedFlag = process.env.ENGRAM_ORCHESTRATOR;
   savedStubAllFlag = process.env.ENGRAM_ORCHESTRATOR_STUB_ALL;
   // Both gates must be on: insertEvent uses ENGRAM_ORCHESTRATOR; orchestrator

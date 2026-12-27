@@ -56,7 +56,7 @@ function runScenario(): ScenarioResult {
     import { tmpdir } from "node:os";
     import { join } from "node:path";
     import * as http from "node:http";
-    import { applyV7Schema } from "${REPO_ROOT}/src/orchestrator/schema";
+    import { applyOrchestratorSchema } from "${REPO_ROOT}/src/orchestrator/schema";
     import { _resetTZForTest } from "${REPO_ROOT}/src/clock";
     import { _resetConfigCacheForTest } from "${REPO_ROOT}/src/config";
     import { serializeCoord } from "${REPO_ROOT}/src/orchestrator/coord";
@@ -153,7 +153,7 @@ function runScenario(): ScenarioResult {
 
     _resetTZForTest();
     const db = new Database(":memory:");
-    applyV7Schema(db);
+    applyOrchestratorSchema(db);
 
     const DAY_COORD = ${JSON.stringify(DAY_COORD)};
     const DAY_START = ${DAY_START};

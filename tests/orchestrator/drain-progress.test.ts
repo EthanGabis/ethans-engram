@@ -23,7 +23,7 @@ function prelude(): string {
     mock.module("${REPO_ROOT}/src/narrate/ollama-json", () => ({ callOllamaForAtom: stubCall, callOllamaForGrain: stubCall }));
 
     import { Database } from "bun:sqlite";
-    import { applyV6Schema } from "${REPO_ROOT}/src/orchestrator/schema";
+    import { applyOrchestratorSchema } from "${REPO_ROOT}/src/orchestrator/schema";
     import { _resetTZForTest, setSimulatedTime } from "${REPO_ROOT}/src/clock";
     import { insertEvent } from "${REPO_ROOT}/src/db/index";
     import { orchestrate } from "${REPO_ROOT}/src/orchestrator/index";
@@ -32,7 +32,7 @@ function prelude(): string {
     process.env.ENGRAM_ORCHESTRATOR = "1";
     _resetTZForTest();
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
     function ev(ts) { return insertEvent(db, { ts, source: "claude", type: "agent_said", payload: { sessionId: "s1", text: "t" }, subjects: [{ id: "nora", kind: "person", role: "actor" }] }); }
     const progress = [];
     async function runCatchup(asOf) {

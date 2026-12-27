@@ -3,7 +3,7 @@ import { existsSync, unlinkSync, writeFileSync, mkdtempSync, rmSync, mkdirSync }
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Database } from "bun:sqlite";
-import { applyV6Schema, V6_SCHEMA } from "../../src/orchestrator/schema";
+import { applyOrchestratorSchema, ORCHESTRATOR_SCHEMA } from "../../src/orchestrator/schema";
 
 let tmpDir: string;
 let oldDbPath: string;
@@ -28,7 +28,7 @@ function seedOldDb(): void {
   // An old DB with some events, subjects and system_state. The current schema has every column that
   // bootstrap copies.
   const db = new Database(oldDbPath);
-  applyV6Schema(db);
+  applyOrchestratorSchema(db);
   db.exec(`
     INSERT INTO raw_events (ts, source, type, payload) VALUES
       (100, 'claude', 'user_said', '{"sessionId":"s1"}'),
@@ -44,10 +44,10 @@ function seedOldDb(): void {
   db.close();
 }
 
-describe("V6_SCHEMA + applyV6Schema", () => {
-  it("creates legos table with all v6 columns", () => {
+describe("applyOrchestratorSchema", () => {
+  it("creates legos table with the orchestrator columns", () => {
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
     const cols = db.query(`PRAGMA table_info(legos)`).all() as Array<{ name: string }>;
     const names = cols.map((c) => c.name);
     expect(names).toContain("coord");
@@ -56,9 +56,9 @@ describe("V6_SCHEMA + applyV6Schema", () => {
     expect(names).toContain("scope_key");
   });
 
-  it("creates v6 partial indexes", () => {
+  it("creates the partial indexes", () => {
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
     const idx = db.query(`SELECT name FROM sqlite_master WHERE type='index'`).all() as Array<{ name: string }>;
     const idxNames = idx.map((i) => i.name);
     expect(idxNames).toContain("legos_pending_atom_by_close");
@@ -69,7 +69,7 @@ describe("V6_SCHEMA + applyV6Schema", () => {
 
   it("CHECK constraint rejects invalid state values", () => {
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
     expect(() =>
       db.exec(`INSERT INTO legos (coord, grain, start_ts, end_ts, state, updated_ts) VALUES ('A-x', 'atom', 0, 0, 'INVALID', 0)`)
     ).toThrow();
@@ -77,7 +77,7 @@ describe("V6_SCHEMA + applyV6Schema", () => {
 
   it("CHECK constraint rejects invalid grain values", () => {
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
     expect(() =>
       db.exec(`INSERT INTO legos (coord, grain, start_ts, end_ts, state, updated_ts) VALUES ('X-x', 'INVALID', 0, 0, 'pending', 0)`)
     ).toThrow();
@@ -85,8 +85,8 @@ describe("V6_SCHEMA + applyV6Schema", () => {
 
   it("is idempotent — second call doesn't error", () => {
     const db = new Database(":memory:");
-    applyV6Schema(db);
-    expect(() => applyV6Schema(db)).not.toThrow();
+    applyOrchestratorSchema(db);
+    expect(() => applyOrchestratorSchema(db)).not.toThrow();
   });
 });
 
@@ -171,12 +171,12 @@ describe("bootstrap script — integration", () => {
   });
 });
 
-describe("V6_SCHEMA — sanity", () => {
-  it("V6_SCHEMA contains the expected tables", () => {
-    expect(V6_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS raw_events");
-    expect(V6_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS event_subjects");
-    expect(V6_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS legos");
-    expect(V6_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS lego_subjects");
-    expect(V6_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS system_state");
+describe("ORCHESTRATOR_SCHEMA", () => {
+  it("contains the expected tables", () => {
+    expect(ORCHESTRATOR_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS raw_events");
+    expect(ORCHESTRATOR_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS event_subjects");
+    expect(ORCHESTRATOR_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS legos");
+    expect(ORCHESTRATOR_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS lego_subjects");
+    expect(ORCHESTRATOR_SCHEMA).toContain("CREATE TABLE IF NOT EXISTS system_state");
   });
 });

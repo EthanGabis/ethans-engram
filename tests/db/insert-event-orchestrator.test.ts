@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
-import { applyV6Schema } from "../../src/orchestrator/schema";
+import { applyOrchestratorSchema } from "../../src/orchestrator/schema";
 import { insertEvent } from "../../src/db/index";
 import { _resetTZForTest } from "../../src/clock";
 import type { Event } from "../../src/types";
@@ -21,7 +21,7 @@ let savedFlag: string | undefined;
 
 beforeEach(() => {
   db = new Database(":memory:");
-  applyV6Schema(db);
+  applyOrchestratorSchema(db);
   savedFlag = process.env.ENGRAM_ORCHESTRATOR;
 });
 

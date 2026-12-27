@@ -43,7 +43,7 @@ async function runScenario(): Promise<ScenarioResult> {
   const script = `
     import { Database } from "bun:sqlite";
     import { createServer } from "node:http";
-    import { applyV6Schema } from "${REPO_ROOT}/src/orchestrator/schema";
+    import { applyOrchestratorSchema } from "${REPO_ROOT}/src/orchestrator/schema";
     import { _resetTZForTest } from "${REPO_ROOT}/src/clock";
     import { createNarratorWrapper } from "${REPO_ROOT}/src/orchestrator/narrator-wrapper";
     import { getLegoByCoord } from "${REPO_ROOT}/src/orchestrator/lego";
@@ -92,7 +92,7 @@ async function runScenario(): Promise<ScenarioResult> {
     await new Promise((resolve) => server.listen(${port}, "127.0.0.1", resolve));
 
     const db = new Database(":memory:");
-    applyV6Schema(db);
+    applyOrchestratorSchema(db);
 
     const DAY_COORD = ${JSON.stringify(DAY_COORD)};
     const DAY_START = ${DAY_START};
