@@ -398,7 +398,7 @@ export function optDayRoot(atoms: AtomInput[], memo: DPMemo): OptResult {
 
 // ─── depth ──────────────────────────────────────────────────────────────
 //
-// `depthFromLeaves` — depth counted from the leaves:
+// `depthFromLeaves`: depth counted from the leaves:
 //   - leaf of size 1 → 0
 //   - leaf of size ≥ 2 → 1 (`optDayRoot` does not produce it)
 //   - internal without children → 1

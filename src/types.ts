@@ -93,7 +93,7 @@ export interface UserIdentity {
 // Atoms
 // ---------------------------------------------------------------------------
 
-/** A closed atom — output of the grouper. Pure data. */
+/** A closed atom: output of the grouper. Pure data. */
 export interface Atom {
   coord: string;                       // 'A-<first_event_id>'
   source: string;

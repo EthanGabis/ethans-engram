@@ -1,4 +1,4 @@
-// src/heatfind/select.ts — which rows to show. There is no significance cutoff: show the warm nodes ranked by
+// src/heatfind/select.ts: which rows to show. There is no significance cutoff: show the warm nodes ranked by
 // heat, and report "nothing found" only when all are cold. All are cold when the lowest p is not at least ten times
 // below the median of the same query. The median is always near 1.0, because most nodes have nothing to do with
 // one query.

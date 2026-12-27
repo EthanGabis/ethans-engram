@@ -82,7 +82,7 @@ export async function connect(opts: ConnectOpts): Promise<ConnectResult> {
     };
   }
 
-  // Step 4 — no verify, because there is no adapter
+  // Step 4: no verify, because there is no adapter
   actions.push("verified: plugin-only (no adapter yet)");
 
   await updateConfig("sources.codex.connected", true);

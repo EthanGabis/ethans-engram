@@ -328,7 +328,7 @@ export function renderFind(db: Database, query: string, limit?: number, window?:
 }
 
 // ---------------------------------------------------------------------------
-// renderFindOrHeat — chooses between the two searches of `engram find`
+// renderFindOrHeat: chooses between the two searches of `engram find`
 // ---------------------------------------------------------------------------
 // Uses the meaning-based heatfind when the vector index exists and Ollama answers, and the
 // keyword search `renderFind` otherwise. `heatfindIndexed(db)` is a cheap synchronous count, so

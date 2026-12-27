@@ -40,7 +40,7 @@ export function serializeCoord(grain: Grain, startTs: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// serializeClusterCoord — `S-<startMinute>-<atomSetFingerprint>`.
+// serializeClusterCoord: `S-<startMinute>-<atomSetFingerprint>`.
 // A cluster and its first inner cluster start with the same atom, so the minute alone gives both
 // the same coord, and the upsert by coord would then overwrite one with the other. A parent's set
 // of atoms always contains more than each child's, so the fingerprints differ. The minute keeps

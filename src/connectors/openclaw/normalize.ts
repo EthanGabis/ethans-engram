@@ -214,7 +214,7 @@ export function normalize(entries: OpenClawEntry[], opts: NormalizeOptions): Eve
     } else if (role === "assistant") {
       type = "agent_said";
     } else {
-      // toolResult, etc. — skip
+      // toolResult, etc.: skip
       continue;
     }
 

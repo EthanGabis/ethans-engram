@@ -75,8 +75,7 @@ export function createPending(db: Database, args: CreatePendingArgs): void {
 // the state precondition didn't hold).
 // ---------------------------------------------------------------------------
 
-/** pending → dirty (window-closure path) OR done → dirty (manual retry path).
- *  Used by closeReadyWindows internally and by `engram retry <coord>` CLI.
+/** pending → dirty (window-closure path) OR done → dirty.
  *  Does NOT flip `failed` — those require explicit retry-count reset.
  *  See markLegoDirtyByCoord (state-machine.ts) for the done-only variant
  *  used by retroactivelyActivateThread + propagateUpward. */

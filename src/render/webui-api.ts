@@ -82,7 +82,7 @@ function buildTree(db: Database, coord: string, depth = 0, maxDepth = 1): any {
     }));
   }
   // Compression stat (panel-only, depth-0): total raw payload chars of the atom's events, or of this
-  // node's time window — the "distilled X → Y chars (×N)" bar. Window is ts>=start AND
+  // node's time window, the "distilled X → Y chars (×N)" bar. Window is ts>=start AND
   // ts<=end (inclusive end, matching the atom events query — a single-event atom
   // has start_ts === end_ts). Superseded rows excluded when the column exists.
   let rawChars: number | undefined;

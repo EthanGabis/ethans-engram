@@ -71,7 +71,7 @@ function parseIcalDuration(s: string): number {
   return ms > 0 ? ms : NaN;
 }
 
-// RFC 5545 fallback chain — ev.end → ev.duration → startTs + 1h.
+// RFC 5545 fallback chain: ev.end → ev.duration → startTs + 1h.
 // node-ical sets ev.end = ev.start when DTEND is absent, so require end > start.
 function eventEndTs(ev: any, startTs: number): number {
   if (ev.end) {
@@ -87,7 +87,7 @@ function eventEndTs(ev: any, startTs: number): number {
   return startTs + 3600;
 }
 
-// Cap for RRULE expansion — memory-safety for long-running recurring events on cold start.
+// Cap for RRULE expansion: memory-safety for long-running recurring events on cold start.
 // Without this, a daily event since 2020 with sinceTs=0 expands ~2000+ instances into RAM.
 const CAP_DAYS = 400;
 
@@ -118,13 +118,13 @@ export function parseIcal(
     const subjects: Subject[] = attendees.map((id) => ({ id, kind: "person", role: "participant" }));
 
     if (ev.rrule) {
-      // Cap lower bound to 400 days ago — prevents OOM on cold start (sinceTs=0)
+      // Cap lower bound to 400 days ago to prevent OOM on cold start (sinceTs=0)
       // with long-running recurring events expanding back to 1970.
       const floorTs = Math.max(sinceTs, Math.floor(Date.now() / 1000) - CAP_DAYS * 86400);
       const winStart = new Date(floorTs * 1000);
       const winEnd = new Date(untilTs * 1000);
 
-      // Build EXDATE set — node-ical does NOT honor EXDATE in rrule.between()
+      // Build EXDATE set. node-ical does NOT honor EXDATE in rrule.between()
       const exdateMs = new Set<number>();
       if (ev.exdate) {
         for (const key of Object.keys(ev.exdate)) {

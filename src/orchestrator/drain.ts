@@ -239,7 +239,7 @@ export async function drainDirty(
 }
 
 // ---------------------------------------------------------------------------
-// applyOutcome — success, retry, failure and abandoned handling, shared by both loops.
+// applyOutcome: success, retry, failure and abandoned handling, shared by both loops.
 // Updates `result`, marks the parent dirty on success, and reports day_done for a day.
 // ---------------------------------------------------------------------------
 

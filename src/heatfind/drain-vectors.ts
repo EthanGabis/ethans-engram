@@ -1,4 +1,4 @@
-// src/heatfind/drain-vectors.ts — keeps the heatfind index up to date without a full rebuild.
+// src/heatfind/drain-vectors.ts: keeps the heatfind index up to date without a full rebuild.
 //
 // Each call embeds only the legos whose vector is missing or stale (staleOrMissing, a scan that does not depend
 // on which code wrote the lego). For each such node it:

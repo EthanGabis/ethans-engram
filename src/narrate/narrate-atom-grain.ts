@@ -109,9 +109,9 @@ export async function narrateAtomGrain(
   const baseUserPrompt = buildAtomUserPrompt({ user: opts.user, items, context });
 
   // The body does not depend on the model. Build it once from the rendered items:
-  //   1. unescapeCiteRefs — turn `‹ref-A›` back into the `#N` that was in the source text.
-  //   2. stripCiteMarkers — remove the leading `#N ` markers.
-  //   3. sanitizeNarration — correct Cyrillic letters that look like Hebrew ones.
+  //   1. unescapeCiteRefs: turn `‹ref-A›` back into the `#N` that was in the source text.
+  //   2. stripCiteMarkers: remove the leading `#N ` markers.
+  //   3. sanitizeNarration: correct Cyrillic letters that look like Hebrew ones.
   const renderedBody = stripCiteMarkers(unescapeCiteRefs(items, citeRefMap));
   const body = sanitizeNarration(renderedBody, []).summary;
 

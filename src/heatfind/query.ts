@@ -116,7 +116,7 @@ export type RenderOpts = {
   source?: string;
 };
 
-// ── computeHeat — the shared scoring ──
+// ── computeHeat: the shared scoring ──
 // Everything before selection and rendering: load the vectors, embed the query, score every node
 // (min-p over chunks, optional rerank) and collect the word matches. `find` and `map` both use it, so
 // they score the same way.

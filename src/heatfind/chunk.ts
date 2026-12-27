@@ -1,4 +1,4 @@
-// src/heatfind/chunk.ts — splits a long atom's content into chunks of limited size for embedding.
+// src/heatfind/chunk.ts: splits a long atom's content into chunks of limited size for embedding.
 //
 // One vector for a long text averages its topics, and a length cap would drop the end of the text. Each
 // chunk gets its own vector instead. Walk forward up to MAX, then back to the nearest seam (a sentence end,

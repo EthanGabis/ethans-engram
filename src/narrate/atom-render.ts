@@ -183,7 +183,7 @@ function renderClaude(e: Event, ctx: AtomRenderContext): string {
 // a legitimate content number (status code 200, PR #42, etc.).
 const SECURITY_SENDER_RE = /noreply|no-reply|no_reply|account-security|notifications-/i;
 
-// Standalone 4-8 digit token in the snippet — the typical shape of a one-time code.
+// Standalone 4-8 digit token in the snippet, the typical shape of a one-time code.
 // Anchored by word boundaries so it doesn't match within longer numbers like
 // account IDs. Only applied when sender matches SECURITY_SENDER_RE.
 const OTP_DIGIT_RE = /\b\d{4,8}\b/g;
