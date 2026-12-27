@@ -31,16 +31,11 @@ The demo uses ten fictional people from Microsoft's [RHELM](https://arxiv.org/ab
 
 ```mermaid
 flowchart LR
-  S["Claude Code · OpenClaw<br/>git · Gmail · Calendar"] -->|connectors| E[("raw events<br/>SQLite")]
-  E -->|"per-source rules"| A[atoms]
-  A -->|"time-gap clustering"| C[clusters]
-  C --> D[days]
-  D --> W[weeks]
-  L["local model<br/>Ollama"] -.->|"writes each summary"| A & C & D & W
-  A & D & W --> R["engram CLI<br/>briefing · read · find · map"]
-  R --> G["your AI agent"]
-  G -->|"notes that link memories"| N[("notes")]
-  N -->|"shown at each linked place"| R
+  S["Claude Code · OpenClaw<br/>git · Gmail · Calendar"] --> E[("raw events<br/>SQLite")]
+  E -->|"cut by rules"| T["memory tree<br/>atoms → clusters<br/>→ days → weeks"]
+  L["local model<br/>Ollama"] -.->|"writes the summaries"| T
+  T -->|"briefing · heat map<br/>original records"| G["your AI agent"]
+  G -->|"notes that link memories"| T
 ```
 
 **1. Events become atoms.** A small rule table cuts each source into units that make sense on their own: a stretch of one chat, an email thread burst, one commit. Rules, not a model, decide the boundaries, so they are testable ([`atom-rules.ts`](src/grouper/atom-rules.ts)).
