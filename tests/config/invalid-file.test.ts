@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadConfig, updateConfig, removeConfigKey, _resetConfigCacheForTest } from "../../src/config";
-import { getRawEvents, insertEvent, openDb } from "../../src/db";
+import { getRawEvents, insertEvent, openDb, searchRawEvents } from "../../src/db";
 import { affectsNarration, invalidateFilterRuleCache } from "../../src/events/predicates";
 
 const RULES = `"filter_rules": [{ "source": "gmail", "action": "hide", "match": { "kind": "sender_email", "value": "secret@example.com" } }]`;
@@ -53,11 +53,12 @@ describe("a config file that is not valid JSON", () => {
     const db = openDb(":memory:");
     const hidden = {
       ts: 1_780_000_000, source: "gmail", type: "email_received",
-      payload: { sender: "secret@example.com", subject: "s", message_id: "m1" }, subjects: [],
+      payload: { sender: "secret@example.com", subject: "budget", message_id: "m1" }, subjects: [],
     } as const;
     use(`{ ${RULES} }`);
     insertEvent(db, hidden as any);
     expect(getRawEvents(db)).toHaveLength(0);
+    expect(searchRawEvents(db, "budget")).toHaveLength(0);
     expect(affectsNarration(hidden as any)).toBe(false);
 
     use(BROKEN);

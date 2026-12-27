@@ -698,9 +698,9 @@ export function searchRawEvents(
   const safeQuery = sanitizeFtsQuery(query);
   const clauses = [
     "raw_events_fts MATCH ?",
-    // exclude tombstoned (escape-edit superseded) events — their FTS mirror
-    // rows survive the tombstone (no UPDATE trigger), so filter by id here.
-    "id NOT IN (SELECT id FROM raw_events WHERE superseded = 1)",
+    // The index keeps superseded events and events that the user hides, so both are left out here.
+    `EXISTS (SELECT 1 FROM raw_events e WHERE e.id = raw_events_fts.id
+       AND COALESCE(e.superseded, 0) = 0 AND ${resolveConfigFilterSql()})`,
   ];
   const args: (string | number)[] = [safeQuery];
   if (opts.source) {
