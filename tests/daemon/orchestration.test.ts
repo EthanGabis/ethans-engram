@@ -3,6 +3,7 @@
 
 import { describe, it, expect, afterEach } from "bun:test";
 import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { openDb, getLastPollTs } from "../../src/db";
@@ -619,30 +620,72 @@ describe("runDaemon — NDJSON parse tolerance", () => {
     expect(getLastPollTs(db, "git")).not.toBeNull();
   });
 
-  it("keeps the watermark when an event could not be stored, and stores the others", async () => {
-    const db = makeDb();
-    db.run(`CREATE TRIGGER reject_one BEFORE INSERT ON raw_events WHEN new.payload LIKE '%"locked"%'
-            BEGIN SELECT RAISE(ABORT, 'database is locked'); END`);
-    const commit = (sha: string, ts: number) =>
-      JSON.stringify({ ts, source: "git", type: "commit_pushed", payload: { sha, repo: "r" }, subjects: [] });
-    const errors: string[] = [];
+  const commit = (sha: string, ts: number, extra: object = {}) =>
+    JSON.stringify({ ts, source: "git", type: "commit_pushed", payload: { sha, repo: "r" }, subjects: [], ...extra });
 
+  async function poll(db: Database, spawnFn: SpawnFn, errors: string[]) {
     const results = await runDaemon({
       db,
       config: gitOnlyConfig(),
       pollIntervalSec: 300,
       maxTicks: 1,
-      spawnFn: () => cannedAdapter([commit("locked", 1_780_000_000), commit("good", 1_780_000_100)], 0),
+      spawnFn,
       replayFn: async () => zeroReplay(),
       isTty: false,
       log: () => {},
       logErr: (m) => errors.push(m),
       sleep: async () => {},
     });
+    return results[0]!.adapters.git;
+  }
 
-    expect(results[0]!.adapters.git).toBe(1);
+  it("keeps the watermark when the database is locked, and stores the event on the next poll", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "engram-locked-")), "engram.db");
+    const db = openDb(path);
+    db.run("PRAGMA busy_timeout = 0");
+    const other = new Database(path);
+    const errors: string[] = [];
+    const lines = [commit("first", 1_780_000_000), commit("second", 1_780_000_100)];
+
+    const stored = await poll(db, () => ({
+      ...cannedAdapter([], 0),
+      lines: (async function* () {
+        other.run("BEGIN IMMEDIATE");
+        yield lines[0]!;
+        other.run("ROLLBACK");
+        yield lines[1]!;
+      })(),
+    }), errors);
+    expect(stored).toBe(1);
     expect(getLastPollTs(db, "git")).toBeNull();
     expect(errors.join("\n")).toContain("database is locked");
+
+    await poll(db, () => cannedAdapter(lines, 0), errors);
+    expect(getLastPollTs(db, "git")).not.toBeNull();
+    expect((db.query("SELECT COUNT(*) AS n FROM raw_events").get() as { n: number }).n).toBe(2);
+    other.close();
+    db.close();
+  });
+
+  it.each([
+    ["breaks a constraint", { payload: { sha: "rejected", repo: "r" } }, "never store this"],
+    ["has a value that SQLite cannot bind", { source: { name: "git" } }, "Binding expected"],
+    ["has a time that is not a number", { ts: "yesterday" }, "date value"],
+  ])("logs and skips an event that %s, and advances the watermark", async (_name, extra, message) => {
+    const db = makeDb();
+    db.run(`CREATE TRIGGER reject_one BEFORE INSERT ON raw_events WHEN new.payload LIKE '%"rejected"%'
+            BEGIN SELECT RAISE(ABORT, 'never store this'); END`);
+    const errors: string[] = [];
+
+    const stored = await poll(
+      db,
+      () => cannedAdapter([commit("bad", 1_780_000_000, extra), commit("good", 1_780_000_100)], 0),
+      errors,
+    );
+
+    expect(stored).toBe(1);
+    expect(getLastPollTs(db, "git")).not.toBeNull();
+    expect(errors.join("\n")).toContain(message);
   });
 });
 

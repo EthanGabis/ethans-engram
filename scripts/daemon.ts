@@ -398,6 +398,14 @@ async function catchupReplay(db: Database, untilTs: number, sinceTs?: number): P
 // clean exit advances the watermark. On failure leaves the watermark alone.
 // ---------------------------------------------------------------------------
 
+/** True when the fault is in the event itself, so a new attempt would fail too. All other errors
+ *  (locked, disk full, I/O, a config file that cannot be read) can pass. */
+function isPermanentStoreError(err: unknown): boolean {
+  if (err instanceof TypeError || err instanceof RangeError) return true;
+  const code = String((err as { code?: unknown } | null)?.code ?? "");
+  return /^SQLITE_(CONSTRAINT|MISMATCH|TOOBIG)/.test(code);
+}
+
 async function runAdapter(
   db: Database,
   source: SourceName,
@@ -454,8 +462,13 @@ async function runAdapter(
         }
         events += 1;
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (isPermanentStoreError(err)) {
+          logErr(`daemon: ${source}: event skipped, it cannot be stored: ${msg}`);
+          continue;
+        }
         notStored += 1;
-        storeError = err instanceof Error ? err.message : String(err);
+        storeError = msg;
       }
     }
     const code = await adapter.exited;
