@@ -618,6 +618,32 @@ describe("runDaemon — NDJSON parse tolerance", () => {
     expect(results[0]!.adapters.git).toBe(2);
     expect(getLastPollTs(db, "git")).not.toBeNull();
   });
+
+  it("keeps the watermark when an event could not be stored, and stores the others", async () => {
+    const db = makeDb();
+    db.run(`CREATE TRIGGER reject_one BEFORE INSERT ON raw_events WHEN new.payload LIKE '%"locked"%'
+            BEGIN SELECT RAISE(ABORT, 'database is locked'); END`);
+    const commit = (sha: string, ts: number) =>
+      JSON.stringify({ ts, source: "git", type: "commit_pushed", payload: { sha, repo: "r" }, subjects: [] });
+    const errors: string[] = [];
+
+    const results = await runDaemon({
+      db,
+      config: gitOnlyConfig(),
+      pollIntervalSec: 300,
+      maxTicks: 1,
+      spawnFn: () => cannedAdapter([commit("locked", 1_780_000_000), commit("good", 1_780_000_100)], 0),
+      replayFn: async () => zeroReplay(),
+      isTty: false,
+      log: () => {},
+      logErr: (m) => errors.push(m),
+      sleep: async () => {},
+    });
+
+    expect(results[0]!.adapters.git).toBe(1);
+    expect(getLastPollTs(db, "git")).toBeNull();
+    expect(errors.join("\n")).toContain("database is locked");
+  });
 });
 
 // ---------------------------------------------------------------------------

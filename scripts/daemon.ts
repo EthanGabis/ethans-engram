@@ -409,13 +409,23 @@ async function runAdapter(
   const adapter = spawnFn(source, sinceTs, untilTs);
 
   let events = 0;
+  let notStored = 0;
+  let storeError = "";
   // Accept _meta:superseded only from connectors with emitsSuperseded (claude): the signal hides events
   // and rebuilds atoms.
   const honorsSupersede = connectorMap[source]?.emitsSuperseded === true;
   try {
     for await (const line of adapter.lines) {
+      let parsed: any;
       try {
-        const parsed = JSON.parse(line);
+        parsed = JSON.parse(line);
+      } catch (err) {
+        // An adapter can print a line that is not an event. Skip it.
+        const msg = err instanceof Error ? err.message : String(err);
+        logErr(`daemon: ${source}: bad NDJSON line: ${msg.slice(0, 80)}`);
+        continue;
+      }
+      try {
         if (parsed && parsed._meta === "superseded") {
           // The adapter reports transcript lines that were edited away. Tombstone the copies that are
           // already stored and remake their atoms. Every poll reports the same uuids again; rows that
@@ -433,7 +443,7 @@ async function runAdapter(
           continue;
         }
         const evt = parsed as Event;
-        if (!evt.ts || !evt.source || !evt.type) continue;
+        if (!evt?.ts || !evt.source || !evt.type) continue;
         if (!Array.isArray(evt.subjects)) evt.subjects = [];
         if (!evt.payload) evt.payload = {};
         insertEvent(db, evt);
@@ -444,12 +454,16 @@ async function runAdapter(
         }
         events += 1;
       } catch (err) {
-        // Tolerate garbage lines — adapters occasionally emit info text.
-        const msg = err instanceof Error ? err.message : String(err);
-        logErr(`daemon: ${source}: bad NDJSON line: ${msg.slice(0, 80)}`);
+        notStored += 1;
+        storeError = err instanceof Error ? err.message : String(err);
       }
     }
     const code = await adapter.exited;
+    // Without the watermark the next poll fetches the same window again. Events that are already
+    // stored are skipped, so only the missing ones are added.
+    if (notStored > 0) {
+      return { source, events, ok: false, error: `${notStored} event(s) not stored: ${storeError}` };
+    }
     if (code === 0) {
       setLastPollTs(db, source, untilTs);
       return { source, events, ok: true };

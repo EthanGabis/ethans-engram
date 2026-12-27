@@ -167,6 +167,25 @@ describe("gmail IMAP adapter — happy path", () => {
   });
 });
 
+describe("gmail IMAP adapter — failed search", () => {
+  // ImapFlow returns false when the server rejects the search or the connection ends. An empty
+  // result is [].
+  test.each([
+    ["returns false", async () => false as const],
+    ["throws", async () => { throw new Error("connection lost"); }],
+  ])("is an error when the search %s", async (_name, search) => {
+    const home = mkdtempSync(join(tmpdir(), "engram-test-"));
+    process.env.ENGRAM_GMAIL_CREDS = makeCredsFile(home);
+    try {
+      const makeImapClient: ImapClientFactory = (config) => ({ ...makeMockImapFactory()(config), search });
+      await expect(runGmailAdapter({ argv: [], makeImapClient })).rejects.toThrow("search failed");
+    } finally {
+      delete process.env.ENGRAM_GMAIL_CREDS;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("gmail IMAP adapter — missing creds", () => {
   let tmpHome: string;
 

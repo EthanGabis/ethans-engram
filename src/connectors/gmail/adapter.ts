@@ -250,14 +250,11 @@ async function collectImapEvents(
     try {
       uids = await client.search(searchCriteria, { uid: true });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`gmail adapter: search failed: ${msg}\n`);
-      return out;
+      throw new Error(`search failed: ${err instanceof Error ? err.message : String(err)}`);
     }
-
-    if (!uids || uids.length === 0) {
-      return out;
-    }
+    // An empty result here would make the daemon move the watermark past mail it never saw.
+    if (!uids) throw new Error("search failed");
+    if (uids.length === 0) return out;
 
     // Known limitation: client.fetch() returns messages in UID order, not date order. When a sent
     // and a received message of the same thread arrive in one fetch and the sent one has the lower
