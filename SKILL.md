@@ -324,8 +324,8 @@ Pick the verb that reflects what you actually learned. `report` is for session-l
 
 - **project** — context about what the user is building that
   isn't captured in commit messages or emails.
-  Example: `engram project "TrueTTS v2 focus is voice cloning
-  latency, not audio quality — ships end of Q2."`
+  Example: `engram project "Harbor v2 focus is offline sync,
+  not new screens — ships end of Q2."`
 
 - **relationship** — how people relate. Facts that make future
   reads disambiguate.

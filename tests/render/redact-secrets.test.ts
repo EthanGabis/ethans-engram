@@ -7,16 +7,16 @@ import { describe, test, expect } from "bun:test";
 import { redactSecrets, stripTrackingUrls } from "../../src/render/redact";
 
 describe("redactSecrets: POSITIVES (secrets must be scrubbed)", () => {
-  test("E.164 phone → 'his phone number'", () => {
+  test("E.164 phone → 'a phone number'", () => {
     const out = redactSecrets("+972500000123 called");
-    expect(out).toContain("his phone number");
+    expect(out).toContain("a phone number");
     expect(out).not.toContain("+972500000123");
     expect(out).not.toMatch(/\+972\d+/);
   });
 
   test("E.164 phone mid-sentence → scrubbed", () => {
     const out = redactSecrets("sent to +15551234567 by text");
-    expect(out).toContain("his phone number");
+    expect(out).toContain("a phone number");
     expect(out).not.toContain("+15551234567");
   });
 

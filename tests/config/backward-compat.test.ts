@@ -56,6 +56,7 @@ describe("backward-compat: config without user_actor or sources.openclaw", () =>
     expect(cfg.model).toBe("qwen3.6:35b-a3b-q4_K_M");
     expect(cfg.user_actor).toBe("user");
     expect(cfg.sources.openclaw?.path).toContain(".openclaw");
+    expect(cfg.sources.git?.roots).toEqual([]);
     // Critical: no migration sentinel on a fresh install — sentinel writing
     // requires a real config file. See scenario 1 in migration.test.ts.
     expect(cfg.meta?.connected_migration_v1).toBeUndefined();

@@ -512,7 +512,7 @@ Requires the meaning index; when absent it points you at \`find\`.`,
 List legos that touch a given subject.
 
 Args:
-  id                Subject id, optionally as kind:id (e.g. project:TrueTTS)
+  id                Subject id, optionally as kind:id (e.g. project:harbor)
 
 Flags:
   --kind <K>        Filter by subject kind (person, project, …)
@@ -611,7 +611,7 @@ Secrets are masked (calendar URL + phone show "set ✓"). TEXT output the agent 
 Write ONE allow-listed config field. Config-only (no DB).
 
 Allowed keys:
-  user.timezone        IANA tz, e.g. Asia/Jerusalem   (alias: timezone)
+  user.timezone        IANA tz, e.g. Europe/Berlin    (alias: timezone)
   user.primary.name    the user's display name          (alias: name)
   daemon.catchup_days  how far back catchup reaches      (alias: catchup_days)
   model                narration model (PRODUCTION-LOCKED — warns, but allowed)
@@ -1235,7 +1235,7 @@ The URL is verified by fetching it and checking for at least one VEVENT.`);
       console.log(`engram serve — run the engram HTTP server for the web UI
 
 Usage:
-  engram serve [--host 127.0.0.1] [--port 4747] [--web-dir ./web/dist]
+  engram serve [--host 127.0.0.1] [--port 4747] [--web-dir <dir>]
 
 Routes:
   GET  /api/verbs           list all verbs

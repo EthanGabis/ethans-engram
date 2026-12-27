@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { claudeIngestor } from "../src/connectors/claude/normalize";
 import { gmailIngestor } from "../src/connectors/gmail/normalize";
 import { gitIngestor } from "../src/connectors/git/normalize";
-import { fmtLocal } from "../src/clock";
+import { fmtLocal, getTZ } from "../src/clock";
 import { splitSessions, INACTIVITY_SEC } from "../src/grouper/session";
 import { TICK_SEC } from "../src/grouper/tick";
 import { openDb, insertEvent, dbStats, setState, getState } from "../src/db";
@@ -149,7 +149,7 @@ async function main() {
   console.log(
     `loaded ${allEvents.length} message events\n` +
       `${totalSessions} sessions will close\n` +
-      `span: ${fmtLocal(startTs)} → ${fmtLocal(endTs)} IST (Asia/Jerusalem)\n` +
+      `span: ${fmtLocal(startTs)} → ${fmtLocal(endTs)} (${getTZ()})\n` +
       `loop step: ${LOOP_TICK_SEC}s · inactivity: ${INACTIVITY_SEC}s\n` +
       `db: ${dbPath}\n` +
       `narrate up to ${maxNarrations} atoms, ${maxRollups} session rollups\n`,

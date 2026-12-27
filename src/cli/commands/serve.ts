@@ -6,7 +6,7 @@
 //   GET  /api/<verb>?...      run a read verb with query-string args
 //   POST /api/<verb>          run a verb with JSON body args (the only way to write)
 //   GET  /events              SSE — heartbeat + (future) daemon events
-//   GET  /                    served from `webDir` (web/dist) if built; else dev banner
+//   GET  /                    static files from `webDir`, or a banner if the folder is missing
 //
 // Output discipline: all responses are JSON envelopes — { ok, data, meta? } or
 // { ok:false, error:{ code, message } }. Same shape as the CLI's JSON_MODE.
@@ -98,7 +98,7 @@ export function startServer(opts: ServeOptions & { db: Database }) {
   if (!isLoopbackHost(host)) {
     throw new Error(`refusing to listen on ${host}: engram serve has no login, so everyone on the network could read your memory. Use 127.0.0.1 and an SSH tunnel.`);
   }
-  // default the static dir to the Engram Monitor web GUI (engram-monitor/) until web/dist exists
+  // The web GUI in engram-monitor/
   const webDir = resolve(opts.webDir ?? join(import.meta.dir, "../../../engram-monitor"));
 
   ensureNotesTable(db);   // so read-only renderTreeView (notesAt) works even on a DB with no notes yet
@@ -205,7 +205,7 @@ export function startServer(opts: ServeOptions & { db: Database }) {
       });
     }
 
-    // Static — serve web/dist if present; SPA fallback to index.html
+    // Static files, with index.html as the fallback
     if (webDir && existsSync(webDir)) {
       const rel = path === "/" ? "/brain.html" : path;   // the product = the brain you dive into
       // Prevent path traversal: reject any normalized path that escapes webDir.
@@ -271,12 +271,11 @@ ul { padding-left: 20px; } li { margin-bottom: 6px; }
 <h1>engram serve</h1>
 <p class="dim">Backend listening on <code>http://${info.host}:${info.port}</code> · session <code>${info.sessionId}</code></p>
 <hr>
-<p>The web UI hasn't been built yet. Endpoints available now:</p>
+<p>The web UI folder was not found. Endpoints:</p>
 <ul>
   <li>Any verb — <code>/api/&lt;verb&gt;</code> — try <a href="/api/stats"><code>/api/stats</code></a> or <a href="/api/snapshot?mode=json"><code>/api/snapshot?mode=json</code></a></li>
   <li>List all verbs — <a href="/api/verbs"><code>/api/verbs</code></a></li>
   <li>Live events — <code>/events</code> (SSE)</li>
 </ul>
-<p class="dim">Once <code>web/dist</code> exists, this page is replaced by the app.</p>
 </body></html>`;
 }

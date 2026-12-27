@@ -127,7 +127,7 @@ const subjectVerb: VerbEntry = {
   name: "engram_subject",
   description: "Legos touching one subject, most-recent first. Accepts 'kind:id' or bare id with --kind.",
   inputSchema: z.object({
-    subjectId: z.string().describe("Subject id (e.g. 'TrueTTS') or 'kind:id' form."),
+    subjectId: z.string().describe("Subject id (e.g. 'harbor') or 'kind:id' form."),
     kind: z.string().optional(),
     grain: z.string().optional(),
     limit: z.number().int().min(1).max(200).optional(),

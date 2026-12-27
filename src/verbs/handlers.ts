@@ -358,7 +358,7 @@ export function handleSubject(
   if (!args.subjectId) {
     throw new HandlerError(
       "MISSING_ARG",
-      "usage: engram subject <id>  (or kind:id, e.g. project:TrueTTS)",
+      "usage: engram subject <id>  (or kind:id, e.g. project:harbor)",
     );
   }
   const opts: { kind?: string; grain?: string; limit?: number } = {};
@@ -821,7 +821,7 @@ export function handleCoordRead(
       const probeMs = Date.UTC(y, mo - 1, d, 12, 0, 0);
       const canonicalWeekCoord = weekCoord(Math.round(probeMs / 1000));
       if (canonicalWeekCoord !== resolved.coord) {
-        fallback_note = `W-${weekDateStr} is not a Sunday-anchored week start; showing ${latest.coord} instead (weeks start on Sunday in Israel time).`;
+        fallback_note = `W-${weekDateStr} is not a Sunday-anchored week start; showing ${latest.coord} instead (weeks start on Sunday).`;
       }
     }
   }

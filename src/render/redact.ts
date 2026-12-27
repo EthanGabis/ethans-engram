@@ -118,7 +118,7 @@ const SECRETS_PHONE_RE = /\+\d{10,15}\b/g;
  *  passing it to the narrator LLM. Pure function — no I/O. */
 export function redactSecrets(text: string): string {
   if (!text) return text;
-  return text.replace(SECRETS_PHONE_RE, "his phone number");
+  return text.replace(SECRETS_PHONE_RE, "a phone number");
 }
 
 // ---------------------------------------------------------------------------

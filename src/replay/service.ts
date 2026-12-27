@@ -1336,11 +1336,11 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
 
         if (outputDir) {
           const childList = chronological
-            .map((e) => `- [${e.coord}](${e.coord}.md) · ${fmtLocal(e.end_ts)} IST · ${e.grain} · ${e.summary}`)
+            .map((e) => `- [${e.coord}](${e.coord}.md) · ${fmtLocal(e.end_ts)} · ${e.grain} · ${e.summary}`)
             .join("\n");
           const md =
             `# day ${dayCoordStr}\n\n` +
-            `- span: ${fmtLocal(firstTs)} → ${fmtLocal(lastTs)} IST\n` +
+            `- span: ${fmtLocal(firstTs)} → ${fmtLocal(lastTs)}\n` +
             `- child sessions: ${chronological.length}\n\n` +
             `## summary\n\n${r.summary}\n\n` +
             `## content\n\n${r.content}\n\n` +
@@ -1466,11 +1466,11 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
 
         if (outputDir) {
           const childList = chronological
-            .map((e) => `- [${e.coord}](${e.coord}.md) · ${fmtLocal(e.end_ts)} IST · ${e.grain} · ${e.summary}`)
+            .map((e) => `- [${e.coord}](${e.coord}.md) · ${fmtLocal(e.end_ts)} · ${e.grain} · ${e.summary}`)
             .join("\n");
           const md =
             `# week ${weekCoordStr}\n\n` +
-            `- span: ${fmtLocal(firstTs)} → ${fmtLocal(lastTs)} IST\n` +
+            `- span: ${fmtLocal(firstTs)} → ${fmtLocal(lastTs)}\n` +
             `- child days: ${chronological.length}\n\n` +
             `## summary\n\n${r.summary}\n\n` +
             `## content\n\n${r.content}\n\n` +
@@ -1539,7 +1539,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
       }
 
       log(
-        `\n[atom-close ${fmtLocal(now)} IST] atom ${atom.coord}  ${atom.source} · ${atomEvents.length} events`,
+        `\n[atom-close ${fmtLocal(now)}] atom ${atom.coord}  ${atom.source} · ${atomEvents.length} events`,
       );
       try {
         const r = await narrateAtomGrain(db, atom, atomEvents, {
@@ -1672,7 +1672,7 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
         rollupNarrationCount += 1;
         const secs = (r.elapsedMs / 1000).toFixed(1);
         log(
-          `\n[session-close ${fmtLocal(now)} IST] session ${s.id}  ${fmtLocal(s.start_ts)} → ${fmtLocal(s.end_ts)} IST · ${looseAtoms.length} atoms · ${priorCtx.length} priors` +
+          `\n[session-close ${fmtLocal(now)}] session ${s.id}  ${fmtLocal(s.start_ts)} → ${fmtLocal(s.end_ts)} · ${looseAtoms.length} atoms · ${priorCtx.length} priors` +
             `\n  narrated (${secs}s, ok=${r.ok}) :: ${r.summary.slice(0, 100)}`,
         );
 
@@ -1702,14 +1702,14 @@ export async function replay(db: Database, opts: ReplayOptions): Promise<ReplayR
         if (outputDir) {
           const sessionPointers = sourcePointers(s.events);
           const childAtomList = looseAtoms
-            .map((a) => `- [${a.coord}](${a.coord}.md) · ${fmtLocal(a.start_ts)} IST`)
+            .map((a) => `- [${a.coord}](${a.coord}.md) · ${fmtLocal(a.start_ts)}`)
             .join("\n");
           const md =
             `# session ${s.id}\n\n` +
-            `- span: ${fmtLocal(s.start_ts)} → ${fmtLocal(s.end_ts)} IST\n` +
+            `- span: ${fmtLocal(s.start_ts)} → ${fmtLocal(s.end_ts)}\n` +
             `- child atoms: ${looseAtoms.length}\n` +
             `- messages: ${s.events.length}\n` +
-            `- narrated at simulated loop-tick ${fmtLocal(now)} IST (${secs}s)\n` +
+            `- narrated at simulated loop-tick ${fmtLocal(now)} (${secs}s)\n` +
             `- raw source: ${sessionPointers.files.join(", ") || "—"}\n\n` +
             `## summary\n\n${r.summary}\n\n` +
             `## content\n\n${r.content}\n\n` +

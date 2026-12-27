@@ -32,7 +32,7 @@ export interface EngramConfig {
       phone?: string;
       name?: string;
     };
-    timezone: string; // IANA, e.g. "Asia/Jerusalem", "America/Los_Angeles"
+    timezone: string; // IANA, e.g. "Europe/Berlin", "America/Los_Angeles"
   };
   user_actor?: string; // subject id for the human in Claude transcripts (default "user")
   model: string; // Ollama model, default in narrate/default-model.ts
@@ -82,7 +82,7 @@ export const DEFAULT_CONFIG: EngramConfig = {
   sources: {
     claude: { path: join(homedir(), ".claude", "projects") },
     codex: { path: join(homedir(), ".codex") },
-    git: { roots: [join(homedir(), "Desktop", "Projects")] },
+    git: { roots: [] },
     openclaw: { path: join(homedir(), ".openclaw", "agents") },
   },
   read_budget: 2500,

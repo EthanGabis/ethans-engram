@@ -34,7 +34,7 @@ const HELP_TEXT = `engram connect git
 
 Example:
   engram connect git --discover
-  engram connect git --roots=~/Desktop/Projects,~/code`;
+  engram connect git --roots=~/code,~/work`;
 
 interface GitDiscoveryJson {
   discovery: Array<{ root: string; count: number; repos: string[] }>;

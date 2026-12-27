@@ -180,7 +180,7 @@ export function prettyLego(
   opts: { showTimeline?: boolean; parentCoord?: string } = {},
 ): string {
   const header = grainBadge(lego.grain) + " " + c.bold + lego.coord + c.reset;
-  const timespan = `${fmtLocal(lego.start_ts)} → ${fmtLocal(lego.end_ts)} IST`;
+  const timespan = `${fmtLocal(lego.start_ts)} → ${fmtLocal(lego.end_ts)}`;
   const parentLine = opts.parentCoord ? ` ${c.dim}(in ${opts.parentCoord})${c.reset}` : "";
   const stats = formatStats(lego.stats);
   const subjects = formatSubjects(lego.subjects);
@@ -244,7 +244,7 @@ export function prettyRawEvents(events: RawEventRow[]): string {
   if (events.length === 0) return c.dim + "(no events)" + c.reset;
   const lines: string[] = [];
   for (const e of events) {
-    const time = c.dim + fmtLocal(e.ts, { withSeconds: true }) + " IST" + c.reset;
+    const time = c.dim + fmtLocal(e.ts, { withSeconds: true }) + c.reset;
     const src = sourceColor(e.source) + e.source + c.reset;
     const type = c.magenta + e.type + c.reset;
     const detail = shortenPayload(e.payload);
