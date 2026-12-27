@@ -101,11 +101,11 @@ describe("engram serve", () => {
       realClear(timer);
     }) as typeof clearInterval;
     try {
-      const res = await fetch(`${base}/events`);
-      const reader = res.body!.getReader();
-      await reader.read();
+      const client = new AbortController();
+      const res = await fetch(`${base}/events`, { signal: client.signal });
+      await res.body!.getReader().read();
       expect(started).toHaveLength(1);
-      await reader.cancel();
+      client.abort();
       for (let i = 0; i < 100 && stopped.length === 0; i++) await Bun.sleep(10);
       expect(stopped).toEqual(started);
     } finally {
