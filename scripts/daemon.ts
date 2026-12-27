@@ -122,6 +122,7 @@ export interface TickResult {
 export interface SpawnedAdapter {
   lines: AsyncIterable<string>;
   exited: Promise<number>;
+  kill?: () => void;
 }
 
 export type SpawnFn = (source: SourceName, sinceTs: number, untilTs: number) => SpawnedAdapter;
@@ -216,7 +217,31 @@ function defaultSpawn(source: SourceName, sinceTs: number, untilTs: number): Spa
     { env: process.env, stdout: "pipe", stderr: "inherit" },
   ) as Subprocess<"ignore", "pipe", "inherit">;
 
-  return { lines: readLines(proc.stdout), exited: proc.exited };
+  return { lines: readLines(proc.stdout), exited: proc.exited, kill: () => proc.kill("SIGKILL") };
+}
+
+/**
+ * The longest time an adapter can be silent. One stuck adapter would otherwise stop the poll loop
+ * for every source. Gmail prints only after it has read all messages, so the limit must be long.
+ * ENGRAM_ADAPTER_TIMEOUT_MS overrides it.
+ */
+const ADAPTER_TIMEOUT_MS = 60 * 60 * 1000;
+
+/** The adapter's next line or its exit code. Kills the adapter and throws when it is silent too long. */
+async function beforeTimeout<T>(adapter: SpawnedAdapter, next: Promise<T>): Promise<T> {
+  const limitMs = Number(process.env.ENGRAM_ADAPTER_TIMEOUT_MS) || ADAPTER_TIMEOUT_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      adapter.kill?.();
+      reject(new Error(`stopped, no output for ${Math.round(limitMs / 1000)} s`));
+    }, limitMs);
+  });
+  try {
+    return await Promise.race([next, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -390,7 +415,10 @@ async function runAdapter(
   // and rebuilds atoms.
   const honorsSupersede = connectorMap[source]?.emitsSuperseded === true;
   try {
-    for await (const line of adapter.lines) {
+    const lines = adapter.lines[Symbol.asyncIterator]();
+    while (true) {
+      const { done, value: line } = await beforeTimeout(adapter, lines.next());
+      if (done) break;
       let parsed: any;
       try {
         parsed = JSON.parse(line);
@@ -438,7 +466,7 @@ async function runAdapter(
         storeError = msg;
       }
     }
-    const code = await adapter.exited;
+    const code = await beforeTimeout(adapter, adapter.exited);
     // Without the watermark the next poll fetches the same window again. Events that are already
     // stored are skipped, so only the missing ones are added.
     if (notStored > 0) {

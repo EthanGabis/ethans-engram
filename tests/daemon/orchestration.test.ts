@@ -206,6 +206,40 @@ describe("runDaemon — watermark advance per source", () => {
     expect(getLastPollTs(db, "git")).not.toBeNull();
     expect(getLastPollTs(db, "gmail")).toBeNull();
   });
+
+  for (const stuck of ["output", "exit"] as const) {
+    it(`stops an adapter whose ${stuck} never ends, and still polls the other source`, async () => {
+      const db = makeDb();
+      const never = new Promise<never>(() => {});
+      let killed = 0;
+      async function* silent() {
+        if (stuck === "output") await never;
+      }
+      const errors: string[] = [];
+      process.env.ENGRAM_ADAPTER_TIMEOUT_MS = "20";
+      try {
+        await runDaemon({
+          db,
+          config: gitGmailConfig(),
+          pollIntervalSec: 300,
+          maxTicks: 1,
+          spawnFn: (source) =>
+            source === "git" ? cannedAdapter([], 0) : { lines: silent(), exited: never, kill: () => void killed++ },
+          replayFn: async () => zeroReplay(),
+          isTty: false,
+          log: () => {},
+          logErr: (msg) => errors.push(msg),
+          sleep: async () => {},
+        });
+      } finally {
+        delete process.env.ENGRAM_ADAPTER_TIMEOUT_MS;
+      }
+      expect(killed).toBe(1);
+      expect(errors.join("\n")).toContain("no output");
+      expect(getLastPollTs(db, "git")).not.toBeNull();
+      expect(getLastPollTs(db, "gmail")).toBeNull();
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
