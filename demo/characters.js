@@ -196,8 +196,6 @@ export const CHARACTERS = [
   },
 ];
 
-export const byId = (id) => CHARACTERS.find((c) => c.id === id);
-
 // "1.2M" / "530K" — raw-token counts are approximations (payload chars / 4), shown with ≈.
 export function fmtTokens(n) {
   return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(n / 1e3) + 'K';

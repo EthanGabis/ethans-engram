@@ -67,7 +67,7 @@ const NAV_PANE_ALPHA = 0.35; // navbar pane transparency. At 0.65 a dark headlin
 // wide bevel, no veil, no rim lighting, colour turned all the way up so the pane
 // visibly condenses the fluid behind it. (A 0.10 base wash in the shader still keeps
 // text legible; `veil` only adds on top of it.)
-export const FRAME = {
+const FRAME = {
   bevel: 26,        // px band where the surface curves away
   refract: 22,      // px the backdrop shifts at the very edge
   dispersion: 3.5,  // px of R/B separation at the rim
@@ -357,10 +357,10 @@ void main(){
 /**
  * @param {HTMLCanvasElement} fixedCanvas   the existing #glass-layer
  * @param {() => Array<{canvas: HTMLCanvasElement, opacity: number}>} getSources
- * @returns {{stop:()=>void}|null}  null when WebGL2 is missing — caller keeps CSS glass
+ * @returns {{pause:(on:boolean)=>void}|null}  null when WebGL2 is missing — caller keeps CSS glass
  */
 export function startGlassFrames(fixedCanvas, getSources) {
-  let W = 0, H = 0, dpr = 1, frame = 0, raf = 0, stopped = false, testMode = false;
+  let W = 0, H = 0, dpr = 1;
   const viewRect = { left: 0, top: 0, right: 0, bottom: 0 };
 
   const grainImg = new Image();
@@ -708,10 +708,6 @@ export function startGlassFrames(fixedCanvas, getSources) {
       }
       ctx.backdropTex = bmpTex;
     };
-
-    // Test-hook support: paint the synthetic scratch pattern into this ctx's texture.
-    ctx.uploadScratchPattern = () => { ctx.upload(); };
-    ctx.scratchInfo = () => ({ scratch, sctx });
 
     return ctx;
   }
@@ -1080,7 +1076,6 @@ export function startGlassFrames(fixedCanvas, getSources) {
   // Packed uploads, allocated once: [slot0, slot1].
   const uH = new Float32Array(18), uInvH = new Float32Array(18), uRot = new Float32Array(18);
   const uDir = new Float32Array(4), uAmt = new Float32Array(2), uIdx = new Int32Array(2);
-  const dbg = {};              // what collect() saw last frame (verification hook)
   const borderCache = new WeakMap();
 
   // The UNTRANSFORMED viewport box. getBoundingClientRect() on a 3D-transformed element
@@ -1187,7 +1182,6 @@ export function startGlassFrames(fixedCanvas, getSources) {
   function releaseLean(L) {
     if (!L.node) return;
     L.node.style.transform = '';
-    L.node.style.removeProperty('--tilt-amt');
     L.node.style.removeProperty('z-index');
     L.node = null;
   }
@@ -1216,7 +1210,6 @@ export function startGlassFrames(fixedCanvas, getSources) {
     L.node.style.transform =
       `perspective(${FRAME.tiltPersp}px) translateZ(${z.toFixed(2)}px) ` +
       `rotateX(${L.a.toFixed(3)}deg) rotateY(${L.b.toFixed(3)}deg)`;
-    L.node.style.setProperty('--tilt-amt', L.amt.toFixed(3));
 
     // Same angles → the matrices the shader uses. P is in DEVICE px here because the
     // shader's panel space is device px; the DOM string above is CSS px. Same transform.
@@ -1331,9 +1324,6 @@ export function startGlassFrames(fixedCanvas, getSources) {
     }
     const lean0 = lean.node && lean.amt > 0.002 ? lean.node : null;
     const lean1 = fading.node && fading.amt > 0.002 ? fading.node : null;
-    dbg.leaning = !!lean0; dbg.node = lean0?.className || null; dbg.amt = lean.amt;
-    dbg.fading = fading.node?.className || null; dbg.fadeAmt = fading.amt;
-    dbg.seen = false;
 
     for (const node of glassNodes) {
       // The tilted node is measured WITHOUT its transform — see baseRect(). Feeding the
@@ -1406,7 +1396,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
       put(ctx.rads, n, st.rad * dpr);
       // Which slot is leaning, so the shader can inverse-project just that one.
       if (node === lean0 || node === lean1) {
-        if (node === lean0) { ctx.tiltIdx0 = n; dbg.seen = true; } else ctx.tiltIdx1 = n;
+        if (node === lean0) ctx.tiltIdx0 = n; else ctx.tiltIdx1 = n;
         if (tiltMoved) ctx.dirty = true;
       }
       // Panel alpha: 1 unless the node is mid-fade. Gated on the `data-fade` attribute
@@ -1434,9 +1424,8 @@ export function startGlassFrames(fixedCanvas, getSources) {
   let lastTexT = 0;
   let paused = false;
   function loop(now) {
-    if (stopped || paused) return;
-    raf = requestAnimationFrame(loop);
-    frame++;
+    if (paused) return;
+    requestAnimationFrame(loop);
     const dt = Math.min(0.05, ((now || 0) - lastLoopT) / 1000) || 0.016;
     lastLoopT = now || 0;
     stepTilt(dt);                                           // writes the DOM transform…
@@ -1446,7 +1435,7 @@ export function startGlassFrames(fixedCanvas, getSources) {
     // display for zero extra smoothness (the fluid itself is 60fps-gated). The −2ms slack
     // keeps 60Hz displays landing cleanly on alternate frames.
     const texMs = 16.6 * FRAME.texEveryNFrames * 2 - 2;
-    const texTick = !testMode && (now || 0) - lastTexT >= texMs;
+    const texTick = (now || 0) - lastTexT >= texMs;
     if (texTick) { lastTexT = now || 0; updateTextures(getSources()); }
     for (const c of ctxs) {
       if (c.geomChanged) c.dirty = true;
@@ -1461,106 +1450,11 @@ export function startGlassFrames(fixedCanvas, getSources) {
   loop();
   document.documentElement.classList.add('glass-3d');
 
-  // ── Verification / tuning hooks (remove before ship) ──────────────────────
-  // rAF never fires in a backgrounded tab, so automated checks drive frames manually.
-  // refBackdrop/readSample/bench pixel-diff and time the CPU vs GPU texture paths of the
-  // FIXED context through the real refraction pass; setTestBackdrop patterns every ctx.
-  window.__frames = {
-    FRAME,
-    ctxs,
-    // The tilt damper normally rides the rAF loop, which is frozen in a background tab —
-    // step it by hand to verify the lean end to end.
-    stepTilt, tilt: lean, fading, tiltTarget: target,
-    tiltNode: () => lean.node, tiltDbg: dbg,
-    set(patch) { Object.assign(FRAME, patch); this.renderOnce(); },
-    renderOnce() {
-      for (const c of ctxs) if (c.glued) maintainWindow(c);
-      collect();
-      if (!testMode) updateTextures(getSources());
-      for (const c of ctxs) { c.dirty = false; c.draw(); }
-    },
-    setTestBackdrop() {
-      testMode = true;
-      for (const c of ctxs) {
-        const { scratch, sctx } = c.scratchInfo();
-        const w = scratch.width, h = scratch.height;
-        const grad = sctx.createLinearGradient(0, 0, w, h);
-        ['#ff004c','#ff9a00','#ffe600','#00d97e','#00b3ff','#7b61ff'].forEach((col, i, a) =>
-          grad.addColorStop(i / (a.length - 1), col));
-        sctx.save(); sctx.filter = 'none'; sctx.globalAlpha = 1;
-        sctx.fillStyle = grad; sctx.fillRect(0, 0, w, h);
-        sctx.fillStyle = '#ffffff';
-        for (let x = 0; x < w; x += Math.round(w / 14)) sctx.fillRect(x, 0, 2, h);
-        for (let y = 0; y < h; y += Math.round(h / 10)) sctx.fillRect(0, y, w, 2);
-        sctx.restore();
-        c.uploadScratchPattern();
-      }
-      this.renderOnce();
-    },
-    clearTestBackdrop() { testMode = false; this.renderOnce(); },
-    readStats(which = 0) {
-      const c = ctxs[which] || fixedCtx;
-      const gl = c.gl, cw = c.canvas.width;
-      const px = new Uint8Array(cw * 4);
-      gl.readPixels(0, Math.floor(c.canvas.height / 2), cw, 1,
-        gl.RGBA, gl.UNSIGNED_BYTE, px);
-      let covered = 0;
-      for (let i = 3; i < px.length; i += 4) if (px[i] > 8) covered++;
-      return { rowPx: cw, coveredPx: covered, gpuPath: c.gpuPath, glued: c.glued,
-               ctxCount: ctxs.length };
-    },
-    refBackdrop(srcCanvas, opacity, cpu = false) {
-      testMode = true;
-      const s = [{ canvas: srcCanvas, opacity }];
-      collect();
-      if (cpu || !fixedCtx.gpuPath) { fixedCtx.paintBackdrop(s); fixedCtx.upload(); }
-      else fixedCtx.gpuPaint(s);
-      fixedCtx.draw();
-    },
-    readSample(rows = 24, cols = 32) {
-      const gl = fixedCtx.gl, cv = fixedCtx.canvas;
-      const out = new Array(rows * cols * 4);
-      const line = new Uint8Array(cv.width * 4);
-      for (let j = 0; j < rows; j++) {
-        const y = Math.floor((j + 0.5) / rows * cv.height);
-        gl.readPixels(0, y, cv.width, 1, gl.RGBA, gl.UNSIGNED_BYTE, line);
-        for (let i = 0; i < cols; i++) {
-          const x = Math.floor((i + 0.5) / cols * cv.width) * 4;
-          const k = (j * cols + i) * 4;
-          out[k] = line[x]; out[k+1] = line[x+1]; out[k+2] = line[x+2]; out[k+3] = line[x+3];
-        }
-      }
-      return out;
-    },
-    bench(n = 40, cpu = false) {
-      const t0 = performance.now();
-      for (let i = 0; i < n; i++) {
-        collect();
-        if (cpu || !fixedCtx.gpuPath) { fixedCtx.paintBackdrop(); fixedCtx.upload(); }
-        else fixedCtx.gpuPaint();
-        fixedCtx.draw();
-      }
-      fixedCtx.gl.finish();
-      return +(((performance.now() - t0) / n).toFixed(3));
-    },
-  };
-
   return {
     pause(on) {
       if (on === paused) return;
       paused = on;
-      if (!on) raf = requestAnimationFrame(loop);
-    },
-    stop() {
-      stopped = true;
-      cancelAnimationFrame(raf);
-      mo.disconnect();
-      window.removeEventListener('resize', resize);
-      for (const [, c] of gluedByScroller) {
-        if (c !== fixedCtx) c.canvas.remove();
-      }
-      document.documentElement.classList.remove('glass-3d');
-      delete window.__frames;
+      if (!on) requestAnimationFrame(loop);
     },
   };
 }

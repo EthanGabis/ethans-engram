@@ -16,7 +16,6 @@ const el = (tag, cls, text) => {
 
 const state = {
   char: null,
-  asOf: null,
   busy: false,
   transitioning: false,   // mid gallery→conversation flight; ignore further picks
   dashboards: [],   // { title, html }
@@ -106,21 +105,6 @@ function replay(node, cls) {
 //: a mark travelling across the screen on every pick reads as decoration,
 // not as continuity. The grid still falls away staggered from the card you clicked — that
 // part is motion the navigation actually needs.
-
-// A line crosses the conversation when the as-of date moves. Fixed-position and gone in
-// under a second, so it costs one composited element and nothing else.
-function horizonSweep() {
-  if (reduced) return;
-  const t = $('#thread');
-  if (!t || $('#convo').hidden) return;
-  const r = t.getBoundingClientRect();
-  const line = el('div', 'horizon');
-  line.style.left = `${r.left + 24}px`;
-  line.style.width = `${Math.max(0, r.width - 48)}px`;
-  line.style.top = `${r.top + r.height * 0.42}px`;
-  document.body.append(line);
-  setTimeout(() => line.remove(), 900);
-}
 
 // Half the palette becomes the character's accent hue: generateColor only takes each
 // entry's H and S, so this tints new splats without touching brightness. Existing dye
@@ -274,7 +258,6 @@ function enterNow(c) {
   cancelRun();
   const switching = !$('#charctl').hidden;       // already inside a conversation
   state.char = c;
-  state.asOf = c.end;
   state.dashboards = [];
   state.active = -1;
 
@@ -420,7 +403,6 @@ function closeDropdown() {
 }
 
 function setAsOf(isoDate) {
-  state.asOf = isoDate;
   const label = $('#date-label');
   const next = fmtDate(isoDate);
   const changed = label.textContent !== next;
@@ -547,16 +529,6 @@ function createFlow() {
   const caret = el('span', 'flow-caret');
   caret.innerHTML = CHEV.right;
   const cmd = el('div', 'flow-cmd', 'engram');
-  // The phase word lives in its own span so it can swap on its own axis while the parent
-  // .flow-status keeps pulsing — two elements so the two animations don't fight over
-  // `opacity`.
-  const status = el('div', 'flow-status');
-  const phaseSpan = el('span', 'flow-phase', 'initializing');
-  status.append(phaseSpan);
-  // No expand/collapse chevron — reopening a settled trace showed an empty porthole
-  // ("leads to nowhere"). The bar settles once and stays settled.
-  // No phase word in the head — the command line + the flowing trace carry the
-  // story; `status` stays detached so phase() calls remain harmless no-ops on screen.
   // The meter chip: live ≈tokens-of-memory count, ticking as stats events arrive.
   const meter = el('span', 'flow-meter');
   head.append(caret, cmd, meter);
@@ -639,14 +611,6 @@ function createFlow() {
     // Display-only rename: the backend really runs the `engram` CLI — the window
     // shows the brand. Never send the rewritten string anywhere.
     command(text) { cmd.textContent = String(text); },
-    // The phase word: initializing / reading memory / thinking / building the dashboard.
-    // The identical-text guard is load-bearing: `phase('reading memory')` fires on EVERY
-    // memory event, and re-triggering the swap on each one would strobe the word.
-    phase(text) {
-      if (phaseSpan.textContent === text) return;
-      phaseSpan.textContent = text;
-      if (!reduced) replay(phaseSpan, 'swap');
-    },
     // First engram use opens the porthole.
     open() { if (flow.dataset.state === 'init') flow.dataset.state = 'live'; },
     // Live ingestion counter: tokens of memory the model has received so far (this number
@@ -703,7 +667,6 @@ function createFlow() {
       body.querySelector('.flow-frozen-hint')?.remove();
       for (const a of ['tabindex', 'role', 'aria-label']) body.removeAttribute(a);
       flow.dataset.pulse = '0';
-      phaseSpan.textContent = '';
       if (!count || reduced) { cmd.textContent = label; return; }
       const t0 = performance.now();
       // The count-up rides rAF for smoothness, but the FINAL text is guaranteed by a
@@ -924,21 +887,8 @@ async function ask(recording) {
   let streamEnded = false;
   let cursor = null;
 
-  // Phase inference. The backend doesn't stream model calls, so silence IS the signal:
-  // a gap after memory events means a model call is in flight. Early gaps read as
-  // "thinking"; once a dashboard-shaped question has gathered real material, the long
-  // final gap is the build itself.
-  const DASH_Q = /dashboard|chart|graph|visuali[sz]|timeline|breakdown/i.test(question);
-  let memoryCount = 0;
   let toolCount = 0;
-  let thinkTimer = null;
   let lastMemSplat = 0;
-  const armThinking = () => {
-    clearTimeout(thinkTimer);
-    thinkTimer = setTimeout(() => {
-      flow.phase(DASH_Q && memoryCount >= 12 ? 'building the dashboard' : 'thinking');
-    }, 1400);
-  };
 
   // INCREMENTAL markdown per paint: under an append-only reveal, finished blocks are
   // immutable — only the tail block ever changes, so only it is re-rendered and swapped;
@@ -1005,7 +955,7 @@ async function ask(recording) {
     bubble?.classList.remove('streaming');   // the answer sharpens as it finishes
   }
 
-  ticket.stop = () => { clearTimeout(thinkTimer); flow.stop(); };
+  ticket.stop = () => flow.stop();
 
   const emit = (ev) => {
     runMs = ev.t;
@@ -1014,16 +964,11 @@ async function ask(recording) {
       case 'tool':
         flow.open();                       // first engram use — the porthole opens here
         flow.command(ev.command);
-        flow.phase('reading memory');
         toolCount++;
-        armThinking();
         scroll();
         break;
       case 'memory': {
         flow.push(ev.text);
-        flow.phase('reading memory');
-        memoryCount++;
-        armThinking();
         // Each thing pulled out of memory disturbs the background, at the window it is
         // pouring through. Throttled — a burst can push 20 lines in a second, and the
         // point is a living surface, not a strobe.
@@ -1047,7 +992,6 @@ async function ask(recording) {
         paintFlowMeter();
         break;
       case 'reading-done': {
-        clearTimeout(thinkTimer);
         // Compose the settled label from whatever is actually non-zero — "read 0 days"
         // is what a broken tool looks like. Search-only runs say what they did instead.
         // Rendered at a progress t so the tallies count up to what was really read.
@@ -1102,7 +1046,6 @@ async function ask(recording) {
         system(ev.text);
         break;
       case 'done':
-        clearTimeout(thinkTimer);
         paintFlowMeter();                 // freeze the clock at the final receipt
         // The window exists only for engram use — a turn that never read memory
         // (greetings, refusals) takes its status bar with it.

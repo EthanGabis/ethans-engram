@@ -254,19 +254,6 @@ html.glass-3d [data-glass]::after { opacity: 0.5; }   /* grain still reads on gl
   color: var(--color-text-primary);
   white-space: nowrap;   /* "20 Oct 2024" must never wrap into a two-line pill */
 }
-@keyframes dp-from-right {
-  from { opacity: 0; transform: translateX(14px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-@keyframes dp-from-left {
-  from { opacity: 0; transform: translateX(-14px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-@keyframes pill-in {
-  from { opacity: 0; transform: scale(0.62); }
-  to   { opacity: 1; transform: scale(1); }
-}
-
 /* ── Dropdown ─────────────────────────────────────────────────────────────── */
 
 .dropdown {
@@ -315,13 +302,6 @@ html.glass-3d [data-glass]::after { opacity: 0.5; }   /* grain still reads on gl
 .gallery[hidden] { display: none; }
 
 .hero { text-align: center; padding: var(--space-8) var(--space-4) var(--space-10); }
-/* Reserved for the Glass Object hero mark (demo/glass-object.js) — hidden until the
-   Engraph SVG/GLB exists, so it doesn't rent 156px of empty space above the title. */
-.hero-object {
-  display: none;
-  width: 132px; height: 132px; margin: 0 auto var(--space-6);
-  position: relative;
-}
 /* The wordmark settles into its tracking rather than just appearing. Letter-spacing is a
    layout property, but this is one line of text for 760ms on entry only. */
 .hero h1 {
@@ -610,44 +590,6 @@ html.glass-3d .intro:hover {
   animation: mm-panel-enter var(--duration-moderate) var(--ease-out-quart) both;
 }
 
-/* Empty-result panel — the timeline proof, not an error.
-   Reads as a system state rather than another message: accent ring + tinted
-   fill, and a horizon rule above the text standing for the cutoff itself. */
-.msg-empty {
-  align-self: flex-start;
-  max-width: var(--chat-bubble-max);
-  padding: var(--space-4);
-  background: linear-gradient(135deg, rgba(123,97,255,0.10) 0%, rgba(235,238,255,0.45) 60%);
-  box-shadow: 0 0 0 1px var(--color-accent-glow),
-              0 8px 32px rgba(123,97,255,0.14), var(--glass-inset);
-  animation: mm-panel-enter var(--duration-fast) var(--ease-out-quart) both;
-}
-/* The horizon DRAWS itself out from the centre before the sentence lands — the cutoff
-   is the point of this panel, so it should arrive as an event, not as a border. */
-.msg-empty strong {
-  display: block; margin-bottom: var(--space-2); font-size: var(--text-base);
-  padding-top: var(--space-3);
-  position: relative;
-}
-.msg-empty strong::before {
-  content: '';
-  position: absolute; top: 0; left: 0; right: 0; height: 0;
-  border-top: 1px dashed var(--color-accent-glow);   /* the horizon */
-  animation: draw-x 560ms var(--ease-out-quart) 140ms both;
-}
-@keyframes draw-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.msg-empty p { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
-.msg-empty button {
-  font: inherit; font-size: var(--text-sm);
-  padding: 7px var(--space-4);
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-accent-glow);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-  cursor: pointer;
-}
-.msg-empty button:hover { background: var(--color-accent-dim); }
-
 /* Inline dashboard card — the mobile path, where there is no side pane */
 .msg-dash {
   align-self: stretch;
@@ -694,7 +636,6 @@ html.glass-3d .intro:hover {
 .flow[data-state='idle'] { grid-template-rows: 34px 0px; }
 /* init = the slim status bar. The porthole opens only when engram is actually read. */
 .flow[data-state='init'] { grid-template-rows: 34px 0px; }
-.flow[data-state='hidden'] { display: none; }
 .flow[data-pulse='1'] {
   border-top-color: var(--color-accent-glow);
   box-shadow: 0 0 0 1px var(--color-accent-dim),
@@ -718,7 +659,6 @@ html.glass-3d .intro:hover {
   flex: 1; min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.flow-status { color: var(--color-accent); font-size: 11px; letter-spacing: 0.03em; }
 /* The porthole. Mask-fade at both edges so lines materialize and dissolve
    rather than clip. */
 .flow-body {
@@ -757,14 +697,6 @@ html.glass-3d .intro:hover {
   animation: flow-in 600ms var(--ease-out-quart) both,
              flow-pulse 2.2s ease-in-out infinite;
 }
-/* The phase word pulses too — it's the "something is happening" signal. The word itself
-   lives in an inner span so the SWAP (initializing → reading memory → thinking → building
-   the dashboard) can animate on its own axis while the parent keeps breathing: two
-   elements, two properties, no fight over `opacity`. It's the most-watched text on the
-   page during the wait — it shouldn't hard-cut. */
-.flow-status { animation: flow-pulse 1.5s ease-in-out infinite; }
-.flow-phase { display: inline-block; }
-.flow-phase.swap { animation: phase-in 220ms var(--ease-out-quart) both; }
 @keyframes phase-in {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -797,36 +729,6 @@ html.glass-3d .composer-inner:focus-within {
               0 12px 32px rgba(31, 38, 135, 0.16),
               0 30px 70px rgba(31, 38, 135, 0.10);
 }
-.composer textarea {
-  flex: 1; resize: none; border: 0; background: transparent;
-  font: inherit; font-size: var(--text-base);
-  color: var(--color-text-primary);
-  padding: 9px 0; max-height: 140px; line-height: var(--leading-normal);
-}
-.composer textarea:focus { outline: none; }
-.composer textarea::placeholder { color: var(--color-text-tertiary); }
-.send {
-  width: 36px; height: 36px; flex: 0 0 auto;
-  border-radius: var(--radius-full); border: 0;
-  background: var(--gradient-accent);
-  color: #fff; cursor: pointer;
-  display: grid; place-items: center;
-  box-shadow: var(--glow-accent-subtle);
-  transition: box-shadow var(--duration-fast) ease-out, opacity var(--duration-fast) ease-out;
-}
-.send:hover:not(:disabled) { box-shadow: var(--glow-accent); }
-.send:disabled { opacity: 0.35; cursor: default; }
-/* The question leaves. The arrow launches out of the top of the button and a fresh one
-   rises from below — the whole thing inside a 36px circle, so it costs nothing. */
-.send svg { display: block; }
-.send.sending svg { animation: send-launch 480ms var(--ease-out-quart); }
-@keyframes send-launch {
-  0%   { transform: translateY(0);     opacity: 1; }
-  36%  { transform: translateY(-15px); opacity: 0; }
-  37%  { transform: translateY(11px);  opacity: 0; }
-  100% { transform: translateY(0);     opacity: 1; }
-}
-
 /* ── Dashboard pane ───────────────────────────────────────────────────────── */
 
 .pane {
@@ -943,7 +845,6 @@ html.glass-3d .composer-inner:focus-within {
   .datectl { padding: 5px 9px; flex: 0 0 auto; }
   #date-label { font-size: 13px; }
   .hero { padding: var(--space-5) var(--space-2) var(--space-6); }
-  .hero-object { width: 96px; height: 96px; }
 
   /* Overlays fit the phone instead of hanging off its right edge */
   .dropdown { width: min(340px, calc(100vw - 16px)); right: var(--space-2); max-height: 62vh; }
@@ -963,25 +864,6 @@ html.glass-3d .composer-inner:focus-within {
 
 /* ── Transitional motion ──────────────────────────────────────────────────────
    Pieces that only exist while something is moving between two states. */
-
-/* THE CUTOFF MOVED. A line crosses the conversation and dissolves — the demo's whole
-   argument ("the memory really ends here") gets a physical event instead of a caption.
-   Fixed, so it is immune to the thread scrolling underneath it, and short-lived. */
-.horizon {
-  position: fixed;
-  height: 1px;
-  z-index: 50;
-  pointer-events: none;
-  background: linear-gradient(90deg,
-    transparent, var(--color-accent-glow) 22%, var(--color-accent) 50%,
-    var(--color-accent-glow) 78%, transparent);
-  animation: horizon-sweep 820ms var(--ease-out-quart) both;
-}
-@keyframes horizon-sweep {
-  0%   { opacity: 0; transform: scaleX(0); }
-  30%  { opacity: 1; transform: scaleX(1); }
-  100% { opacity: 0; transform: scaleX(1); }
-}
 
 /* The header settles in on first paint. data-fade (set in app.js) is what lets its
    REFRACTION fade with it instead of the pane popping in under fading text. */

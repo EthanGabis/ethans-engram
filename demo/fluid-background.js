@@ -74,14 +74,11 @@ export function startFluidBackground(root) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const config = { ...FLUID_CONFIG };
 
-  let destroyed = false, paused = false;
+  let paused = false;
   let FluidClass = null;
   const layers = [];
-  let refreshInterval = null;
 
   async function createLayer(splatDelay) {
-    if (destroyed) return null;
-
     const layerEl = document.createElement('div');
     layerEl.style.cssText =
       'position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;' +
@@ -99,7 +96,6 @@ export function startFluidBackground(root) {
       const mod = await import('./vendor/webgl-fluid-enhanced.js');
       FluidClass = mod.default ?? mod;
     }
-    if (destroyed) { layerEl.remove(); return null; }
 
     let fluid;
     // The glass layer copies this canvas with drawImage to refract it. A WebGL canvas
@@ -143,8 +139,7 @@ export function startFluidBackground(root) {
       HTMLCanvasElement.prototype.getContext = origGetContext;
     }
 
-    const layer = { el: layerEl, fluid };
-    layers.push(layer);
+    layers.push({ fluid });
 
     // Reveal on a timer, NOT requestAnimationFrame. rAF does not fire while the tab
     // is backgrounded, which left the first layer stuck at opacity:0 on any load that
@@ -152,10 +147,8 @@ export function startFluidBackground(root) {
     // (throttled) in background tabs, so the reveal is deterministic either way.
     // The 60ms gap just lets the browser paint opacity:0 first so the transition runs.
     setTimeout(() => {
-      if (destroyed) return;
       fluid.multipleSplats(15);
       setTimeout(() => {
-        if (destroyed) return;
         layerEl.style.transition = COARSE
           ? `opacity ${FADE_MS}ms ease-out`
           : `opacity ${FADE_MS}ms ease-out, filter ${FADE_MS}ms ease-out`;
@@ -163,8 +156,6 @@ export function startFluidBackground(root) {
         layerEl.style.filter = 'blur(16px)';
       }, 60);
     }, splatDelay);
-
-    return layer;
   }
 
   // The eased splat. CURRENTS FIRST, AT FULL STRENGTH — velocity is invisible on its own,
@@ -182,7 +173,6 @@ export function startFluidBackground(root) {
   let bloomRaf = 0;
   function pumpBlooms(now) {
     bloomRaf = 0;
-    if (destroyed) { blooms.clear(); return; }
     for (const b of blooms) {
       const t = Math.min(1, (now - b.t0) / b.rampMs);
       const cdf = (1 - Math.cos(Math.PI * t)) / 2;   // ∫ sine envelope — smooth by design
@@ -220,12 +210,12 @@ export function startFluidBackground(root) {
 
   (async function init() {
     try {
-      if (!(await createLayer(INITIAL_DELAY_MS))) return;
+      await createLayer(INITIAL_DELAY_MS);
     } catch {
       installFallback(root);   // no WebGL2 / context creation failed
       return;
     }
-    if (destroyed || reduced) return;   // reduced-motion: seed once, settle to calm
+    if (reduced) return;   // reduced-motion: seed once, settle to calm
 
     // ONE persistent sim, refreshed by a rolling wave of ambient blooms. The two-wallpaper
     // crossfade (a fresh WebGL context + full shader compile every 9s, two sims live
@@ -240,8 +230,8 @@ export function startFluidBackground(root) {
     // energy, which splatColor omits (the interactive stains deliberately run hotter) —
     // but every splat's dye POURS in over AMBIENT_RAMP_MS behind its instantly-injected
     // currents, so the whole spill blooms as one flowing event.
-    refreshInterval = setInterval(() => {
-      if (destroyed || paused || document.hidden) return;
+    setInterval(() => {
+      if (paused || document.hidden) return;
       const pal = config.colorPalette;
       for (let i = 0; i < AMBIENT_SPLATS; i++) {
         const c = splatColor(pal[Math.floor(Math.random() * pal.length)], config.brightness);
@@ -254,15 +244,6 @@ export function startFluidBackground(root) {
   })();
 
   return {
-    stop() {
-      destroyed = true;
-      if (refreshInterval) clearInterval(refreshInterval);
-      if (bloomRaf) cancelAnimationFrame(bloomRaf);
-      blooms.clear();
-      for (const l of [...layers]) { try { l.fluid.stop(); } catch {} }
-      root.innerHTML = '';
-    },
-
     // Disturb the sim at a VIEWPORT fraction (x, y ∈ 0..1, y DOWN — the DOM's convention).
     // The mapping is exact and needs no canvas measurement: the sim canvas fills innerEl,
     // which is 50%×50% of the viewport scaled ×2 from origin 0 0, so it covers the viewport
@@ -271,7 +252,7 @@ export function startFluidBackground(root) {
     splat(fx, fy, hex,
           dx = (Math.random() - 0.5) * 600,
           dy = (Math.random() - 0.5) * 600) {
-      if (destroyed || reduced || document.hidden) return;
+      if (reduced || document.hidden) return;
       bloomSplat(fx, fy, splatColor(hex || '#7B61FF', config.brightness), dx, dy, SPLAT_RAMP_MS);
     },
 
