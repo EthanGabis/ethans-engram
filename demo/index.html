@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="app.css">
 <!-- ?bare=1: a page that embeds the demo starts it with the background only, then calls window.__demo.reveal(). -->
 <script>if (new URLSearchParams(location.search).has('bare')) document.documentElement.classList.add('bare');</script>
-<style>.bare #app { display: none; }</style>
+<!-- Hidden, and not display: none: the glass panels need a size to build their shaders before the reveal. -->
+<style>.bare :is(#app, #app *, #glass-layer) { visibility: hidden !important; }</style>
 </head>
 <body>
 
