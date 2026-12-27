@@ -200,10 +200,10 @@ describe("calendar parseIcal recurring expansion", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 7. I9 — RRULE cap limits expansion to 400 days on cold start
+// 7. RRULE cap limits expansion to 400 days on cold start
 // ---------------------------------------------------------------------------
 
-describe("calendar I9 RRULE cap", () => {
+describe("calendar RRULE cap", () => {
   test("RRULE cap limits expansion to 400 days on cold start", () => {
     const ical = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -222,10 +222,10 @@ END:VCALENDAR`;
 });
 
 // ---------------------------------------------------------------------------
-// 8. I10 — CANCELLED events not emitted
+// 8. CANCELLED events not emitted
 // ---------------------------------------------------------------------------
 
-describe("calendar I10 CANCELLED + EXDATE", () => {
+describe("calendar CANCELLED + EXDATE", () => {
   test("STATUS:CANCELLED event not emitted", () => {
     const ical = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -260,10 +260,10 @@ END:VCALENDAR`;
 });
 
 // ---------------------------------------------------------------------------
-// 8b. I10 — per-instance CANCELLED override (RECURRENCE-ID key format)
+// 8b. per-instance CANCELLED override (RECURRENCE-ID key format)
 // ---------------------------------------------------------------------------
 
-describe("calendar I10 per-instance CANCELLED override", () => {
+describe("calendar per-instance CANCELLED override", () => {
   test("per-instance STATUS:CANCELLED override skips that instance only", () => {
     const ical = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -294,10 +294,10 @@ END:VCALENDAR`;
 });
 
 // ---------------------------------------------------------------------------
-// 9. I11 — DTEND fallback
+// 9. DTEND fallback
 // ---------------------------------------------------------------------------
 
-describe("calendar I11 DTEND fallback", () => {
+describe("calendar DTEND fallback", () => {
   test("missing DTEND falls back to start + 1h", () => {
     const ical = `BEGIN:VCALENDAR
 VERSION:2.0

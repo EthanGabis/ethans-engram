@@ -244,7 +244,7 @@ export const claudeIngestor: Ingestor = {
         continue;
       }
 
-      // attachment, tool_result, other types are skipped in MVP
+      // attachment, tool_result, other types are skipped
     }
 
     return events;

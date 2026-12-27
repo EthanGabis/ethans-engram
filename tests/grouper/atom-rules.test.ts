@@ -18,7 +18,7 @@ describe("ATOM_RULES", () => {
     expect(ATOM_RULES.sms!.scopePath).toBe('payload.chat_id');
   });
 
-  it("every source matches Stage 1 PRD canonical table", () => {
+  it("every source has the expected rule", () => {
     // gap sources
     for (const src of ['claude', 'gmail']) {
       expect(ATOM_RULES[src]!.kind).toBe('gap');

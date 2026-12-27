@@ -15,11 +15,8 @@ import SCHEMA_SQL from "./schema.sql" with { type: "text" };
 import { ensureEventIndex } from "./event-index";
 import { orchestratorEnabled } from "../orchestrator/mode";
 
-// Resolve fresh on each call so tests (and any runtime that mutates env after
-// module load) get the path they expect. Previously cached at module-load
-// time, which made test-scoped ENGRAM_DB overrides silently lose to the
-// developer's real `~/.engram/engram.db` whenever another test imported
-// `src/db/index.ts` first.
+// Read on each call. A value that is fixed at import would ignore an ENGRAM_DB that a test sets
+// later, and the test would open the real database.
 export function defaultDbPath(): string {
   return process.env.ENGRAM_DB ?? join(homedir(), ".engram", "engram.db");
 }

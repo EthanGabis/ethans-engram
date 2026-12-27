@@ -137,7 +137,7 @@ export function detectAtoms(events: Event[]): Atom[] {
   // Flush remaining open atoms — end-of-input closes them.
   for (const s of openByScope.values()) out.push(finalize(s));
 
-  // Sort output by (start_ts ASC, coord ASC) per PRD output format.
+  // Sort output by (start_ts ASC, coord ASC).
   out.sort((a, b) => {
     if (a.start_ts !== b.start_ts) return a.start_ts - b.start_ts;
     return a.coord < b.coord ? -1 : a.coord > b.coord ? 1 : 0;

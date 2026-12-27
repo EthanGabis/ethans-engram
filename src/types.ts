@@ -90,10 +90,10 @@ export interface UserIdentity {
 }
 
 // ---------------------------------------------------------------------------
-// Atoms and blocks
+// Atoms
 // ---------------------------------------------------------------------------
 
-/** A closed atom — output of Stage 1 grouping. Pure data. */
+/** A closed atom — output of the grouper. Pure data. */
 export interface Atom {
   coord: string;                       // 'A-<first_event_id>'
   source: string;

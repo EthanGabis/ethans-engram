@@ -1451,7 +1451,7 @@ There is no login, so the server accepts only a loopback --host.
       if (existsSync(path) && !flags.force) {
         fail("CONFIG_EXISTS", `config already at ${path}. To check setup status, run \`engram doctor\`. To re-init from scratch, pass --force.`);
       }
-      // non-interactive for now: write defaults, print where to edit
+      // Not interactive: write defaults, print where to edit
       saveConfig(DEFAULT_CONFIG);
       const msg = `wrote config → ${path}\nedit it to set your email(s), projects dir, timezone, and model.`;
       if (JSON_MODE) ok({ path, config: DEFAULT_CONFIG }, msg);

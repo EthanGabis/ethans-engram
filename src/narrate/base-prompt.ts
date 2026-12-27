@@ -5,17 +5,12 @@
 // user-provided ITEMS — so its framing has highest recency in the model's
 // attention.
 //
-// Why a single base instead of 5 full prompts:
-//   - Eliminates drift. Previously each grain prompt was a copy of the
-//     same shared rules (OUTPUT LANGUAGE, FAITHFULNESS, AGENCY, ACTORS,
-//     etc.) that had begun to diverge — e.g. atom had a UI-markers
-//     caveat in AGENCY that session/day/week were missing; week's
-//     FAITHFULNESS had `project` as a faithfulness-class noun, others
-//     did not.
+// Why a single base instead of a full prompt per grain:
+//   - Separate copies of the shared rules (OUTPUT LANGUAGE, FAITHFULNESS,
+//     AGENCY, ACTORS, etc.) drift apart.
 //   - One canonical version of each rule. Edits propagate to every grain
 //     atomically.
-//   - Per-grain customization is now small (~30-60 lines per note)
-//     rather than 150-220 line files. The COMPRESSION rule, EXAMPLE,
+//   - Per-grain customization is small (~30-60 lines per note). The COMPRESSION rule, EXAMPLE,
 //     and grain-identity framing are the only true per-grain variation.
 
 export const GRAIN_NOTE_DELIMITER = "\n\n============== NOTE ==============\n\n";

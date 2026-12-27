@@ -71,7 +71,7 @@ function parseIcalDuration(s: string): number {
   return ms > 0 ? ms : NaN;
 }
 
-// I11: RFC 5545 fallback chain — ev.end → ev.duration → startTs + 1h.
+// RFC 5545 fallback chain — ev.end → ev.duration → startTs + 1h.
 // node-ical sets ev.end = ev.start when DTEND is absent, so require end > start.
 function eventEndTs(ev: any, startTs: number): number {
   if (ev.end) {
@@ -87,7 +87,7 @@ function eventEndTs(ev: any, startTs: number): number {
   return startTs + 3600;
 }
 
-// I9: Cap for RRULE expansion — memory-safety for long-running recurring events on cold start.
+// Cap for RRULE expansion — memory-safety for long-running recurring events on cold start.
 // Without this, a daily event since 2020 with sinceTs=0 expands ~2000+ instances into RAM.
 const CAP_DAYS = 400;
 
@@ -108,7 +108,7 @@ export function parseIcal(
     if ((entry as { type?: string }).type !== "VEVENT") continue;
     const ev = entry as any;
 
-    // I10: Skip entire event if STATUS:CANCELLED
+    // Skip entire event if STATUS:CANCELLED
     if (ev.status === "CANCELLED") continue;
 
     const uid: string = ev.uid ?? "";
@@ -118,13 +118,13 @@ export function parseIcal(
     const subjects: Subject[] = attendees.map((id) => ({ id, kind: "person", role: "participant" }));
 
     if (ev.rrule) {
-      // I9: Cap lower bound to 400 days ago — prevents OOM on cold start (sinceTs=0)
+      // Cap lower bound to 400 days ago — prevents OOM on cold start (sinceTs=0)
       // with long-running recurring events expanding back to 1970.
       const floorTs = Math.max(sinceTs, Math.floor(Date.now() / 1000) - CAP_DAYS * 86400);
       const winStart = new Date(floorTs * 1000);
       const winEnd = new Date(untilTs * 1000);
 
-      // I10: Build EXDATE set — node-ical does NOT honor EXDATE in rrule.between()
+      // Build EXDATE set — node-ical does NOT honor EXDATE in rrule.between()
       const exdateMs = new Set<number>();
       if (ev.exdate) {
         for (const key of Object.keys(ev.exdate)) {
@@ -133,7 +133,7 @@ export function parseIcal(
         }
       }
 
-      // I11: Compute duration once from parent event for use in each instance
+      // Compute duration once from parent event for use in each instance
       const parentStartTs = toSec(ev.start);
       const parentEndTs = eventEndTs(ev, parentStartTs);
       const durationSec = parentEndTs - parentStartTs;
@@ -148,10 +148,10 @@ export function parseIcal(
         continue;
       }
       for (const instance of instances) {
-        // I10: Skip EXDATE instances
+        // Skip EXDATE instances
         if (exdateMs.has(instance.getTime())) continue;
 
-        // I10: Check per-instance CANCELLED override from ev.recurrences
+        // Check per-instance CANCELLED override from ev.recurrences
         // node-ical stores recurrence overrides at both the full ISO key (with ms) and date-only key
         if (ev.recurrences) {
           const fullKey = instance.toISOString();
@@ -173,7 +173,7 @@ export function parseIcal(
     } else {
       const ts = toSec(ev.start);
       if (ts < sinceTs || ts > untilTs) continue;
-      // I11: Use fallback chain for end timestamp
+      // Use fallback chain for end timestamp
       const endTs = eventEndTs(ev, ts);
       out.push({
         ts,

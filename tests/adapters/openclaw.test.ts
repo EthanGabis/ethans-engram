@@ -139,8 +139,3 @@ describe("openclaw adapter — invalid --since-ts", () => {
     expect(stderr.trim().length).toBeGreaterThan(0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Test 5: Anti-regression — since-contract.test.ts must still pass
-// (Handled by running both test files in CI; this guard file just documents it.)
-// ---------------------------------------------------------------------------

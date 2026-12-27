@@ -122,11 +122,7 @@ const agentRenderer: Renderer = (e, _ctx) => {
     return `agent ${kind} "${truncated}"`;
   }
 
-  // Fallback for unknown agent-source event types: render a tiny key=value
-  // sketch of the first few payload fields. Previously delegated to a shared
-  // `defaultRenderer` that handled all sources — now `agent` is the only
-  // remaining caller (every data source has its own connector renderer), so
-  // the logic is inlined here.
+  // Another agent event type: show the first few payload fields as key=value.
   const p = e.payload as Record<string, unknown>;
   const keys = Object.keys(p).slice(0, 3);
   const bits = keys.map((k) => {
