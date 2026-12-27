@@ -189,83 +189,37 @@ describe("cascade propagation: day→week", () => {
 // Scenario 3 — passive-only day (no active events at all)
 // ---------------------------------------------------------------------------
 
-describe.skip("passive-only day narration: single-event placeholder", () => {
-  // Skipped: it checks passive_event_count, which is now loose_atom_count, and the stub setup creates no
-  // atoms from passive events.
-  it("ONE passive event → day lego row exists as 'dirty' immediately after insert → replay narrates it with passive-only timeline", async () => {
+describe("a day with passive events only", () => {
+  it.each([1, 3])("is dirty after the insert and is narrated without a session (%d emails)", async (n) => {
     const db = makeDb();
-    const tickAligned = tickStart(BASE_TS);
-
-    // Insert exactly one passive event.
-    insertEvent(db, gmailEvent(tickAligned + 100, "m-solo", "only this"));
-
-    // Query legos immediately — the placeholder row must already exist in 'dirty'.
-    const dayRows = db
-      .query(`SELECT coord, state FROM legos WHERE grain = 'day'`)
-      .all() as Array<{ coord: string; state: string }>;
-    expect(dayRows).toHaveLength(1);
-    expect(dayRows[0]!.state).toBe("dirty");
-    expect(dayRows[0]!.coord).toBe(dayCoord(tickAligned + 100));
-
-    const counter = { n: 0 };
-    const result = await replay(db, {
-      until: tickAligned + 3 * INACTIVITY_SEC + TICK_SEC,
-      events: [gmailEvent(tickAligned + 100, "m-solo", "only this")],
-      fromDb: true,
-      narrate: stubNarrate(counter),
-      log: noop,
-    });
-
-    expect(result.days_narrated).toBeGreaterThan(0);
-
-    const dayLego = getLego(db, dayRows[0]!.coord);
-    expect(dayLego).toBeDefined();
-    expect(dayLego!.state).toBe("done");
-    expect(dayLego!.stats.loose_atom_count).toBe(1);
-    expect(dayLego!.stats.session_count).toBe(0);
-  });
-});
-
-describe.skip("passive-only day narration", () => {
-  // Skipped for the same reason as the test above.
-  it("seeds day lego from passive events alone — 3 emails, no sessions", async () => {
-    const db = makeDb();
-    const tickAligned = tickStart(BASE_TS);
-
-    // Three passive (gmail) events within the same day, no active events anywhere.
-    const events: Event[] = [
-      gmailEvent(tickAligned + 100, "m1", "hello"),
-      gmailEvent(tickAligned + 200, "m2", "follow up"),
-      gmailEvent(tickAligned + 300, "m3", "done"),
-    ];
+    const start = tickStart(BASE_TS);
+    const events = Array.from({ length: n }, (_, i) => gmailEvent(start + 100 * (i + 1), `m${i}`, `mail ${i}`));
     for (const e of events) insertEvent(db, e);
 
-    // The day coord for this ts now has a placeholder 'dirty' row from
-    // ensureDayDirty (called via cascadeDirty for passive events).
-    const dCoord = dayCoord(tickAligned + 100);
-    const beforeReplay = getLego(db, dCoord);
-    expect(beforeReplay).toBeDefined();
-    expect(beforeReplay!.state).toBe("dirty");
+    const coord = dayCoord(start + 100);
+    expect(getLego(db, coord)!.state).toBe("dirty");
 
-    const counter = { n: 0 };
+    // The test events have no id, so replay() makes no atoms for them.
+    for (const e of events) {
+      upsertLego(db, {
+        coord: `A-${e.ts}`, grain: "atom", start_ts: e.ts, end_ts: e.ts, state: "done",
+        stats: {}, subjects: [], timeline: "", content: "atom text", summary: "atom summary",
+      });
+    }
+
     const result = await replay(db, {
-      until: tickAligned + 3 * INACTIVITY_SEC + TICK_SEC,
+      until: start + 3 * INACTIVITY_SEC + TICK_SEC,
       events,
       fromDb: true,
-      narrate: stubNarrate(counter),
+      narrate: stubNarrate({ n: 0 }),
       log: noop,
     });
 
-    // Day should be narrated even though no session exists.
     expect(result.days_narrated).toBeGreaterThan(0);
-
-    const dayLego = getLego(db, dCoord);
-    expect(dayLego).toBeDefined();
-    expect(dayLego!.state).toBe("done");
-    expect(dayLego!.content).toContain("stub content");
-    // Timeline should reference the passive events (at least their count).
-    expect(dayLego!.stats.loose_atom_count).toBe(3);
-    expect(dayLego!.stats.session_count).toBe(0);
+    const day = getLego(db, coord)!;
+    expect(day.state).toBe("done");
+    expect(day.content).toContain("stub content");
+    expect(day.stats).toMatchObject({ loose_atom_count: n, session_count: 0 });
   });
 });
 

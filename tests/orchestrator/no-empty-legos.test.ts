@@ -44,13 +44,18 @@ function insertDone(
 }
 
 describe("drainDirty handles abandoned outcome — lego is DELETED, not done-empty", () => {
-  // Needs a rewrite: sessions do not go through the drainer. It should seed an old session cluster,
-  // narrate the day again and check that cleanupStaleClusters removes it.
-  it.skip("non-atom narrator returns abandoned: true → drainer deletes the lego row", async () => {});
+  it("deletes a lego that the narrator abandons, and leaves its parent as it is", async () => {
+    const dayStart = Date.UTC(2026, 4, 15) / 1000;
+    const weekStart = Date.UTC(2026, 4, 10) / 1000;
+    insertDone(db, { coord: "W-2026-05-10", grain: "week", start_ts: weekStart, end_ts: weekStart + 7 * 86400 }, "week text", "week summary");
+    insertDirty(db, { coord: "D-2026-05-15", grain: "day", start_ts: dayStart, end_ts: dayStart + 86400 });
 
-  // Needs a rewrite: sessions do not go through the drainer. It should abandon a day and check that the
-  // week stays as it is.
-  it.skip("abandoned lego does NOT propagate upward — parent stays in its current state", async () => {});
+    const result = await drainDirty(db, async () => ({ ok: false, content: "", summary: "", abandoned: true, elapsedMs: 1 }));
+
+    expect(result.abandoned.map((a) => a.coord)).toEqual(["D-2026-05-15"]);
+    expect(existsLego(db, "D-2026-05-15")).toBe(false);
+    expect(getLegoByCoord(db, "W-2026-05-10")?.state).toBe("done");
+  });
 
   it("response.ok=true with empty content still goes through success path (no delete)", async () => {
     // Defensive: only `abandoned: true` triggers deletion. A narrator
@@ -174,8 +179,4 @@ describe("buildTimelineForGrain — skips done-empty children (defensive filter)
     expect(timeline).not.toContain("S-empty");
     expect(timeline).not.toContain("(unnarrated");
   });
-
-  // Needs a rewrite: ticks are not stored. It should check that a day leaves out a session with
-  // content=null.
-  it.skip("session rollup excludes a tick with state='done' but content=null", () => {});
 });

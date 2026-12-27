@@ -359,7 +359,7 @@ describe("retroactivelyActivateThread (via insertEvent)", () => {
 
   // ── 9. Order within one IMAP fetch (known limitation) ─────────────────────
 
-  it.skip("IMAP race (v1 gap): email_received inserted AFTER email_sent is NOT retroactively activated", () => {
+  it.failing("activates a received message that is stored after the sent one", () => {
     const db = openDb(":memory:");
     const THREAD = "thread-imap-race-010";
     const sentTs = BASE_TS + 3_600;
