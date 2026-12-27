@@ -68,6 +68,35 @@ describe("engram serve", () => {
     }
   });
 
+  it("stops the heartbeat timer when an /events client leaves", async () => {
+    const started: unknown[] = [];
+    const stopped: unknown[] = [];
+    const realSet = globalThis.setInterval;
+    const realClear = globalThis.clearInterval;
+    globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+      const timer = realSet(...args);
+      started.push(timer);
+      return timer;
+    }) as typeof setInterval;
+    globalThis.clearInterval = ((timer: Parameters<typeof clearInterval>[0]) => {
+      stopped.push(timer);
+      realClear(timer);
+    }) as typeof clearInterval;
+    try {
+      const res = await fetch(`${base}/events`);
+      const reader = res.body!.getReader();
+      await reader.read();
+      expect(started).toHaveLength(1);
+      await reader.cancel();
+      for (let i = 0; i < 100 && stopped.length === 0; i++) await Bun.sleep(10);
+      expect(stopped).toEqual(started);
+    } finally {
+      globalThis.setInterval = realSet;
+      globalThis.clearInterval = realClear;
+      for (const timer of started) realClear(timer as Timer);
+    }
+  });
+
   it("refuses to listen on the network", () => {
     for (const host of ["0.0.0.0", "::", "192.168.1.5"]) {
       expect(() => startServer({ db, port: 0, host })).toThrow("refusing to listen");

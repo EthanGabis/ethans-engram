@@ -173,6 +173,7 @@ export function startServer(opts: ServeOptions & { db: Database }) {
     }
 
     if (path === "/events") {
+      let heartbeat: ReturnType<typeof setInterval>;
       const stream = new ReadableStream({
         start(controller) {
           const enc = new TextEncoder();
@@ -186,14 +187,12 @@ export function startServer(opts: ServeOptions & { db: Database }) {
             }
           };
           send("hello", { sessionId });
-          const iv = setInterval(() => {
+          heartbeat = setInterval(() => {
             send("heartbeat", { ts: Math.floor(Date.now() / 1000) });
           }, 5000);
-          (controller as unknown as { _iv: ReturnType<typeof setInterval> })._iv = iv;
         },
         cancel() {
-          const iv = (this as unknown as { _iv?: ReturnType<typeof setInterval> })._iv;
-          if (iv) clearInterval(iv);
+          clearInterval(heartbeat);
         },
       });
       return new Response(stream, {
