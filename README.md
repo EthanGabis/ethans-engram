@@ -6,7 +6,7 @@
 
 **What is hard.** A year of one person's data is too much to give an agent in every session. Engram has to decide where one moment ends and the next begins, rewrite only what changed when an old email arrives late, and find the right day without letting long, generic days win every search. It does the first two with rules and a dynamic program, not a model, so they can be tested.
 
-**The result.** On Microsoft's RHELM memory benchmark, Engram scores above every published system that uses the same reader model: **36.4%**, against 33.9% for the full history in context, 33.6% for MemU, 32.6% for RAG, 28.9% for Mem0 and 17.3% for MemGPT. The test is hard, so read the score only next to the others. The lead is small, and it is a development score. [The limits are below](#benchmark), every graded answer is in this repo, and the [paper](paper/) has the details.
+**The result.** In July 2026, Engram scored above every published system that used the same reader model on Microsoft's RHELM memory benchmark: **36.4%**, against 33.9% for the full history in context, 33.6% for MemU, 32.6% for RAG, 28.9% for Mem0 and 17.3% for MemGPT. The test is hard, so read the score only next to the others. The lead was small, and it is a development score. Newer systems have since reported higher scores. [The limits are below](#benchmark), every graded answer is in this repo, and the [paper](paper/) has the details.
 
 ![The replay demo: an agent answers a question from a year of memory and builds a dashboard](docs/images/demo-dashboard.jpg)
 
@@ -121,6 +121,7 @@ Stronger readers change the picture: RAG with Claude Opus 4.5 scores 38.1%, and 
 
 All baselines are published numbers that I did not rerun. They are from the [RHELM paper](https://arxiv.org/abs/2605.31086), except the GPT-5.5 score, which is from the [RHELM repository](https://github.com/microsoft/RHELM). Read the result with these limits:
 
+- **The comparison is from July 2026.** Since then, [MemSteer](https://arxiv.org/abs/2610.39276) (October 2026) reported 38.6–42.8% with the same reader, and [Alexein](https://github.com/Alexein-AI/alexein-benchmarks) (December 2026) reported 49.3% for its own system.
 - **The lead is small.** The low end of the interval is almost equal to the best same-reader baseline.
 - **There was no held-out set.** I studied failures on these same ten characters while I improved the engine. Treat this as a development score.
 - **A frontier model with the full history in context is far better** when the history fits. Engram is for histories that do not fit, or that should not be sent in full.

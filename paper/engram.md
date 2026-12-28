@@ -174,7 +174,7 @@ On misleading questions, Engram got one of 130 answers right. The typical failur
 
 # 6. Conclusion
 
-Engram shows that a complete personal memory can run on one machine: a local model can turn a stream of events into a journal with levels, and an agent can navigate it by date down to the original record. With a small reader model, this scores slightly above published systems that use the same reader on a hard public benchmark, mostly because of questions that combine sources. The evidence for that lead is weak, for the reasons in Section 5.
+Engram shows that a complete personal memory can run on one machine: a local model can turn a stream of events into a journal with levels, and an agent can navigate it by date down to the original record. With a small reader model, this scored slightly above the systems published by July 2026 that use the same reader on a hard public benchmark, mostly because of questions that combine sources. The evidence for that lead is weak, for the reasons in Section 5.
 
 Four experiments would say more. The first is a test on people that were not used in development. The second is a run with a stronger reader, to separate the limits of the memory from the limits of the model. The third is an ablation that replaces time-based clusters with similarity-based ones under the same reader and budget. The fourth lets agents write notes over many sessions and measures whether later answers improve. A system that checks the premise of a question against memory before it answers would address the largest single weakness.
 
