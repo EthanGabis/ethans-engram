@@ -2,9 +2,9 @@
 
 **Long-term memory for AI agents, built on your own machine.**
 
-[![Launch film: a year of memory becomes a galaxy of moments, days and weeks](docs/images/film-preview.webp)](https://github.com/EthanGabis/ethans-engram/releases/tag/launch-film)
+[![Launch film: a year of memory becomes a galaxy of moments, days and weeks](docs/images/film-preview.webp)](https://ethangabis.com/film/engram.mp4)
 
-**[Watch the launch film](https://github.com/EthanGabis/ethans-engram/releases/tag/launch-film)** (1:46, with sound).
+**[Watch the launch film](https://ethangabis.com/film/engram.mp4)** (1:46, with sound), or [download it in 4K](https://github.com/EthanGabis/ethans-engram/releases/tag/launch-film).
 
 **What it is.** An agent forgets everything when a session ends. Engram reads your AI coding sessions, git commits, email and calendar, and a local model writes them up as a journal of moments, days and weeks. An agent asks for a heat map of a topic, opens the hot days, and quotes the original record. Then it writes a note that links the memories it used, so the next agent starts from there.
 
